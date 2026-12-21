@@ -1,0 +1,36 @@
+name: Release
+
+# A new version in the manifest on main publishes a release with its ZIP.
+on:
+  push:
+    branches: [main]
+    paths: [extension/manifest.json]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the version unless it is already out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -er .version extension/manifest.json)
+          if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version '$version' is not three numbers."
+            exit 1
+          fi
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then
+            echo "v$version is already released."
+            exit 0
+          fi
+          zip="worktabs-$version.zip"
+          git archive --format=zip --output="$zip" HEAD:extension
+          gh release create "v$version" "$zip" \
+            --target "$GITHUB_SHA" --title "v$version" --generate-notes
