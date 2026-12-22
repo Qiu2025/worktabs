@@ -124,6 +124,7 @@ async function reconcile(state) {
 
   if (state.reopen) {
     state.reopen = false;
+    await mendWaiting(tabs);
     // Updating or switching off an extension closes its pages. When the browser
     // itself starts, what to bring back is up to the browser.
     const { startup } = await chrome.storage.session.get("startup");
@@ -183,6 +184,16 @@ async function reconcile(state) {
     .map(({ url, title, pinned, windowId }) => ({ url, title, pinned, win: windowId }));
   fillIn(state);
   return true;
+}
+
+// A starting browser may bring back tabs before this extension is ready. Those
+// that were waiting then show an error, and would not load when looked at.
+async function mendWaiting(tabs) {
+  const pages = await chrome.runtime.getContexts({ contextTypes: ["TAB"] });
+  const alive = new Set(pages.map((page) => page.tabId));
+  for (const { id, waiting, asleep, loading } of tabs) {
+    if (waiting && !asleep && !loading && !alive.has(id)) await attempt(chrome.tabs.reload(id));
+  }
 }
 
 // Every shared tab costs the length of its id, and there is little room.

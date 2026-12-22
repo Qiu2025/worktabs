@@ -364,7 +364,11 @@ function world(count, skews) {
     },
     wait(c, a) { clock += [500, 3000, 12_000, 60_000][a % 4]; },
     day(c, a) { if (a % 2 === 0) clock += 25 * 3_600_000; },
-    month(c, a) { if (a % 4 === 0) clock += KEEP_CLOSED_MS + 3_600_000; },
+    month(c, a) {
+      if (a % 4) return;
+      clock += KEEP_CLOSED_MS + 3_600_000;
+      w0.months = true;
+    },
   };
 
   function settle() {
@@ -397,7 +401,9 @@ function world(count, skews) {
       for (const lin of new Set(c.tabs.map((t) => lineage(t.url)).filter(Boolean))) {
         const copies = c.tabs.filter((t) => lineage(t.url) === lin);
         // Choosing the mode again joins whatever each computer shows at that time.
-        if (copies.length > 1 && w0.modes < 2) return `doubled on ${c.name}: ${copies.map((t) => t.url)}`;
+        // That a tab was closed is forgotten after a month. A computer away for longer
+        // brings it back, next to one that a restarted browser restored.
+        if (copies.length > 1 && w0.modes < 2 && !w0.months) return `doubled on ${c.name}: ${copies.map((t) => t.url)}`;
       }
       const pool = c.tabs.filter((t) => t.url.includes("pool")).length;
       // Computers that left and joined again apart from each other bring their own.

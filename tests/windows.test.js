@@ -119,6 +119,12 @@ for (const restore of [true, false]) {
     await both(two, one, two);
     assert.deepEqual(await two.windows(), windows);
     assert.deepEqual(await one.windows(), windows);
+    // Chrome brings pinned tabs back in any case, some before the extension runs.
+    await until(() => two.panel.evaluate(async () => {
+      const pages = (await chrome.runtime.getContexts({ contextTypes: ["TAB"] })).map(({ tabId }) => tabId);
+      return (await chrome.tabs.query({ discarded: false }))
+        .every(({ id, url }) => !url.includes("/waiting.html") || pages.includes(id));
+    }), "a waiting tab shows an error");
   });
 }
 
