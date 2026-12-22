@@ -8,36 +8,33 @@
   <script type="module" src="popup.js"></script>
 </head>
 <body>
-  <main id="welcome" hidden>
-    <h1 data-t="welcomeTitle"></h1>
-    <p class="dim" data-t="welcomeText"></p>
-    <button id="setup" class="primary" data-t="setUp"></button>
-  </main>
-
   <main id="main" hidden>
-    <fieldset id="modes">
-      <legend class="hidden" data-t="modeLabel"></legend>
-      <label><input type="radio" name="mode" value="separate"><span data-t="modeSeparate"></span></label>
-      <label><input type="radio" name="mode" value="same"><span data-t="modeSame"></span></label>
-    </fieldset>
-    <p id="explain" class="dim"></p>
+    <header id="computers">
+      <div id="here" class="computer"><span class="screen"></span><span class="name" data-t="here"></span></div>
+      <button id="link" type="button" role="switch" data-label="sameTabs"></button>
+      <div id="others"></div>
+    </header>
 
-    <section id="confirm" hidden>
-      <p data-t="confirmSame"></p>
-      <div class="row">
-        <button id="confirmYes" class="primary" data-t="confirmYes"></button>
-        <button id="confirmNo" data-t="cancel"></button>
-      </div>
-    </section>
+    <div id="merge" hidden>
+      <button id="mergeYes" type="button" class="primary"></button>
+      <button id="mergeNo" type="button" class="bare" data-icon="close" data-label="cancel"></button>
+    </div>
 
-    <p id="problem" class="bad" role="alert" hidden></p>
-    <div id="lists"></div>
+    <div id="problem" class="bad" role="alert" data-icon="alert" hidden>
+      <span></span>
+      <button id="reconnect" type="button" class="bare" data-icon="key" data-label="settings"></button>
+    </div>
+
+    <label id="find" class="field" data-icon="search" hidden>
+      <input id="search" type="search" data-label="search" autocomplete="off" spellcheck="false">
+    </label>
+    <div id="heading" hidden></div>
+    <ul id="list"></ul>
   </main>
 
   <footer id="footer" hidden>
-    <span id="status" class="dim" role="status"></span>
-    <button id="syncNow" class="quiet" data-t="syncNow"></button>
-    <button id="settings" class="quiet" data-t="settings"></button>
+    <button id="syncNow" type="button" class="bare" data-label="syncNow"></button>
+    <button id="settings" type="button" class="bare" data-icon="settings" data-label="settings"></button>
   </footer>
 </body>
 </html>
