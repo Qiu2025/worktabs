@@ -2,7 +2,8 @@
 // computers. Reading and writing is local; the browser does the rest whenever
 // it is online. Each computer writes only its own file.
 //
-//   index        { salt, proof } as JSON, the same for all
+//   index        { salt, proof } as JSON, the same for all; empty after starting
+//                over, until someone chooses a new passphrase
 //   pc-<id>-<n>  part n of a computer's file: "<revision> <count> <text>"
 //   gone-<id>    says that the computer was removed
 //
@@ -61,7 +62,8 @@ export async function write(id, rev, text) {
   const items = Object.fromEntries(texts.map((part, n) =>
     [`pc-${id}-${n}`, `${rev} ${texts.length} ${part}`]));
   await set(items);
-  await area.remove((await namesOf(id)).filter((name) => !Object.hasOwn(items, name)));
+  // The file is whole already. What is left over goes the next time at the latest.
+  await area.remove((await namesOf(id)).filter((name) => !Object.hasOwn(items, name))).catch(console.warn);
 }
 
 export const writeIndex = (index) => set({ [INDEX]: index });
@@ -73,3 +75,9 @@ export async function remove(id, mark = false) {
 }
 
 export const clear = () => area.clear();
+
+// Unlike a missing index, an empty one is not put back by the other computers.
+export async function startOver() {
+  await writeIndex("");
+  await area.remove(Object.keys(await area.get(null)).filter((name) => name !== INDEX));
+}

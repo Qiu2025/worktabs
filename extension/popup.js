@@ -295,7 +295,8 @@ function render() {
   renderNotes();
   if (place) $(place[0]).querySelectorAll("button, input")[place[1]]?.focus();
 
-  $("update").hidden = !isNewer(update?.version, chrome.runtime.getManifest().version);
+  $("update").hidden = state.error !== "newer" &&
+    !isNewer(update?.version, chrome.runtime.getManifest().version);
   const problem = actionError?.message || (state.error && errorText(state.error)) ||
     (!navigator.onLine && t("offline"));
   $("problem").hidden = !problem;

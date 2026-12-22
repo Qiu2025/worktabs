@@ -142,6 +142,7 @@ test("a computer with a newer Worktabs is shown, kept, and can be removed", asyn
   assert.equal((await one.state()).error, "newer");
   assert.deepEqual((await one.state()).unreadable, [id]);
   await one.popup();
+  assert.ok(await one.panel.isVisible("#update"));
   await one.panel.click(".computer.bad");
   await one.panel.click(".computer.bad");
   await until(async () => (await one.state()).error === null, "still unreadable");
@@ -170,6 +171,28 @@ test("two computers set up apart from each other: one is asked for the passphras
   assert.equal(Object.keys((await one.state()).others).length, 1);
 });
 
+test("two computers set up apart with the same passphrase find together", async () => {
+  await two.ask({ type: "disconnect" });
+  await one.sync();
+  await one.ask({ type: "disconnect" });
+  await two.exchange();
+  assert.deepEqual(cloud.items, {});
+  cloud.down = true;
+  assert.equal(await one.connect(), "");
+  assert.equal(await two.connect(), "");
+  cloud.down = false;
+  await one.exchange();
+  await until(async () => {
+    await two.sync();
+    await one.sync();
+    return Object.keys((await one.state()).others).length === 1;
+  }, "they do not see each other");
+  assert.equal((await two.state()).error, null);
+  await two.sync();
+  // No longer needed, so no longer kept.
+  assert.deepEqual(await two.panel.evaluate(() => chrome.storage.session.get("passphrase")), {});
+});
+
 test("a forgotten passphrase is no dead end, and costs no tabs", async () => {
   const tabs = await two.tabs();
   await two.ask({ type: "disconnect" });
@@ -179,6 +202,13 @@ test("a forgotten passphrase is no dead end, and costs no tabs", async () => {
   await two.panel.click("#startOver");
   await two.panel.click("#startOver");
   await two.panel.waitForSelector("#form:not(.joining)");
+  // The other computer hears of it first, and does not bring the old data back.
+  await two.exchange();
+  await one.exchange();
+  await one.ask({ type: "sync" });
+  assert.equal((await one.state()).error, "passphrase");
+  await two.exchange();
+  assert.deepEqual(cloud.items, { index: "" });
   if (shots) await two.panel.screenshot({ path: join(shots, "setup-new.png") });
   assert.equal(await two.connect("a new and longer phrase"), "");
   await one.sync();
@@ -189,20 +219,27 @@ test("a forgotten passphrase is no dead end, and costs no tabs", async () => {
   assert.deepEqual(await two.tabs(), tabs);
 });
 
-test("the settings say how to bring in another computer until there is one", async () => {
-  const open = async () => {
-    await one.panel.goto(`chrome-extension://${one.id}/setup.html`);
-    await one.panel.waitForSelector("#connected:not([hidden])");
-  };
-  await open();
-  assert.equal(await one.panel.isVisible("#alone"), false);
+test("the settings show how to add a computer until there is one, then on request", async () => {
+  await one.panel.goto(`chrome-extension://${one.id}/setup.html`);
+  await one.panel.waitForSelector("#connected:not([hidden])");
+  assert.equal(await one.panel.isVisible("#more li"), false);
+  assert.equal(await one.panel.isVisible("#more summary"), true);
   await two.ask({ type: "disconnect" });
   await one.sync();
-  await one.panel.waitForSelector("#alone:not([hidden])");
+  await one.panel.waitForSelector("#more li");
   if (shots) await one.panel.screenshot({ path: join(shots, "setup-alone.png") });
   assert.equal(await two.connect("a new and longer phrase"), "");
   await one.sync();
-  await one.panel.waitForSelector("#alone", { state: "hidden" });
+  await one.panel.waitForSelector("#more li", { state: "hidden" });
+});
+
+test("computers with the same name can be told apart", async () => {
+  await two.ask({ type: "disconnect" });
+  await one.sync();
+  two.name = one.name;
+  assert.equal(await two.connect("a new and longer phrase"), "");
+  await one.sync();
+  assert.equal(Object.values((await one.state()).others)[0].name, "Desktop 2");
 });
 
 test("a new version is shown, and asked for without saying who asks", async () => {
@@ -211,5 +248,5 @@ test("a new version is shown, and asked for without saying who asks", async () =
   await one.panel.waitForSelector("#update:visible");
   await one.sync();
   assert.ok(web.askedForVersion.every((said) => said === undefined));
-  assert.ok(web.askedForVersion.length <= 7); // at most once for each time it connected
+  assert.ok(web.askedForVersion.length <= 10); // at most once for each time it connected
 });

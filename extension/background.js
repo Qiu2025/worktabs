@@ -318,6 +318,29 @@ async function readFile(key, id, text) {
 const isGone = async (key, id, text) => text !== undefined &&
   Boolean(await decrypt(key, goneName(id), text).catch(() => false));
 
+// Returns the key, or null if it is another passphrase.
+async function unlock(index, passphrase) {
+  try {
+    const { salt, proof } = JSON.parse(index);
+    const key = await deriveKey(passphrase, salt);
+    return (await checkProof(key, proof)) ? key : null;
+  } catch {
+    throw new SyncError("unreadable");
+  }
+}
+
+// Two computers that are set up before they hear of each other end up with
+// different keys, and only one of them lasts. With the same passphrase the other
+// can follow. Until then it is kept in memory, never on the disk.
+async function follow(index, state, account) {
+  const { passphrase } = await chrome.storage.session.get("passphrase");
+  const key = index && passphrase && await unlock(index, passphrase);
+  if (!key) throw new SyncError("passphrase");
+  await chrome.storage.local.set({ account: { ...account, key, index } });
+  Object.assign(state, { others: {}, unreadable: [], sent: null });
+  syncSoon(0);
+}
+
 // Takes in what is new, changes the tabs here and writes what is new here.
 // Returns true if this computer was removed from another one.
 const round = (force) => withState(async (state, account) => {
@@ -327,7 +350,10 @@ const round = (force) => withState(async (state, account) => {
   const { key, computerId } = account;
   const { index, files, gone } = await cloud.read();
   if (index === undefined) await cloud.writeIndex(account.index);
-  else if (index !== account.index) throw new SyncError("passphrase");
+  else if (index !== account.index) {
+    await follow(index, state, account);
+    return false;
+  }
   if (await isGone(key, computerId, gone[computerId])) return true;
 
   const mine = files[computerId];
@@ -380,6 +406,7 @@ const round = (force) => withState(async (state, account) => {
     }
   }
   Object.assign(state, { others, unreadable });
+  if (Object.keys(others).length) await chrome.storage.session.remove("passphrase");
 
   if (!(await reconcile(state))) return false;
   const now = Date.now();
@@ -429,8 +456,13 @@ async function showBadge() {
 }
 
 let timer = null;
+let due = 0;
 function syncSoon(delay = EVENT_DELAY_MS) {
-  timer ??= setTimeout(() => {
+  const at = performance.now() + delay;
+  if (timer && due <= at) return;
+  clearTimeout(timer);
+  due = at;
+  timer = setTimeout(() => {
     timer = null;
     sync();
   }, delay);
@@ -513,6 +545,7 @@ async function forgetAccount() {
     const waiting = readWaitingUrl(tab.pendingUrl || tab.url);
     if (waiting) await attempt(chrome.tabs.update(tab.id, { url: waiting.url }));
   }
+  await chrome.storage.session.remove("passphrase");
   queue = queue.then(() => chrome.storage.local.clear());
   await queue;
   await showBadge();
@@ -531,18 +564,14 @@ const requests = {
     let index = found;
     let key;
     if (found) {
-      let known;
-      try {
-        known = JSON.parse(found);
-        key = await deriveKey(passphrase, known.salt);
-      } catch {
-        throw new SyncError("unreadable");
-      }
-      if (!(await checkProof(key, known.proof))) throw new SyncError("passphrase");
+      key = await unlock(found, passphrase);
+      if (!key) throw new SyncError("wrong");
     } else {
       const salt = newSalt();
       key = await deriveKey(passphrase, salt);
       index = JSON.stringify({ salt, proof: await makeProof(key) });
+      await cloud.writeIndex(index);
+      await chrome.storage.session.set({ passphrase });
     }
     let computerId = stored.account?.computerId;
     if (!computerId || gone[computerId]) computerId = crypto.randomUUID();
@@ -558,6 +587,12 @@ const requests = {
     await queue;
     await settled();
     await sync(true);
+    // Every computer suggests its system as the name, so two may have the same.
+    const { state } = await chrome.storage.local.get("state");
+    const taken = new Set(Object.values(state?.others || {}).map((other) => other.name));
+    let free = name;
+    for (let n = 2; taken.has(free); n++) free = `${name} ${n}`;
+    if (free !== name) await requests.rename({ name: free });
   },
 
   async rename({ name }) {
@@ -584,7 +619,7 @@ const requests = {
   },
 
   // For a forgotten passphrase. The other computers are then asked for the new one.
-  startOver: () => cloud.clear(),
+  startOver: () => cloud.startOver(),
 
   async version() {
     return VERSION;
