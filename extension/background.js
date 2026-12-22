@@ -137,7 +137,7 @@ async function reconcile(state) {
     }
     const joined = Object.values(state.others)
       .filter((other) => other.mode.value === "same" && other.mode.t === state.mode.t);
-    merge(shared, joined.map((other) => other.shared), now, isSyncable);
+    merge(shared, joined.map((other) => other.shared), now, isSyncable, links);
     if (state.previous.length) {
       relink({ ...state, tabs });
       relinkByPlace({ ...state, tabs });
