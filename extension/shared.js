@@ -10,9 +10,11 @@
 //   url      the entry's address when this tab last agreed with it
 //   seen     the address the tab really shows, which differs after a redirect
 //   pinned   as `url`, for pinning
-//   waiting  the tab has not loaded its page yet
+//   fresh    the tab has not shown yet where its page leads
+//   active   it was the tab being looked at in its window
 //   closing  when its window was closed; it may be the browser quitting
 //   gone     the tab was missing once, with no word yet that it was closed
+//   kept     closed elsewhere, but its page asked the user before leaving
 
 export const KEEP_CLOSED_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -54,11 +56,73 @@ export function merge(shared, copies, now, isSyncable) {
   }
 }
 
+const host = (url) => new URL(url).host;
+
+function linker({ shared, links, previous }) {
+  const linked = new Set(Object.values(links).map((link) => link.id));
+  const free = (id) => shared[id] && !shared[id].closed && !linked.has(id);
+  const linkTo = (tab, id, fresh) => {
+    links[tab.id] = {
+      id, url: shared[id].url, seen: tab.url, pinned: tab.pinned, active: tab.active, fresh,
+    };
+    linked.add(id);
+  };
+  // The entry a tab showed before a restart, or else one with its address.
+  const find = (tab) => {
+    const before = previous.findIndex((old) => old.seen === tab.url && free(old.id));
+    if (before >= 0) return previous.splice(before, 1)[0];
+    const id = Object.keys(shared).find((id) => shared[id].url === tab.url && free(id));
+    return id && { id };
+  };
+  return { linkTo, find };
+}
+
+// Recognises the tabs a starting browser brings back, before their pages have
+// time to lead elsewhere. Changes nothing that is shared.
+export function relink({ shared, links, previous, tabs }) {
+  const { linkTo, find } = linker({ shared, links, previous });
+  for (const tab of tabs) {
+    if (!tab.url) continue;
+    const link = links[tab.id];
+    if (link) link.seen = tab.url;
+    else {
+      const found = find(tab);
+      if (!found) continue;
+      linkTo(tab, found.id, true);
+      links[tab.id].old = found.place;
+    }
+  }
+}
+
+// Recognises restored tabs whose page led elsewhere before anyone could look: in
+// a window whose other tabs came back to their old places, so did they.
+export function relinkByPlace({ shared, links, previous, tabs }) {
+  const { linkTo } = linker({ shared, links, previous });
+  const oldWindow = new Map(); // new window id -> the one it was
+  for (const tab of tabs) {
+    const { old } = links[tab.id] || {};
+    if (old?.index === tab.index) oldWindow.set(tab.windowId, old.windowId);
+  }
+  for (const tab of tabs) {
+    if (links[tab.id] || !tab.url || tab.waiting) continue;
+    const at = previous.findIndex(({ id, place }) => place && shared[id] && !shared[id].closed &&
+      place.windowId === oldWindow.get(tab.windowId) && place.index === tab.index);
+    if (at >= 0) linkTo(tab, previous.splice(at, 1)[0].id, true);
+  }
+}
+
+// What to keep of a link while its tab is away with the browser.
+export const remember = ({ id, seen, place }) => ({ id, seen, place });
+
 // Brings `shared` and `links` up to date with the tabs that are open here.
 // `previous` lists the links from before a browser restart, which gives tabs
 // new ids. `joinedAt` is set the first time a computer joins a shared set.
-// Returns ids of waiting tabs made redundant by a real one.
-export function observe({ shared, links, previous, tabs, now, joinedAt, newId }) {
+// `touched` holds the tabs looked at since the last time, and `userHere` says
+// whether anyone is at this computer.
+// Returns ids of waiting tabs made redundant by another.
+export function observe({
+  shared, links, previous, tabs, now, joinedAt, newId, touched = new Set(), userHere = true,
+}) {
   const redundant = [];
   const present = new Map(tabs.map((tab) => [String(tab.id), tab]));
   for (const [tabId, link] of Object.entries(links)) {
@@ -71,56 +135,58 @@ export function observe({ shared, links, previous, tabs, now, joinedAt, newId })
 
   for (const tab of tabs) {
     const link = links[tab.id];
-    if (!link || !tab.url || tab.loading) continue;
+    if (link) link.place = { windowId: tab.windowId, index: tab.index };
+    if (!link || tab.loading) continue;
     const entry = shared[link.id];
-    if (link.waiting && !tab.waiting) {
-      // It has just loaded. Wherever a redirect led is this computer's own
-      // business: a sign-in page here must not replace the page elsewhere.
-      link.waiting = false;
+    if (!tab.url) {
+      // A page that is not synced is this computer's own. Leave it alone.
+      if (entry.closed || entry.url !== link.url) delete links[tab.id];
+      continue;
+    }
+    if (link.fresh && !tab.waiting) {
+      // Wherever a redirect led is this computer's own business: a sign-in page
+      // here must not replace the page elsewhere.
+      link.fresh = false;
       link.seen = tab.url;
     } else if (tab.url !== link.seen) {
-      change(entry, { url: tab.url, title: tab.title }, now);
-      delete entry.closed;
-      link.url = link.seen = tab.url;
+      // The same goes for a page that moves by itself, such as one that signs
+      // the user out, and for the next step of signing in at another site.
+      const byUser = userHere && (tab.active || link.active || touched.has(tab.id));
+      const away = link.seen !== link.url && host(tab.url) === host(link.seen) &&
+        host(tab.url) !== host(link.url);
+      if (byUser && !away) {
+        change(entry, { url: tab.url, title: tab.title }, now);
+        delete entry.closed;
+        delete link.kept;
+        link.url = tab.url;
+      }
+      link.seen = tab.url;
     } else if (!entry.title && tab.title && link.seen === entry.url) {
       change(entry, { title: tab.title }, now);
     }
+    link.active = tab.active;
     if (tab.pinned !== link.pinned) {
       change(entry, { pinned: tab.pinned }, now);
       link.pinned = tab.pinned;
     }
   }
 
-  const linked = new Set(Object.values(links).map((link) => link.id));
-  const free = (id) => shared[id] && !shared[id].closed && !linked.has(id);
+  const { linkTo, find } = linker({ shared, links, previous });
   for (const tab of tabs) {
     if (links[tab.id] || !tab.url) continue;
-    const linkTo = (id) => {
-      const entry = shared[id];
-      links[tab.id] = {
-        id, url: entry.url, seen: tab.url, pinned: tab.pinned, waiting: tab.waiting,
-      };
-      linked.add(id);
-    };
-
-    const before = previous.findIndex((old) => old.seen === tab.url && free(old.id));
-    if (before >= 0) {
-      linkTo(previous.splice(before, 1)[0].id);
-      continue;
-    }
-    const match = Object.keys(shared).find((id) => shared[id].url === tab.url && free(id));
+    const match = find(tab);
     if (match) {
-      linkTo(match);
+      linkTo(tab, match.id, tab.waiting);
       continue;
     }
     // Restored by the browser after a crash, or opened by hand, while the same
     // page was still waiting to load.
-    const twin = !tab.waiting && Object.keys(links).find(
-      (id) => links[id].waiting && links[id].seen === tab.url && present.has(id));
+    const twin = Object.keys(links).find((id) =>
+      links[id].seen === tab.url && present.get(id)?.waiting && !shared[links[id].id].closed);
     if (twin) {
       const { id } = links[twin];
       delete links[twin];
-      linkTo(id);
+      linkTo(tab, id, tab.waiting);
       redundant.push(Number(twin));
       continue;
     }
@@ -135,7 +201,7 @@ export function observe({ shared, links, previous, tabs, now, joinedAt, newId })
       do id = `${n++}:${tab.url}`; while (Object.hasOwn(shared, id));
     }
     shared[id] = { url: tab.url, title: tab.title, pinned: tab.pinned, t: joinedAt || now };
-    linkTo(id);
+    linkTo(tab, id, tab.waiting);
   }
   return redundant;
 }
@@ -150,7 +216,7 @@ export function plan({ shared, links }) {
     const tabId = Number(key);
     const entry = shared[link.id];
     if (entry.closed) {
-      actions.close.push(tabId);
+      if (!link.kept) actions.close.push(tabId);
       continue;
     }
     if (entry.url !== link.url) actions.navigate.push({ tabId, entry });

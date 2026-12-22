@@ -3,14 +3,18 @@ import { SyncError } from "./gist.js";
 import { checkProof, decrypt, deriveKey, encrypt, makeProof, newSalt } from "./crypto.js";
 import { editNote, mergeNotes } from "./notes.js";
 import { arrange, moves, sorted } from "./order.js";
-import { change, close, merge, observe, plan } from "./shared.js";
+import { change, close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember } from "./shared.js";
 import { describeTab, isSyncable, readWaitingUrl, waitingUrl } from "./urls.js";
 
 const FORMAT = 1;
 const EVENT_DELAY_MS = 3_000; // lets redirects and bursts of tabs settle
 const MIN_INTERVAL_MS = 15_000; // between requests, to stay clear of GitHub's limits
 const START_DELAY_MS = 5_000; // lets the browser restore its own tabs first
+const RELINK_MS = 500; // how often to look for them meanwhile
 const QUIT_DELAY_MS = 10_000; // tells closing a window from quitting the browser
+const CLOSE_WAIT_MS = 2_000; // for a page that asks the user before it closes
+const AWAY_SECONDS = 60; // without a key or the mouse, nobody is there
+const LONGEST_PAUSE_MS = 2 * 60 * 60 * 1000;
 
 // Kept in chrome.storage.local:
 //   account  { token, key, gistId, index, computerId, name }
@@ -26,12 +30,13 @@ const freshState = () => ({
   session: null,
   tabs: [], // open here
   waiting: [], // of those, the ones that have not loaded yet
-  reopen: false, // the waiting tabs went away with an extension update
+  reopen: false, // the waiting tabs may have gone away with the extension
   others: {}, // what the other computers last sent, by computer id
   unreadable: [], // ids of computers whose data cannot be read
   renew: false, // move to a new gist soon, to leave past versions behind
   etag: null,
-  sent: null, // { digest, text } of this computer's file
+  sent: null, // { digest, text, at } of this computer's file
+  sending: null, // the same, while it is not known whether it arrived
   lastSync: 0,
   lastTry: 0,
   retryAt: 0,
@@ -64,6 +69,9 @@ async function currentSession() {
   return session;
 }
 
+// Tabs looked at since they were last compared.
+const touched = new Set();
+
 // Closed tabs whose event has arrived but whose turn for the lock has not.
 const closedNow = new Set();
 
@@ -75,30 +83,38 @@ async function normalWindows() {
 // Returns whether the tabs here could be read.
 async function reconcile(state, account) {
   const session = await currentSession();
-  const wait = session.readyAt - Date.now();
-  if (wait > 0) {
-    syncSoon(wait);
-    return false;
-  }
   if (state.session !== session.id) {
-    state.previous = Object.values(state.links).map(({ id, seen }) => ({ id, seen }));
+    state.previous.push(...Object.values(state.links).map(remember));
     state.links = {};
     state.session = session.id;
+    state.reopen = true;
   }
 
-  for (const other of Object.values(state.others)) {
-    if (other.mode.t > state.mode.t) setMode(state, other.mode);
-  }
-  mergeNotes(state.notes, Object.values(state.others).map((other) => other.notes), Date.now());
-
+  // Without a window there is nothing to compare with, and nothing may change:
+  // these tabs come back with the next window.
   if (!(await normalWindows()).length) return false;
   const query = async () => (await chrome.tabs.query({ windowType: "normal" })).map(describeTab);
   let tabs = await query();
   const now = Date.now();
 
+  const wait = session.readyAt - now;
+  if (wait > 0 && wait <= START_DELAY_MS) {
+    if (state.mode.value === "same") relink({ ...state, tabs });
+    syncSoon(Math.min(wait, RELINK_MS));
+    return false;
+  }
+
+  for (const other of Object.values(state.others)) {
+    if (other.mode.t > state.mode.t) setMode(state, other.mode);
+  }
+  mergeNotes(state.notes, Object.values(state.others).map((other) => other.notes), now);
+
   if (state.reopen) {
     state.reopen = false;
-    if (state.mode.value === "separate") {
+    // Updating or switching off an extension closes its pages. When the browser
+    // itself starts, what to bring back is up to the browser.
+    const { startup } = await chrome.storage.session.get("startup");
+    if (!startup && state.mode.value === "separate") {
       const open = new Set(tabs.map((tab) => tab.url));
       await openWaiting(state.waiting.filter((tab) => !open.has(tab.url)));
       tabs = await query();
@@ -108,6 +124,7 @@ async function reconcile(state, account) {
   if (state.mode.value === "same") {
     const { shared, links } = state;
     for (const [tabId, link] of Object.entries(links)) {
+      if (link.closing > now) link.closing = now; // the clock was set back
       if (closedNow.has(Number(tabId)) || (link.closing && now - link.closing >= QUIT_DELAY_MS)) {
         close(shared, link.id, now);
         delete links[tabId];
@@ -116,11 +133,19 @@ async function reconcile(state, account) {
     const joined = Object.values(state.others)
       .filter((other) => other.mode.value === "same" && other.mode.t === state.mode.t);
     merge(shared, joined.map((other) => other.shared), now, isSyncable);
+    if (state.previous.length) {
+      relink({ ...state, tabs });
+      relinkByPlace({ ...state, tabs });
+    }
     const redundant = observe({
       shared, links, previous: state.previous, tabs, now,
-      joinedAt: state.joined ? 0 : state.mode.t,
+      // In an old set, a tab closed long ago must not claim one open here.
+      joinedAt: state.joined || now - state.mode.t > KEEP_CLOSED_MS ? 0 : state.mode.t,
       newId: () => crypto.randomUUID(),
+      touched,
+      userHere: (await chrome.idle.queryState(AWAY_SECONDS)) === "active",
     });
+    touched.clear();
     state.joined = true;
     state.previous = [];
     // What was moved here counts, unless another computer moved something later.
@@ -169,7 +194,7 @@ function sharedWindows(state, tabs) {
   const windows = new Map();
   for (const tab of [...tabs].sort((a, b) => a.index - b.index)) {
     const link = state.links[tab.id];
-    if (!link) continue;
+    if (!link || state.shared[link.id].closed) continue;
     if (!windows.has(tab.windowId)) windows.set(tab.windowId, []);
     windows.get(tab.windowId).push({ id: link.id, pinned: tab.pinned, tabId: tab.id });
   }
@@ -205,7 +230,7 @@ async function apply(state, redundant, tabs) {
   actions.open.forEach(({ id, entry }, i) => {
     if (opened[i]) {
       state.links[opened[i].id] = {
-        id, url: entry.url, seen: entry.url, pinned: entry.pinned, waiting: true,
+        id, url: entry.url, seen: entry.url, pinned: entry.pinned, fresh: true,
       };
     }
   });
@@ -215,14 +240,19 @@ async function apply(state, redundant, tabs) {
   if (closing.length && closing.length >= tabs.length && !opened.some(Boolean)) {
     await chrome.tabs.create({});
   }
-  for (const tabId of closing) {
-    delete state.links[tabId];
-    await attempt(chrome.tabs.remove(tabId));
-  }
+  await Promise.all(closing.map(async (tabId) => {
+    const result = await Promise.race([
+      chrome.tabs.remove(tabId).then(() => "closed", () => "refused"),
+      new Promise((done) => setTimeout(done, CLOSE_WAIT_MS, "asking")),
+    ]);
+    if (result === "closed") delete state.links[tabId];
+    // Something unsaved is on that page. It stays until the user decides.
+    if (result === "asking" && state.links[tabId]) state.links[tabId].kept = true;
+  }));
 
   for (const { tabId, entry } of actions.navigate) {
     if (await attempt(chrome.tabs.update(tabId, { url: waitingUrl(entry) }))) {
-      Object.assign(state.links[tabId], { url: entry.url, seen: entry.url, waiting: true });
+      Object.assign(state.links[tabId], { url: entry.url, seen: entry.url, fresh: true });
     }
   }
   for (const { tabId, entry } of actions.pin) {
@@ -281,11 +311,13 @@ async function readFile(key, id, text) {
 async function exchange(force) {
   const now = Date.now();
   const account = await withState(async (state, current) => {
-    await reconcile(state, current);
-    if (state.retryAt > now) return null;
+    if (!(await reconcile(state, current))) return null;
+    // A longer wait than there can be means that the clock was set back.
+    const pause = state.retryAt - now;
+    if (pause > 0 && pause <= LONGEST_PAUSE_MS) return null;
     const wait = state.lastTry + MIN_INTERVAL_MS - now;
-    if (!force && wait > 0) {
-      syncSoon(Math.min(wait, MIN_INTERVAL_MS));
+    if (!force && wait > 0 && wait <= MIN_INTERVAL_MS) {
+      syncSoon(wait);
       return null;
     }
     state.lastTry = now;
@@ -294,13 +326,14 @@ async function exchange(force) {
   if (!account) return;
 
   try {
+    let done;
     try {
-      await round(account);
+      done = await round(account);
     } catch (error) {
       if (error.code !== "missing") throw error;
-      await round(await relocate(account));
+      done = await round(await relocate(account));
     }
-    await withAccount(account, (state) => {
+    if (done) await withAccount(account, (state) => {
       Object.assign(state, { lastSync: Date.now(), error: null, retryAt: 0 });
     });
   } catch (error) {
@@ -334,10 +367,12 @@ async function relocate(account) {
   return useGist(account, found.id);
 }
 
+// Returns whether everything here and there has been taken in.
 async function round(account) {
   const { token, key, gistId, computerId } = account;
-  const before = await withAccount(account, ({ etag, others, sent }) => ({ etag, others, sent }));
-  if (!before) return;
+  const before = await withAccount(account, ({ etag, others, sent, sending }) =>
+    ({ etag, others, sent, sending }));
+  if (!before) return false;
 
   let problem = null;
   const others = {};
@@ -345,11 +380,22 @@ async function round(account) {
   const remote = await gist.read(token, gistId, before.etag);
   if (remote) {
     const own = remote.files[computerId];
-    if (own !== undefined && own !== before.sent?.text &&
-        (await readFile(key, computerId, own).catch(() => ({}))) === null) {
-      // Someone removed this computer from another one.
-      await forgetAccount();
-      return;
+    if (own !== undefined && own !== before.sent?.text && own !== before.sending?.text) {
+      const found = await readFile(key, computerId, own).catch(() => undefined);
+      if (found === null) {
+        // Someone removed this computer from another one.
+        await forgetAccount();
+        return false;
+      }
+      if (found?.sentAt > Math.max(before.sent?.at || 0, before.sending?.at || 0)) {
+        // Another computer runs on a copy of this browser profile. Part ways.
+        await withAccount(account, async (state, current) => {
+          await chrome.storage.local.set({ account: { ...current, computerId: crypto.randomUUID() } });
+          Object.assign(state, { sent: null, sending: null, etag: null, lastTry: 0 });
+        });
+        syncSoon();
+        return false;
+      }
     }
     for (const [id, text] of Object.entries(remote.files)) {
       if (id === computerId) continue;
@@ -365,7 +411,9 @@ async function round(account) {
     }
   }
 
+  let ready = false;
   const outgoing = await withAccount(account, async (state, current) => {
+    const old = { others: state.others, etag: state.etag };
     if (remote) {
       Object.assign(state, { others, unreadable });
       // Asking again in full is the only way to notice that it was repaired.
@@ -373,18 +421,24 @@ async function round(account) {
       state.renew ||= remote.old;
       if (state.sent && remote.files[computerId] !== state.sent.text) state.sent = null;
     }
-    if (!(await reconcile(state, current))) return null;
+    ready = await reconcile(state, current);
+    if (!ready) {
+      // The last window closed meanwhile. Take it all in when there is one again.
+      Object.assign(state, old);
+      return null;
+    }
     const data = payload(state, current);
     return digest(data) === state.sent?.digest ? null : data;
   });
 
   if (outgoing) {
-    const text = await encrypt(key, gist.fileName(computerId), { ...outgoing, sentAt: Date.now() });
+    const at = Date.now();
+    const text = await encrypt(key, gist.fileName(computerId), { ...outgoing, sentAt: at });
     if (text.length > 1_000_000) throw new SyncError("large");
+    const sending = { digest: digest(outgoing), text, at };
+    await withAccount(account, (state) => { state.sending = sending; });
     await gist.write(token, gistId, computerId, text);
-    await withAccount(account, (state) => {
-      state.sent = { digest: digest(outgoing), text };
-    });
+    await withAccount(account, (state) => { state.sent = sending; });
   }
 
   if (await withAccount(account, (state) => state.renew)) {
@@ -393,6 +447,7 @@ async function round(account) {
     else await relocate(account);
   }
   if (problem) throw problem;
+  return ready;
 }
 
 let running = null;
@@ -427,6 +482,7 @@ function syncSoon(delay = EVENT_DELAY_MS) {
 
 chrome.tabs.onCreated.addListener(() => syncSoon());
 chrome.tabs.onMoved.addListener(() => syncSoon());
+chrome.tabs.onActivated.addListener(({ tabId }) => touched.add(tabId));
 chrome.tabs.onUpdated.addListener((tabId, changed) => {
   if (changed.url || changed.status === "complete" || "pinned" in changed) syncSoon();
 });
@@ -452,7 +508,9 @@ chrome.tabs.onRemoved.addListener(async (tabId, { isWindowClosing }) => {
 chrome.windows.onRemoved.addListener(() => withState(async (state) => {
   if ((await normalWindows()).length) return;
   for (const [tabId, link] of Object.entries(state.links)) {
-    if (link.closing) delete state.links[tabId];
+    if (!link.closing) continue;
+    state.previous.push(remember(link));
+    delete state.links[tabId];
   }
 }));
 
@@ -464,17 +522,20 @@ chrome.tabs.onReplaced.addListener((added, removed) => withState((state) => {
 
 chrome.alarms.onAlarm.addListener(() => sync());
 
-chrome.runtime.onStartup.addListener(() => syncSoon());
+chrome.runtime.onStartup.addListener(async () => {
+  await chrome.storage.session.set({ startup: true });
+  syncSoon(0);
+});
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   const { account } = await chrome.storage.local.get("account");
   if (reason === "install" && !account) await chrome.runtime.openOptionsPage();
-  if (reason === "update") await withState((state) => { state.reopen = true; });
   syncSoon();
 });
 
 (async () => {
   await currentSession();
+  syncSoon(0);
   if (!(await chrome.alarms.get("sync"))) {
     await chrome.alarms.create("sync", { periodInMinutes: 0.5 });
   }
@@ -493,6 +554,12 @@ async function forgetAccount() {
   queue = queue.then(() => chrome.storage.local.clear());
   await queue;
   await showBadge();
+}
+
+// The browser has had the time to restore its tabs.
+async function settled() {
+  const wait = (await currentSession()).readyAt - Date.now();
+  if (wait > 0 && wait <= START_DELAY_MS) await new Promise((done) => setTimeout(done, wait));
 }
 
 const requests = {
@@ -527,12 +594,11 @@ const requests = {
       const { state } = await chrome.storage.local.get("state");
       await chrome.storage.local.set({
         account,
-        state: { ...freshState(), ...state, etag: null, sent: null, error: null, retryAt: 0 },
+        state: { ...freshState(), ...state, etag: null, error: null, retryAt: 0 },
       });
     });
     await queue;
-    const { readyAt } = await currentSession();
-    if (readyAt > Date.now()) await new Promise((done) => setTimeout(done, readyAt - Date.now()));
+    await settled();
     await sync(true);
   },
 
@@ -577,6 +643,7 @@ const requests = {
 
   async mode({ value }) {
     if (!["same", "separate"].includes(value)) throw new SyncError("internal");
+    await settled();
     // Join what is there now, not what was there at the last check.
     await sync(true);
     await withState((state) => {
@@ -595,7 +662,7 @@ const requests = {
       change(entry, {}, Date.now());
       delete entry.closed;
       state.links[tab.id] = {
-        id, url: entry.url, seen: entry.url, pinned: false, waiting: true,
+        id, url: entry.url, seen: entry.url, pinned: false, active: true, fresh: true,
       };
       entry.pinned = false;
     });

@@ -6,7 +6,7 @@
   "default_locale": "en",
   "minimum_chrome_version": "123",
   "incognito": "not_allowed",
-  "permissions": ["alarms", "favicon", "storage", "tabs"],
+  "permissions": ["alarms", "favicon", "idle", "storage", "tabs"],
   "background": { "service_worker": "background.js", "type": "module" },
   "action": { "default_popup": "popup.html" },
   "options_ui": { "page": "setup.html", "open_in_tab": true },

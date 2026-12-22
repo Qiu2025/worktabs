@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { close, KEEP_CLOSED_MS, merge, observe, plan } from "../extension/shared.js";
+import {
+  close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember,
+} from "../extension/shared.js";
 
 const isSyncable = (url) => /^https?:/.test(url);
 const EPOCH = 1000;
@@ -8,7 +10,7 @@ let clock = 5000;
 let ids = 0;
 
 const tab = (id, url, more = {}) =>
-  ({ id, url, title: url, pinned: false, loading: false, waiting: false, ...more });
+  ({ id, url, title: url, pinned: false, loading: false, waiting: false, active: true, ...more });
 
 // One computer. `tabs` are what its browser shows.
 function computer(tabs = []) {
@@ -29,7 +31,7 @@ function computer(tabs = []) {
       const opened = tab(nextTab++, entry.url, { waiting: true, pinned: entry.pinned });
       self.tabs.push(opened);
       self.links[opened.id] = {
-        id, url: entry.url, seen: entry.url, pinned: entry.pinned, waiting: true,
+        id, url: entry.url, seen: entry.url, pinned: entry.pinned, fresh: true,
       };
     }
     for (const id of actions.close) {
@@ -38,7 +40,7 @@ function computer(tabs = []) {
     }
     for (const { tabId, entry } of actions.navigate) {
       Object.assign(self.tabs.find((t) => t.id === tabId), { url: entry.url, waiting: true });
-      Object.assign(self.links[tabId], { url: entry.url, seen: entry.url, waiting: true });
+      Object.assign(self.links[tabId], { url: entry.url, seen: entry.url, fresh: true });
     }
     for (const { tabId, entry } of actions.pin) {
       self.tabs.find((t) => t.id === tabId).pinned = entry.pinned;
@@ -163,6 +165,23 @@ test("a restart keeps the tabs, restored or not, redirected or not", () => {
   assert.deepEqual(two.urls(), [B, C, D]);
   assert.deepEqual(one.round(two).open, []);
   assert.deepEqual(one.urls(), [A, B, C]);
+});
+
+test("a restored tab that led elsewhere is known by its place, if others are", () => {
+  const known = (tabs) => {
+    const [one] = joined();
+    one.tabs = one.tabs.map((t, index) => ({ ...t, windowId: 1, index }));
+    one.round();
+    one.previous = Object.values(one.links).map(remember);
+    one.links = {};
+    one.tabs = tabs.map((url, index) => tab(70 + index, url, { windowId: 2, index }));
+    relink(one);
+    relinkByPlace(one);
+    return one.tabs.map((t) => one.links[t.id] && one.shared[one.links[t.id].id].url);
+  };
+  assert.deepEqual(known([A, D, C]), [A, B, C]);
+  assert.deepEqual(known([D]), [undefined]); // may as well be a new tab
+  assert.deepEqual(known([D, A]), [undefined, A]);
 });
 
 test("a tab the browser restores late replaces the one waiting for it", () => {

@@ -1,0 +1,414 @@
+// Random use of 2 to 4 computers, checked against what must stay true: no tab is
+// lost or doubled, all computers end up the same, and then nothing more happens.
+// The rules are the real ones; the parts of background.js around them (order of
+// a round, browser events) are imitated here, so keep the two in step.
+//
+// To look for rare problems:  RUNS=30000 SEED=1 node tests/random.test.js
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { arrange, moves, sorted } from "../extension/order.js";
+import { close, KEEP_CLOSED_MS, merge, observe, plan, relink, remember } from "../extension/shared.js";
+
+const RUNS = Number(process.env.RUNS || 1500);
+const SEED = Number(process.env.SEED || 1);
+const STEPS = 60;
+
+const prng = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+};
+const isSyncable = (url) => /^https?:/.test(url);
+const copy = structuredClone;
+const EPOCH0 = 1.7e12;
+
+function world(count, skews) {
+  let clock = EPOCH0;
+  let n = 0;
+  let quiet = false;
+  const versions = [{}]; // of the gist
+  const tabsOf = new Map(); // lineage -> { closed }: one per tab a user opened
+  const opened = { pool: 0 };
+  const w0 = { modes: 0 };
+  const lineage = (url) => url?.match(/\/(u\d+)/)?.[1];
+
+  const computers = Array.from({ length: count }, (_, i) => {
+    const c = {
+      i, name: `c${i}`, skew: skews[i], online: true, running: true, readyAt: 0, session: 0, tabs: [],
+      state: { mode: { value: "separate", t: 0 }, joined: false, shared: {}, order: { ids: [], t: 0 }, links: {},
+        previous: [], session: 0, others: {}, sent: null },
+      pending: null, late: [], nextTab: 1,
+    };
+    c.now = () => clock + c.skew;
+    c.firstRound = () => { if (c.running) c.reconcile(); };
+    c.settled = () => {
+      // Tabs opened and lost before the first round were never known to anyone.
+      if (!c.reconcile()) for (const t of c.tabs) if (lineage(t.url) && !c.known?.has(t.url)) tabsOf.get(lineage(t.url)).closed = true;
+      c.known = new Set(c.tabs.map((t) => t.url));
+    };
+    c.tab = (url, more = {}) => {
+      const t = { id: c.nextTab++, url, title: url, pinned: false, loading: false,
+        waiting: false, active: true, window: 0, ...more };
+      c.tabs.push(t);
+      return t;
+    };
+    c.setMode = (mode) => Object.assign(c.state,
+      { mode: copy(mode), joined: false, shared: {}, order: { ids: [], t: 0 }, links: {}, previous: [] });
+
+    // reconcile() and apply(). `kill` stops the worker after that many actions.
+    c.reconcile = (kill = Infinity) => {
+      const saved = copy(c.state);
+      const { state } = c;
+      if (state.session !== c.session) {
+        state.previous.push(...Object.values(state.links).map(remember));
+        state.links = {};
+        state.session = c.session;
+      }
+      if (!c.tabs.length) return false;
+      const view = () => c.tabs.map((t) => ({ ...t, url: isSyncable(t.url) ? t.url : null }));
+      if (clock < c.readyAt) {
+        if (state.mode.value === "same") relink({ ...state, tabs: view() });
+        return false;
+      }
+      for (const other of Object.values(state.others)) {
+        if (other.mode.t > state.mode.t) c.setMode(other.mode);
+      }
+      if (state.mode.value !== "same") return true;
+      const { shared, links } = state;
+      const now = c.now();
+      for (const [tabId, link] of Object.entries(links)) {
+        if (link.closing && now - link.closing >= 10_000) {
+          close(shared, link.id, now);
+          delete links[tabId];
+        }
+      }
+      const joined = Object.values(state.others)
+        .filter((o) => o.mode.value === "same" && o.mode.t === state.mode.t);
+      merge(shared, joined.map((o) => copy(o.shared)), now, isSyncable);
+      const seen = view();
+      const redundant = observe({ shared, links, previous: state.previous, tabs: seen, now,
+        joinedAt: state.joined || now - state.mode.t > KEEP_CLOSED_MS ? 0 : state.mode.t, newId: () => `id${n++}` });
+      state.joined = true;
+      state.previous = [];
+      const windows = () => {
+        const map = new Map();
+        for (const t of c.tabs) if (state.links[t.id] && !shared[state.links[t.id].id].closed) {
+          if (!map.has(t.window)) map.set(t.window, []);
+          map.get(t.window).push({ id: state.links[t.id].id, pinned: t.pinned, tabId: t.id });
+        }
+        return map;
+      };
+      const updateOrder = () => {
+        const ids = arrange(state.order.ids, [...windows().values()], (id) => shared[id] && !shared[id].closed);
+        if (ids.join() !== state.order.ids.join()) state.order = { ids, t: Math.max(now, state.order.t + 1) };
+      };
+      const latest = joined.map((o) => o.order).reduce((a, b) => (b.t > a.t ? b : a), state.order);
+      if (latest !== state.order) state.order = copy(latest); else updateOrder();
+
+      const actions = plan(state);
+      let left = kill;
+      const step = () => left-- > 0;
+      for (const { id, entry } of actions.open) {
+        if (!step()) break;
+        const t = c.tab(entry.url, { waiting: true, title: entry.title, pinned: entry.pinned });
+        state.links[t.id] = { id, url: entry.url, seen: entry.url, pinned: entry.pinned, fresh: true };
+      }
+      const gone = [...redundant, ...actions.close];
+      if (gone.length && gone.length >= seen.length && !actions.open.length) c.tab("chrome://newtab");
+      for (const id of gone) {
+        if (!step()) break;
+        delete state.links[id];
+        c.tabs = c.tabs.filter((t) => t.id !== id);
+      }
+      for (const { tabId, entry } of actions.navigate) {
+        if (!step()) break;
+        Object.assign(c.tabs.find((t) => t.id === tabId), { url: entry.url, title: entry.title, waiting: true });
+        Object.assign(state.links[tabId], { url: entry.url, seen: entry.url, fresh: true });
+      }
+      for (const { tabId, entry } of actions.pin) {
+        if (!step()) break;
+        c.tabs.find((t) => t.id === tabId).pinned = entry.pinned;
+        state.links[tabId].pinned = entry.pinned;
+      }
+      c.tabs.sort((a, b) => b.pinned - a.pinned); // as a browser keeps them
+      for (const [w, window] of windows()) {
+        const wanted = sorted(state.order.ids, window).map((id) => window.find((x) => x.id === id).tabId);
+        const mine = c.tabs.filter((t) => t.window === w);
+        for (const [tabId, index] of moves(mine.map((t) => t.id), wanted)) {
+          mine.splice(index, 0, ...mine.splice(mine.findIndex((t) => t.id === tabId), 1));
+          if (quiet) c.busy = "moves";
+        }
+        c.tabs = [...c.tabs.filter((t) => t.window !== w), ...mine];
+      }
+      updateOrder();
+      const did = actions.open.length + gone.length + actions.navigate.length + actions.pin.length;
+      if (quiet && did) c.busy = actions;
+      if (left < 0) {
+        c.state = saved; // nothing was stored
+        c.pending = null;
+      }
+      return true;
+    };
+
+    c.start = (stale = 0) => {
+      const ready = c.reconcile();
+      if (!c.online || !ready) return;
+      c.pending = versions[Math.max(0, versions.length - 1 - stale)];
+    };
+    c.finish = (lostReply = false, kill) => {
+      if (!c.pending) return;
+      const others = Object.fromEntries(Object.entries(c.pending).filter(([k]) => k !== c.name));
+      const before = c.state.others;
+      c.state.others = copy(others);
+      c.pending = null;
+      if (!c.reconcile(kill)) {
+        c.state.others = before;
+        return;
+      }
+      if (!c.online) return;
+      const data = { mode: c.state.mode, shared: c.state.mode.value === "same" ? c.state.shared : {}, order: c.state.order };
+      const text = JSON.stringify(data);
+      if (text === c.state.sent) return;
+      versions.push({ ...versions.at(-1), [c.name]: copy(data) });
+      if (!lostReply) c.state.sent = text;
+      if (quiet) c.wrote = true;
+    };
+    c.tab("chrome://newtab");
+    return c;
+  });
+
+  const pick = (list, k) => list[k % list.length];
+  const removed = (c, t, windowClosing) => {
+    const link = c.state.links[t.id];
+    if (link && c.state.session === c.session) {
+      if (windowClosing) link.closing = c.now();
+      else {
+        close(c.state.shared, link.id, c.now());
+        delete c.state.links[t.id];
+      }
+    }
+    c.tabs = c.tabs.filter((x) => x !== t);
+  };
+  const userClosed = (t) => {
+    const lin = lineage(t.url);
+    if (lin) tabsOf.get(lin).closed = true;
+  };
+
+  const ops = {
+    open(c, a, b) {
+      if (!c.running) return;
+      if (b % 6 === 0) {
+        opened.pool++;
+        c.tab(`https://pool.example/${a % 2}`, { window: b % 2 });
+      } else {
+        const lin = `u${n++}`;
+        tabsOf.set(lin, {});
+        c.tab(`https://x.example/${lin}`, { window: b % 2 });
+      }
+    },
+    close(c, a) {
+      if (c.tabs.length < 2) return;
+      const t = pick(c.tabs, a);
+      userClosed(t);
+      removed(c, t, false);
+    },
+    navigate(c, a) {
+      const t = c.tabs.length && pick(c.tabs, a);
+      if (!t || t.waiting || (clock < c.readyAt)) return;
+      const lin = lineage(t.url);
+      if (lin) Object.assign(t, { url: `https://x.example/${lin}/v${n++}`, active: true });
+    },
+    look(c, a, b) { // loads a waiting tab, perhaps redirected
+      const t = c.tabs.length && pick(c.tabs, a);
+      if (!t?.waiting || (clock < c.readyAt)) return;
+      t.waiting = false;
+      if (b % 3 === 0 && lineage(t.url)) t.url = `https://login.example/${lineage(t.url)}/${c.name}`;
+    },
+    pin(c, a) { if (c.tabs.length) { const t = pick(c.tabs, a); t.pinned = !t.pinned; } },
+    selfMove(c, a) {
+      const t = c.tabs.length && pick(c.tabs, a);
+      if (t && !t.waiting && clock >= c.readyAt && lineage(t.url)) Object.assign(t, { url: `https://login.example/${lineage(t.url)}/${n++}`, active: false });
+    },
+    closeWindow(c, a) {
+      if (new Set(c.tabs.map((t) => t.window)).size < 2) return;
+      for (const t of c.tabs.filter((x) => x.window === a % 2)) {
+        userClosed(t);
+        removed(c, t, true);
+      }
+    },
+    quit(c, a) {
+      if (!c.running) return;
+      c.settled(); // a change is noticed within 3 seconds
+      c.left = c.tabs;
+      if (a % 2) { // orderly: the events arrive; otherwise a crash
+        for (const t of c.tabs) removed(c, t, true);
+        for (const [id, l] of Object.entries(c.state.links)) if (l.closing) {
+          c.state.previous.push(remember(l));
+          delete c.state.links[id];
+        }
+      }
+      c.tabs = [];
+      c.pending = null;
+      c.running = false;
+      c.readyAt = Infinity;
+    },
+    launch(c, a) {
+      if (c.running) return;
+      c.running = true;
+      c.session++;
+      c.readyAt = clock + 5000;
+      c.nextTab += 1000;
+      const same = c.state.mode.value === "same";
+      // Separate tabs that the browser does not restore are the browser's business.
+      const restore = same ? a % 3 : 1;
+      const again = (t) => c.tab(t.url, { ...t, id: c.nextTab++ });
+      if (restore === 1) {
+        c.left.forEach(again);
+        c.reconcile();
+        if (a % 2 && c.tabs[0] && lineage(c.tabs[0].url)) { // it leads elsewhere now
+          c.tabs[0].url = `https://login.example/${lineage(c.tabs[0].url)}/${n++}`;
+          c.tabs[0].waiting = false;
+        }
+      } else if (restore === 2) {
+        c.late = c.left.filter((t) => !/pool|login/.test(t.url));
+      }
+      if (!c.tabs.length) c.tab("chrome://newtab");
+    },
+    late(c) {
+      if (!c.running || clock < c.readyAt + 5000) return;
+      for (const t of c.late) {
+        // Not one that was loaded, closed or moved since: that is a new tab.
+        if (c.tabs.some((x) => x.url === t.url && x.waiting)) c.tab(t.url, { ...t, id: c.nextTab++ });
+      }
+      c.late = [];
+      c.settled();
+    },
+    mode(c, a) {
+      if (!c.running || clock < c.readyAt) return;
+      c.start();
+      c.finish();
+      const value = a % 3 ? "same" : "separate";
+      if (c.state.mode.value !== value) (w0.modes++, c.setMode)({ value, t: Math.max(c.now(), c.state.mode.t + 1) });
+      c.start();
+      c.finish();
+    },
+    network(c) { c.online = !c.online; },
+    start(c, a) { if (c.running) c.start(a % 4 ? 0 : a % 5); },
+    finish(c, a) { c.finish(a % 7 === 0); },
+    sync(c) { if (c.running) { c.start(); c.finish(); } },
+    kill(c, a) { if (c.running) { c.start(); c.finish(false, a % 3); } },
+    move(c, a, b) {
+      if (c.tabs.length) c.tabs.splice(b % c.tabs.length, 0, ...c.tabs.splice(a % c.tabs.length, 1));
+    },
+    wait(c, a) { clock += [500, 3000, 12_000, 60_000][a % 4]; },
+    month(c, a) { if (a % 4 === 0) clock += KEEP_CLOSED_MS + 3_600_000; },
+  };
+
+  function settle() {
+    for (const c of computers) {
+      c.online = true;
+      if (!c.running) ops.launch(c, 1);
+    }
+    clock += 60_000;
+    for (const c of computers) ops.late(c);
+    for (let k = 0; k < 12; k++) for (const c of computers) { clock += 1000; if (k === 6) clock += 12_000; ops.sync(c); }
+    quiet = true;
+    for (let k = 0; k < 2; k++) for (const c of computers) { clock += 1000; ops.sync(c); }
+  }
+
+  function check() {
+    for (const c of computers) {
+      if (c.busy) return `not quiet: ${c.name} still acts ${JSON.stringify(c.busy)}`;
+      if (c.wrote) return `not quiet: ${c.name} still writes`;
+    }
+    const live = (c) => Object.entries(c.state.shared).filter(([, e]) => !e.closed);
+    const [first] = computers;
+    for (const c of computers) {
+      if (c.state.mode.t !== first.state.mode.t) return "modes differ";
+      if (c.state.mode.value !== "same") continue;
+      const a = JSON.stringify(live(first).sort());
+      const b = JSON.stringify(live(c).sort());
+      if (a !== b) return `sets differ: ${first.name} ${a} ${c.name} ${b}`;
+      const shown = c.tabs.filter((t) => isSyncable(t.url)).length;
+      if (shown !== live(c).length) return `${c.name} shows ${shown} of ${live(c).length}`;
+      for (const lin of new Set(c.tabs.map((t) => lineage(t.url)).filter(Boolean))) {
+        const copies = c.tabs.filter((t) => lineage(t.url) === lin);
+        // Choosing the mode again joins whatever each computer shows at that time.
+        if (copies.length > 1 && w0.modes < 2) return `doubled on ${c.name}: ${copies.map((t) => t.url)}`;
+      }
+      const pool = c.tabs.filter((t) => t.url.includes("pool")).length;
+      if (pool > opened.pool) return `pool pages multiplied: ${pool} of ${opened.pool}`;
+      for (const t of c.tabs) {
+        const link = c.state.links[t.id];
+        const entry = link && c.state.shared[link.id];
+        if (entry && isSyncable(t.url) && t.url !== entry.url && !(t.url + entry.url).includes("login")) {
+          return `${c.name} shows ${t.url}, the set has ${entry.url}`;
+        }
+      }
+    }
+    for (const [lin, { closed }] of tabsOf) {
+      const at = computers.filter((c) => c.tabs.some((t) => lineage(t.url) === lin)).length;
+      if (!closed && !at) return `lost: ${lin}`;
+    }
+    return null;
+  }
+  return { computers, ops, settle, check, tick: () => { clock++; } };
+}
+
+function run({ count, skews, script }) {
+  const w = world(count, skews);
+  try {
+    for (const [op, c, a, b] of script) {
+      w.tick();
+      // The first round follows a start, or a killed one, within seconds.
+      if (["navigate", "look", "selfMove"].includes(op)) w.computers[c].firstRound();
+      w.ops[op](w.computers[c], a, b);
+    }
+    w.settle();
+    return w.check();
+  } catch (error) {
+    return `crash: ${error.stack}`;
+  }
+}
+
+const WEIGHTS = { open: 8, close: 5, navigate: 5, look: 5, pin: 2, selfMove: 3, move: 4, closeWindow: 2,
+  quit: 3, launch: 5, late: 3, mode: 3, network: 3, start: 6, finish: 8, sync: 12, kill: 2, wait: 8, month: 1 };
+const BAG = Object.entries(WEIGHTS).flatMap(([op, w]) => Array(w).fill(op));
+
+function generate(seed) {
+  const r = prng(seed);
+  const int = (n) => Math.floor(r() * n);
+  const count = 2 + int(3);
+  const skews = Array.from({ length: count }, () => (int(3) ? 0 : (int(21) - 10) * 60_000));
+  const script = [["open", 0, 0, 1], ["open", 1, 0, 1], ["mode", 0, 1, 0]];
+  for (let i = 0; i < STEPS; i++) script.push([BAG[int(BAG.length)], int(count), int(1000), int(1000)]);
+  return { count, skews, script };
+}
+
+function shrink(test) {
+  const kind = (r) => r?.split(":")[0].replace(/c\d/, "");
+  const want = kind(run(test));
+  let { script } = test;
+  for (let size = script.length >> 1; size >= 1; size = size === 1 ? 0 : size >> 1) {
+    for (let again = true; again;) {
+      again = false;
+      for (let i = 0; i + size <= script.length;) {
+        const next = [...script.slice(0, i), ...script.slice(i + size)];
+        if (kind(run({ ...test, script: next })) === want) { script = next; again = true; } else i++;
+      }
+    }
+  }
+  const flat = { ...test, script, skews: test.skews.map(() => 0) };
+  return kind(run(flat)) === want ? flat : { ...test, script };
+}
+
+test(`${RUNS} random runs`, () => {
+  for (let seed = SEED; seed < SEED + RUNS; seed++) {
+    const wrong = run(generate(seed));
+    if (!wrong) continue;
+    const small = shrink(generate(seed));
+    const steps = small.script.map(([op, c, a, b]) => `  c${c} ${op} ${a} ${b}`).join("\n");
+    assert.fail(`seed ${seed}: ${run(small)}\n  ${small.count} computers, skews ${small.skews}\n${steps}`);
+  }
+});

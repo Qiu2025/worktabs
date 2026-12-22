@@ -6,7 +6,7 @@ export const TOKEN = "test-token";
 
 export async function startServer() {
   const gists = new Map();
-  const self = { gists, down: false, writes: 0, created: 0, visits: [] };
+  const self = { gists, down: false, writes: 0, created: 0, visits: [], redirects: {} };
   const etag = (gist) => `W/"${createHash("sha256").update(JSON.stringify(gist)).digest("hex")}"`;
 
   const api = (request, path, body) => {
@@ -47,7 +47,13 @@ export async function startServer() {
     if (pathname.startsWith("/page/")) {
       const name = pathname.slice("/page/".length);
       self.visits.push(name);
-      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      if (self.redirects[name]) {
+        await new Promise((done) => setTimeout(done, 100));
+        return response.writeHead(302, { Location: `/page/${self.redirects[name]}` }).end();
+      }
+      response.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+      });
       return response.end(`<title>Page ${name}</title><h1>${name}</h1>`);
     }
     const cors = {
