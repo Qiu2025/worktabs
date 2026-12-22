@@ -1,0 +1,158 @@
+{
+  "appName": {
+    "message": "Worktabs"
+  },
+  "appDescription": {
+    "message": "Your open tabs, in sync on every computer. Nothing to organise."
+  },
+  "welcomeTitle": {
+    "message": "Your tabs, on every computer"
+  },
+  "welcomeText": {
+    "message": "Worktabs keeps your open tabs in sync, encrypted, in your own GitHub account."
+  },
+  "setUp": {
+    "message": "Set up"
+  },
+  "modeLabel": {
+    "message": "How tabs sync"
+  },
+  "modeSeparate": {
+    "message": "Separate tabs"
+  },
+  "modeSame": {
+    "message": "Same tabs"
+  },
+  "explainSeparate": {
+    "message": "Each computer keeps its own tabs. Open any tab from the others here."
+  },
+  "explainSame": {
+    "message": "Open or close a tab here, and it opens or closes on every computer."
+  },
+  "confirmSame": {
+    "message": "All your computers will switch. Tabs open on any of them will open on all of them."
+  },
+  "confirmYes": {
+    "message": "Switch"
+  },
+  "cancel": {
+    "message": "Cancel"
+  },
+  "noComputers": {
+    "message": "No other computers yet. Install Worktabs on another one and use the same GitHub account and passphrase."
+  },
+  "computerDetail": {
+    "message": "$1 tabs, $2"
+  },
+  "openAll": {
+    "message": "Open all"
+  },
+  "remove": {
+    "message": "Remove"
+  },
+  "removeSure": {
+    "message": "Remove?"
+  },
+  "recentlyClosed": {
+    "message": "Recently closed"
+  },
+  "syncing": {
+    "message": "Syncing…"
+  },
+  "synced": {
+    "message": "Synced $1"
+  },
+  "notSynced": {
+    "message": "Not synced yet"
+  },
+  "justNow": {
+    "message": "just now"
+  },
+  "syncNow": {
+    "message": "Sync now"
+  },
+  "settings": {
+    "message": "Settings"
+  },
+  "setupIntro": {
+    "message": "Your tabs are stored in your own GitHub account, encrypted. Do this once on each computer."
+  },
+  "tokenLabel": {
+    "message": "1. GitHub token"
+  },
+  "tokenHelp": {
+    "message": "Create a token that can only use gists: choose an expiry, press “Generate token” at the bottom, then paste it here."
+  },
+  "tokenCreate": {
+    "message": "Create token on GitHub"
+  },
+  "passphraseLabel": {
+    "message": "2. Passphrase"
+  },
+  "passphraseHelp": {
+    "message": "Encrypts your tabs. Choose at least 12 characters and use the same one on every computer. It cannot be recovered, so keep it somewhere safe."
+  },
+  "show": {
+    "message": "Show"
+  },
+  "nameLabel": {
+    "message": "3. Name of this computer"
+  },
+  "nameHelp": {
+    "message": "Shown on your other computers."
+  },
+  "connect": {
+    "message": "Connect"
+  },
+  "connecting": {
+    "message": "Connecting…"
+  },
+  "connectedTitle": {
+    "message": "Connected"
+  },
+  "connectedAs": {
+    "message": "This computer is “$1”."
+  },
+  "connectedText": {
+    "message": "Use the Worktabs button in the toolbar to see your other computers and to choose how tabs sync."
+  },
+  "disconnect": {
+    "message": "Disconnect this computer"
+  },
+  "disconnectSure": {
+    "message": "Disconnect now"
+  },
+  "disconnectNote": {
+    "message": "Your open tabs stay open. The last synced list stays on your other computers until you remove this one there."
+  },
+  "error_offline": {
+    "message": "Can't reach GitHub. Your tabs are safe here and will sync when it is back."
+  },
+  "error_server": {
+    "message": "GitHub has a problem right now. Worktabs will keep trying."
+  },
+  "error_limit": {
+    "message": "GitHub asked for a pause. Syncing resumes by itself."
+  },
+  "error_token": {
+    "message": "GitHub did not accept the token. It may have expired, or it may lack the gist permission. Connect again in Settings with a new one."
+  },
+  "error_missing": {
+    "message": "The synced data is no longer on GitHub. Connect again in Settings to start afresh."
+  },
+  "error_passphrase": {
+    "message": "This is not the passphrase used on your other computers. If it is lost, delete the Worktabs gist on GitHub and connect again."
+  },
+  "error_unreadable": {
+    "message": "Some synced data could not be read. Update Worktabs on all computers, or remove the computer that has the problem."
+  },
+  "error_newer": {
+    "message": "Another computer uses a newer Worktabs. Update it here too."
+  },
+  "error_large": {
+    "message": "There are too many tabs to sync."
+  },
+  "error_internal": {
+    "message": "Something went wrong, and the last change may not have synced."
+  }
+}

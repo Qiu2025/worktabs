@@ -1,0 +1,158 @@
+{
+  "appName": {
+    "message": "Worktabs"
+  },
+  "appDescription": {
+    "message": "打开的标签页在每台电脑之间自动同步，无需整理。"
+  },
+  "welcomeTitle": {
+    "message": "在每台电脑上接着用"
+  },
+  "welcomeText": {
+    "message": "Worktabs 自动同步打开的标签页，加密后存放在你自己的 GitHub 账号里。"
+  },
+  "setUp": {
+    "message": "开始设置"
+  },
+  "modeLabel": {
+    "message": "同步方式"
+  },
+  "modeSeparate": {
+    "message": "各开各的"
+  },
+  "modeSame": {
+    "message": "同一套标签页"
+  },
+  "explainSeparate": {
+    "message": "每台电脑保留自己的标签页，可以在这里打开其他电脑的。"
+  },
+  "explainSame": {
+    "message": "在这里打开或关闭标签页，所有电脑都会跟着变。"
+  },
+  "confirmSame": {
+    "message": "你的所有电脑都会切换，各自打开的标签页会合并成一套，在每台电脑上打开。"
+  },
+  "confirmYes": {
+    "message": "切换"
+  },
+  "cancel": {
+    "message": "取消"
+  },
+  "noComputers": {
+    "message": "还没有其他电脑。在另一台电脑上安装 Worktabs，使用同一个 GitHub 账号和密码短语。"
+  },
+  "computerDetail": {
+    "message": "$1 个标签页，$2"
+  },
+  "openAll": {
+    "message": "全部打开"
+  },
+  "remove": {
+    "message": "移除"
+  },
+  "removeSure": {
+    "message": "确定移除？"
+  },
+  "recentlyClosed": {
+    "message": "最近关闭"
+  },
+  "syncing": {
+    "message": "正在同步…"
+  },
+  "synced": {
+    "message": "$1已同步"
+  },
+  "notSynced": {
+    "message": "尚未同步"
+  },
+  "justNow": {
+    "message": "刚刚"
+  },
+  "syncNow": {
+    "message": "立即同步"
+  },
+  "settings": {
+    "message": "设置"
+  },
+  "setupIntro": {
+    "message": "标签页加密后存放在你自己的 GitHub 账号里。每台电脑只需设置一次。"
+  },
+  "tokenLabel": {
+    "message": "1. GitHub 令牌"
+  },
+  "tokenHelp": {
+    "message": "创建一个只能访问 Gist 的令牌：选好有效期，点页面底部的“Generate token”，再粘贴到这里。"
+  },
+  "tokenCreate": {
+    "message": "去 GitHub 创建令牌"
+  },
+  "passphraseLabel": {
+    "message": "2. 密码短语"
+  },
+  "passphraseHelp": {
+    "message": "用来加密标签页，至少 12 个字符，每台电脑都用同一个。忘记后无法找回，请妥善保存。"
+  },
+  "show": {
+    "message": "显示"
+  },
+  "nameLabel": {
+    "message": "3. 这台电脑的名称"
+  },
+  "nameHelp": {
+    "message": "会显示在你的其他电脑上。"
+  },
+  "connect": {
+    "message": "连接"
+  },
+  "connecting": {
+    "message": "正在连接…"
+  },
+  "connectedTitle": {
+    "message": "已连接"
+  },
+  "connectedAs": {
+    "message": "这台电脑的名称是“$1”。"
+  },
+  "connectedText": {
+    "message": "点击工具栏里的 Worktabs 按钮，查看其他电脑并选择同步方式。"
+  },
+  "disconnect": {
+    "message": "断开这台电脑"
+  },
+  "disconnectSure": {
+    "message": "确定断开"
+  },
+  "disconnectNote": {
+    "message": "已打开的标签页不会关闭。其他电脑上仍会保留最后一次同步的列表，可以在那里移除。"
+  },
+  "error_offline": {
+    "message": "连不上 GitHub。标签页在本机不受影响，恢复后会自动同步。"
+  },
+  "error_server": {
+    "message": "GitHub 暂时出错，会自动重试。"
+  },
+  "error_limit": {
+    "message": "GitHub 要求暂缓请求，稍后会自动恢复同步。"
+  },
+  "error_token": {
+    "message": "GitHub 不接受这个令牌，可能已过期，或缺少 gist 权限。请在设置里换一个新令牌重新连接。"
+  },
+  "error_missing": {
+    "message": "GitHub 上的同步数据已不存在。请在设置里重新连接。"
+  },
+  "error_passphrase": {
+    "message": "与其他电脑使用的密码短语不一致。如果忘记了，请在 GitHub 上删除 Worktabs 的 Gist，再重新连接。"
+  },
+  "error_unreadable": {
+    "message": "部分同步数据无法读取。请更新所有电脑上的 Worktabs，或移除有问题的电脑。"
+  },
+  "error_newer": {
+    "message": "另一台电脑的 Worktabs 版本更新，请把这台也更新。"
+  },
+  "error_large": {
+    "message": "标签页太多，无法同步。"
+  },
+  "error_internal": {
+    "message": "出了点问题，最近的更改可能没有同步。"
+  }
+}
