@@ -103,5 +103,14 @@
   },
   "error_internal": {
     "message": "出错了，最近的更改可能没有同步"
+  },
+  "generate": {
+    "message": "随机生成"
+  },
+  "tooWeak": {
+    "message": "太容易被猜到"
+  },
+  "leftBehind": {
+    "message": "已断开，但没能删除 GitHub 上的同步数据"
   }
 }

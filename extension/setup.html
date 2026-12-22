@@ -24,7 +24,8 @@
       </div>
       <div>
         <label class="field" data-icon="lock">
-          <input id="passphrase" type="password" required minlength="12" autocomplete="off" data-label="passphrase">
+          <input id="passphrase" type="password" required autocomplete="off" spellcheck="false" data-label="passphrase">
+          <button id="generate" type="button" class="bare" data-icon="dice" data-label="generate"></button>
           <button id="show" type="button" class="bare" data-icon="eye" data-label="show" aria-pressed="false"></button>
         </label>
         <meter id="length" min="0" max="12" low="11.5" high="11.5" optimum="12" value="0"></meter>

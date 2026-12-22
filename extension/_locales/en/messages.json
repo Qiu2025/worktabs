@@ -103,5 +103,14 @@
   },
   "error_internal": {
     "message": "Something went wrong. The last change may not be synced."
+  },
+  "generate": {
+    "message": "Make one up"
+  },
+  "tooWeak": {
+    "message": "Too easy to guess"
+  },
+  "leftBehind": {
+    "message": "Disconnected, but GitHub could not be reached to delete the synced data there."
   }
 }
