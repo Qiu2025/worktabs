@@ -38,17 +38,8 @@
   "justNow": {
     "message": "刚刚"
   },
-  "syncNow": {
-    "message": "立即同步"
-  },
   "settings": {
     "message": "设置"
-  },
-  "token": {
-    "message": "GitHub 令牌，或其他电脑的连接码"
-  },
-  "tokenCreate": {
-    "message": "创建令牌"
   },
   "passphrase": {
     "message": "密码短语"
@@ -74,21 +65,6 @@
   "disconnectSure": {
     "message": "再按一次断开"
   },
-  "error_offline": {
-    "message": "连不上 GitHub，会自动重试"
-  },
-  "error_server": {
-    "message": "GitHub 出错，会自动重试"
-  },
-  "error_limit": {
-    "message": "GitHub 要求暂停，稍后自动恢复"
-  },
-  "error_token": {
-    "message": "令牌无效或已过期，请换一个"
-  },
-  "error_missing": {
-    "message": "GitHub 上的数据不见了，请重新连接"
-  },
   "error_passphrase": {
     "message": "与其他电脑的密码短语不一致"
   },
@@ -99,7 +75,7 @@
     "message": "其他电脑的版本更新，请更新这台"
   },
   "error_large": {
-    "message": "标签页太多，无法同步"
+    "message": "标签页太多，放不下了，关掉一些才能同步"
   },
   "error_internal": {
     "message": "出错了，最近的更改可能没有同步"
@@ -109,9 +85,6 @@
   },
   "tooWeak": {
     "message": "太容易被猜到"
-  },
-  "leftBehind": {
-    "message": "已断开，但没能删除 GitHub 上的同步数据"
   },
   "notes": {
     "message": "清单"
@@ -125,16 +98,25 @@
   "removeNote": {
     "message": "删除"
   },
-  "invite": {
-    "message": "复制连接码，添加电脑"
-  },
-  "copied": {
-    "message": "已复制，去另一台电脑粘贴"
-  },
   "update": {
     "message": "有新版本"
   },
-  "error_code": {
-    "message": "连接码不完整，请重新复制"
+  "alone": {
+    "message": "在其他电脑上，用同一个账号登录 Chrome 并开启同步，再安装 Worktabs，输入同一个密码短语。"
+  },
+  "syncSettings": {
+    "message": "Chrome 同步设置"
+  },
+  "passphraseJoin": {
+    "message": "输入其他电脑正在用的那个"
+  },
+  "offline": {
+    "message": "离线中，联网后自动同步"
+  },
+  "startOver": {
+    "message": "忘了？重新开始"
+  },
+  "startOverSure": {
+    "message": "再按一次，删除已同步的数据"
   }
 }

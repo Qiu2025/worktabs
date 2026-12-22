@@ -1,8 +1,8 @@
-// Using the interface while it is being redrawn, on a slow or broken network.
+// Using the interface while it is being redrawn, and when something fails.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { connectBoth, github, one, shots, two, until, useTwoComputers } from "./computers.js";
+import { connectBoth, one, shots, two, until, useTwoComputers, web } from "./computers.js";
 
 useTwoComputers(async () => {
   await connectBoth("separate", "alpha", "beta");
@@ -26,7 +26,6 @@ async function pressDuring(selector, change) {
 
 test("a press counts even if the popup is redrawn before it ends", async () => {
   await one.popup();
-  await until(() => one.panel.locator("#syncNow.busy").count().then((n) => !n), "still syncing");
   await pressDuring("#showNotes", () => one.ask({ type: "note", id: "a", text: "first" }));
   await one.panel.waitForSelector("#noteList .note");
   assert.equal(await one.panel.getAttribute("#showNotes", "aria-pressed"), "true");
@@ -55,7 +54,7 @@ test("the page being looked at goes on the list, and opens from it elsewhere", a
   await one.panel.addInitScript((url) => {
     const query = chrome.tabs?.query.bind(chrome.tabs);
     if (query) chrome.tabs.query = async (filter) => query(filter.active ? { url } : filter);
-  }, `${github.origin}/page/alpha`);
+  }, `${web.origin}/page/alpha`);
   await one.popup();
   await one.panel.click("#showNotes");
   await look("add-page");
@@ -76,7 +75,13 @@ test("a double-click does not remove a computer, and a failed removal can be rep
   await one.panel.locator("#heading button").last().dblclick();
   await one.panel.waitForSelector("#heading .bad");
   await look("sure");
-  github.down = true;
+  const { worker } = one;
+  await worker.evaluate(() => {
+    const { get, set } = chrome.storage.sync;
+    globalThis.mend = () => Object.assign(chrome.storage.sync, { get, set });
+    const fail = async () => { throw new Error("broken"); };
+    Object.assign(chrome.storage.sync, { get: fail, set: fail });
+  });
   await one.panel.waitForTimeout(600); // a new click, not a third one
   await one.panel.click("#heading .bad");
   await one.panel.waitForSelector("#problem:not([hidden])");
@@ -105,16 +110,15 @@ test("everything fits into a popup, however much there is", async () => {
   }
   assert.equal(await one.panel.isVisible("#list"), false);
   await one.panel.click("#mergeNo");
-  github.down = false;
+  await one.worker.evaluate(() => globalThis.mend());
   await until(async () => {
     await one.sync();
     return !await one.panel.isVisible("#problem");
   }, "the old problem is still shown");
 });
 
-test("the chain stays as chosen on a slow network, and the way back is one press", async () => {
+test("the chain stays as chosen, and the way back is one press", async () => {
   await one.popup();
-  github.delay = 700;
   await one.panel.click("#link");
   await one.panel.click("#mergeYes");
   const seen = new Set();
@@ -122,9 +126,7 @@ test("the chain stays as chosen on a slow network, and the way back is one press
     seen.add(await one.panel.getAttribute("#link", "aria-checked"));
     return (await one.state()).mode.value === "same";
   }, "mode did not change");
-  github.delay = 0;
   assert.deepEqual([...seen], ["true"]);
-  await until(() => one.panel.locator("#syncNow.busy").count().then((n) => !n), "still syncing");
   assert.equal(await one.panel.locator("#others [aria-pressed=true]").count(), 0);
   await one.panel.click("#others button");
   assert.equal(await one.panel.locator("#others [aria-pressed=true]").count(), 1);
@@ -132,8 +134,9 @@ test("the chain stays as chosen on a slow network, and the way back is one press
   assert.equal(await one.panel.locator("#others [aria-pressed=true]").count(), 0);
 });
 
-test("the settings fit a narrow window, and a broken token does not keep anyone", async () => {
-  github.token = "another";
+test("the settings fit a narrow window, and another passphrase does not keep anyone", async () => {
+  await one.panel.evaluate(() =>
+    chrome.storage.sync.set({ index: JSON.stringify({ salt: "AAAA", proof: "AAAA" }) }));
   await one.ask({ type: "sync" });
   const page = await one.context.newPage();
   await page.goto(`chrome-extension://${one.id}/setup.html`);

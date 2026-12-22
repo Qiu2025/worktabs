@@ -1,7 +1,7 @@
 // The rules of "same tabs everywhere", as plain functions on plain data.
 //
 // `shared` maps an entry id to { url, title, pinned, t, closed? }. Every
-// computer holds a full copy and the entry with the latest `t` wins. A tab is
+// computer knows all of them, and the entry with the latest `t` wins. A tab is
 // closed elsewhere only because its entry says `closed`, never because
 // something is missing.
 //
@@ -17,12 +17,18 @@
 //   kept     closed elsewhere, but its page asked the user before leaving
 
 export const KEEP_CLOSED_MS = 30 * 24 * 60 * 60 * 1000;
-// Of so many closed tabs the address is kept, to open them again. Of the rest
-// only the fact is, or a heavy user would fill the storage.
+// Of so many closed tabs the address is kept, to open them again.
 export const REOPENABLE = 500;
 
-const later = (a, b) =>
-  a.t !== b.t ? a.t > b.t : JSON.stringify(a) > JSON.stringify(b);
+// Whether one of two copies with the same time wins must not depend on where it
+// is. chrome.storage returns the fields in another order than they were set.
+export const asText = (entry) => JSON.stringify(Object.entries(entry).sort(([a], [b]) => (a < b ? -1 : 1)));
+
+const later = (a, b) => {
+  if (a.t !== b.t) return a.t > b.t;
+  if (a.closed || b.closed) return Boolean(a.closed && !b.closed);
+  return asText(a) > asText(b);
+};
 
 function clean(entry, isSyncable) {
   if (!entry || !Number.isFinite(entry.t)) return null;
@@ -49,7 +55,10 @@ export function merge(shared, copies, now, isSyncable) {
       const entry = clean(raw, isSyncable);
       if (!entry) continue;
       if (!entry.closed) open.add(id);
-      if (!Object.hasOwn(shared, id) || later(entry, shared[id])) shared[id] = entry;
+      const mine = Object.hasOwn(shared, id) ? shared[id] : null;
+      if (mine && !later(entry, mine)) continue;
+      // That a tab was closed comes without its address, which is known here.
+      shared[id] = entry.url || !mine ? entry : { ...mine, t: entry.t, closed: true };
     }
   }
   // Forgetting a closed tab too early would bring it back from an old copy.
@@ -124,12 +133,13 @@ export const remember = ({ id, seen, place }) => ({ id, seen, place });
 
 // Brings `shared` and `links` up to date with the tabs that are open here.
 // `previous` lists the links from before a browser restart, which gives tabs
-// new ids. `joinedAt` is set the first time a computer joins a shared set.
+// new ids. `joinedAt` is set the first time a computer joins a shared set, and
+// `joinId` gives the same short id for the same address on every computer.
 // `touched` holds the tabs looked at since the last time, and `userHere` says
 // whether anyone is at this computer.
 // Returns ids of waiting tabs made redundant by another.
 export function observe({
-  shared, links, previous, tabs, now, joinedAt, newId, touched = new Set(), userHere = true,
+  shared, links, previous, tabs, now, joinedAt, newId, joinId = (url) => url, touched = new Set(), userHere = true,
 }) {
   const redundant = [];
   const present = new Map(tabs.map((tab) => [String(tab.id), tab]));
@@ -209,7 +219,7 @@ export function observe({
     let id = newId();
     if (joinedAt) {
       let n = 0;
-      do id = `${n++}:${tab.url}`; while (Object.hasOwn(shared, id));
+      do id = `${n++}:${joinId(tab.url)}`; while (Object.hasOwn(shared, id));
     }
     shared[id] = { url: tab.url, title: tab.title, pinned: tab.pinned, t: joinedAt || now };
     linkTo(tab, id);

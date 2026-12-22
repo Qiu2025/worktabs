@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { connectBoth, extension, github, one, two, until, useTwoComputers } from "./computers.js";
+import { connectBoth, extension, one, two, until, useTwoComputers, web } from "./computers.js";
 
 useTwoComputers(() => connectBoth("same", "alpha", "beta", "gamma"));
 
@@ -12,7 +12,7 @@ for (const restore of [false, true]) {
     await two.panel.evaluate(async (url) => {
       await chrome.windows.create({ url, focused: false });
       await new Promise((done) => setTimeout(done, 1_000));
-    }, `${github.origin}/page/window-${restore}`);
+    }, `${web.origin}/page/window-${restore}`);
     await two.sync();
     await one.sync();
     const tabs = await one.tabs();
@@ -33,7 +33,7 @@ test("same tabs: closing a window closes its tabs elsewhere, but not at once", a
     const window = await chrome.windows.create({ url: [url, url.replace("zeta", "eta")], focused: false });
     await new Promise((done) => setTimeout(done, 1_000));
     globalThis.extraWindow = window.id;
-  }, `${github.origin}/page/zeta`);
+  }, `${web.origin}/page/zeta`);
   await one.sync();
   await two.sync();
   assert.ok((await two.tabs()).includes("zeta"));
@@ -68,6 +68,7 @@ test("going back to separate tabs closes nothing, and tabs stop following", asyn
   await one.panel.click("#link");
   await until(async () => (await one.state()).mode.value === "separate", "mode did not change");
   await until(async () => {
+    await one.sync();
     await two.sync();
     return (await two.state()).mode.value === "separate";
   }, "the other computer did not switch");

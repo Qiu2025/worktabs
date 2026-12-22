@@ -6,8 +6,12 @@
 // To look for rare problems:  RUNS=30000 SEED=1 node tests/random.test.js
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Cloud } from "./cloud.js";
+import "./chrome.js";
 import { arrange, moves, sorted } from "../extension/order.js";
 import { close, KEEP_CLOSED_MS, merge, observe, plan, relink, remember } from "../extension/shared.js";
+
+const { compose, fillIn, parse } = await import("../extension/files.js");
 
 const RUNS = Number(process.env.RUNS || 1500);
 const SEED = Number(process.env.SEED || 1);
@@ -21,13 +25,23 @@ const prng = (seed) => () => {
 };
 const isSyncable = (url) => /^https?:/.test(url);
 const copy = structuredClone;
+// What is stored comes back with its fields in another order.
+function stored(value) {
+  if (Array.isArray(value)) return value.map(stored);
+  if (!value || typeof value !== "object") return value;
+  const result = {};
+  for (const key of Object.keys(value).sort()) result[key] = stored(value[key]);
+  return result;
+}
+// All but what the others wrote, which is only replaced as a whole.
+const but = (change, { others, ...state }) => ({ ...change(state), others });
 const EPOCH0 = 1.7e12;
 
 function world(count, skews) {
   let clock = EPOCH0;
   let n = 0;
   let quiet = false;
-  const versions = [{}]; // of the gist
+  const cloud = new Cloud();
   const tabsOf = new Map(); // lineage -> { closed }: one per tab a user opened
   const opened = { pool: 0 };
   const w0 = { modes: 0 };
@@ -37,8 +51,8 @@ function world(count, skews) {
     const c = {
       i, name: `c${i}`, skew: skews[i], online: true, running: true, readyAt: 0, session: 0, tabs: [],
       state: { mode: { value: "separate", t: 0 }, joined: false, shared: {}, order: { ids: [], t: 0 }, links: {},
-        previous: [], session: 0, others: {}, sent: null },
-      pending: null, late: [], nextTab: 1,
+        previous: [], session: 0, others: {}, notes: {}, tombs: {}, tabs: [], sent: null },
+      store: {}, base: undefined, late: [], nextTab: 1,
     };
     c.now = () => clock + c.skew;
     c.firstRound = () => { if (c.running) c.reconcile(); };
@@ -54,11 +68,11 @@ function world(count, skews) {
       return t;
     };
     c.setMode = (mode) => Object.assign(c.state,
-      { mode: copy(mode), joined: false, shared: {}, order: { ids: [], t: 0 }, links: {}, previous: [] });
+      { mode: copy(mode), joined: false, tombs: {}, shared: {}, order: { ids: [], t: 0 }, links: {}, previous: [] });
 
     // reconcile() and apply(). `kill` stops the worker after that many actions.
     c.reconcile = (kill = Infinity) => {
-      let saved = copy(c.state);
+      let saved = but(copy, c.state);
       const { state } = c;
       if (state.session !== c.session) {
         state.previous.push(...Object.values(state.links).map(remember));
@@ -74,7 +88,15 @@ function world(count, skews) {
       for (const other of Object.values(state.others)) {
         if (other.mode.t > state.mode.t) c.setMode(other.mode);
       }
-      if (state.mode.value !== "same") return true;
+      const list = () => {
+        state.tabs = c.tabs.filter((t) => isSyncable(t.url)).map((t) =>
+          ({ id: state.links[t.id]?.id, url: t.url, title: t.title, pinned: t.pinned, used: t.id }));
+        fillIn(state);
+      };
+      if (state.mode.value !== "same") {
+        list();
+        return true;
+      }
       const { shared, links } = state;
       const now = c.now();
       for (const [tabId, link] of Object.entries(links)) {
@@ -85,7 +107,7 @@ function world(count, skews) {
       }
       const joined = Object.values(state.others)
         .filter((o) => o.mode.value === "same" && o.mode.t === state.mode.t);
-      merge(shared, joined.map((o) => copy(o.shared)), now, isSyncable);
+      merge(shared, joined.map((o) => o.shared), now, isSyncable);
       const seen = view();
       const redundant = observe({ shared, links, previous: state.previous, tabs: seen, now,
         joinedAt: state.joined || now - state.mode.t > KEEP_CLOSED_MS ? 0 : state.mode.t, newId: () => `id${n++}` });
@@ -107,7 +129,7 @@ function world(count, skews) {
       if (latest !== state.order) state.order = copy(latest); else updateOrder();
 
       const actions = plan(state);
-      if (actions.open.length) saved = copy(state);
+      if (actions.open.length) saved = but(copy, state);
       let left = kill;
       const step = () => left-- > 0;
       for (const { id, entry } of actions.open) {
@@ -147,33 +169,35 @@ function world(count, skews) {
       if (quiet && did) c.busy = actions;
       if (left < 0) {
         c.state = saved; // nothing was stored
-        c.pending = null;
+        return false;
       }
+      list();
       return true;
     };
 
-    c.start = (stale = 0) => {
-      const ready = c.reconcile();
-      if (!c.online || !ready) return;
-      c.pending = versions[Math.max(0, versions.length - 1 - stale)];
-    };
-    c.finish = (lostReply = false, kill) => {
-      if (!c.pending) return;
-      const others = Object.fromEntries(Object.entries(c.pending).filter(([k]) => k !== c.name));
-      const before = c.state.others;
-      c.state.others = copy(others);
-      c.pending = null;
-      if (!c.reconcile(kill)) {
-        c.state.others = before;
-        return;
-      }
+    // Chrome sync: all files, or only one of them.
+    c.start = (only) => {
+      c.state = but(stored, c.state);
       if (!c.online) return;
-      const data = { mode: c.state.mode, shared: c.state.mode.value === "same" ? c.state.shared : {}, order: c.state.order };
-      const text = JSON.stringify(data);
-      if (text === c.state.sent) return;
-      versions.push({ ...versions.at(-1), [c.name]: copy(data) });
-      if (!lostReply) c.state.sent = text;
-      if (quiet) c.wrote = true;
+      const { base, set, remove } = cloud.exchange(c.store, c.base, only && ((name) => name === only));
+      c.base = base;
+      Object.assign(c.store, set);
+      for (const name of remove) delete c.store[name];
+    };
+    // round(). `lost` stops the worker just before it writes.
+    c.finish = (lost = false, kill) => {
+      if (!c.reconcile()) return;
+      const { state } = c;
+      if (state.sent && c.store[c.name] !== state.sent.text) state.sent.digest = null;
+      state.others = Object.fromEntries(Object.entries(c.store).filter(([k]) => k !== c.name).map(([k, text]) =>
+        [k, state.others[k]?.text === text ? state.others[k] : { ...parse(JSON.parse(text)), text }]));
+      if (!c.reconcile(kill)) return;
+      const outgoing = compose(c.state, { computerId: c.name, name: c.name }, c.now());
+      if (!outgoing) return;
+      const text = JSON.stringify(outgoing.data);
+      c.state.sent = { ...copy(outgoing.sent), text };
+      if (!lost) c.store[c.name] = text;
+      if (quiet) c.wrote = outgoing.data;
     };
     c.tab("chrome://newtab");
     return c;
@@ -250,7 +274,6 @@ function world(count, skews) {
         }
       }
       c.tabs = [];
-      c.pending = null;
       c.running = false;
       c.readyAt = Infinity;
     },
@@ -295,9 +318,25 @@ function world(count, skews) {
       c.finish();
     },
     network(c) { c.online = !c.online; },
-    start(c, a) { if (c.running) c.start(a % 4 ? 0 : a % 5); },
-    finish(c, a) { c.finish(a % 7 === 0); },
-    sync(c) { if (c.running) { c.start(); c.finish(); } },
+    start(c, a) { if (c.running) c.start(a % 4 ? undefined : computers[a % count].name); },
+    finish(c, a) { if (c.running) c.finish(a % 7 === 0); },
+    sync(c) { if (c.running) { c.start(); c.finish(); c.start(); } },
+    // Disconnects, or is removed, and connects again as a new computer.
+    leave(c, a) {
+      if (!c.running || a % 3 || clock < c.readyAt) return;
+      c.finish();
+      c.settled();
+      delete c.store[c.name];
+      c.start();
+      c.name = `c${c.i}-${n++}`;
+      c.state = { ...c.state, mode: { value: "separate", t: 0 }, joined: false, shared: {}, order: { ids: [], t: 0 },
+        links: {}, previous: [], others: {}, tombs: {}, sent: null };
+      for (const t of c.tabs) t.waiting = false;
+      w0.modes += 2;
+      w0.left = true;
+    },
+    // Someone deletes everything Chrome sync holds for the account.
+    wipe(c, a) { if (a % 4 === 0) cloud.items = {}; },
     kill(c, a) { if (c.running) { c.start(); c.finish(false, a % 3); } },
     move(c, a, b) {
       if (c.tabs.length) c.tabs.splice(b % c.tabs.length, 0, ...c.tabs.splice(a % c.tabs.length, 1));
@@ -313,7 +352,7 @@ function world(count, skews) {
     }
     clock += 60_000;
     for (const c of computers) ops.late(c);
-    for (let k = 0; k < 12; k++) for (const c of computers) { clock += 1000; if (k === 6) clock += 12_000; ops.sync(c); }
+    for (let k = 0; k < 12; k++) for (const c of computers) { clock += 1000; if (k === 6) clock += 121_000; ops.sync(c); }
     quiet = true;
     for (let k = 0; k < 2; k++) for (const c of computers) { clock += 1000; ops.sync(c); }
   }
@@ -321,7 +360,7 @@ function world(count, skews) {
   function check() {
     for (const c of computers) {
       if (c.busy) return `not quiet: ${c.name} still acts ${JSON.stringify(c.busy)}`;
-      if (c.wrote) return `not quiet: ${c.name} still writes`;
+      if (c.wrote) return `not quiet: ${c.name} still writes ${JSON.stringify(c.wrote)}`;
     }
     const live = (c) => Object.entries(c.state.shared).filter(([, e]) => !e.closed);
     const [first] = computers;
@@ -339,7 +378,8 @@ function world(count, skews) {
         if (copies.length > 1 && w0.modes < 2) return `doubled on ${c.name}: ${copies.map((t) => t.url)}`;
       }
       const pool = c.tabs.filter((t) => t.url.includes("pool")).length;
-      if (pool > opened.pool) return `pool pages multiplied: ${pool} of ${opened.pool}`;
+      // Computers that left and joined again apart from each other bring their own.
+      if (pool > opened.pool && !w0.left) return `pool pages multiplied: ${pool} of ${opened.pool}`;
       for (const t of c.tabs) {
         const link = c.state.links[t.id];
         const entry = link && c.state.shared[link.id];
@@ -374,7 +414,7 @@ function run({ count, skews, script }) {
 }
 
 const WEIGHTS = { open: 8, close: 5, navigate: 5, look: 5, pin: 2, selfMove: 3, move: 4, closeWindow: 2,
-  quit: 3, launch: 5, late: 3, mode: 3, network: 3, start: 6, finish: 8, sync: 12, kill: 2, wait: 8, month: 1 };
+  quit: 3, launch: 5, late: 3, mode: 3, network: 3, start: 6, finish: 8, sync: 12, kill: 2, leave: 1, wipe: 1, wait: 8, month: 1 };
 const BAG = Object.entries(WEIGHTS).flatMap(([op, w]) => Array(w).fill(op));
 
 function generate(seed) {

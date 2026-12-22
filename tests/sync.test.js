@@ -2,22 +2,18 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { TOKEN } from "./github.js";
-import { github, one, PASSPHRASE, shots, two, until, useTwoComputers } from "./computers.js";
+import { cloud, one, shots, two, until, useTwoComputers, web } from "./computers.js";
 
 useTwoComputers();
 
-test("each computer connects, but not with a wrong token or passphrase", async () => {
+test("each computer connects, but not with a wrong passphrase", async () => {
   await one.open("alpha");
   await one.open("both");
   await two.open("both");
   await two.open("beta");
-  assert.match(await one.connect(PASSPHRASE, "expired"), /rejected the token/);
-  assert.equal(github.gists.size, 0);
   assert.equal(await one.connect(), "");
   assert.match(await two.connect("not the same phrase"), /Not the passphrase/);
   assert.equal(await two.connect(), "");
-  assert.equal(github.gists.size, 1);
 });
 
 test("separate tabs: the other computer's are listed, and nothing opens by itself", async () => {
@@ -43,41 +39,29 @@ test("the tab used last on the other computer comes first", async () => {
   };
   for (const name of ["both", "beta", "both"]) {
     await two.onTab(name, "update", { active: true });
-    assert.equal(await first(), `Page ${name}`);
+    // A round that was already running may undo the change to `sent`.
+    await until(async () => await first() === `Page ${name}`, `${name} is not first`);
   }
 });
 
-test("GitHub holds a secret gist without any address, title or name in it", () => {
-  const [gist] = github.gists.values();
-  assert.equal(gist.public, false);
-  assert.equal(Object.keys(gist.files).length, 3);
-  assert.doesNotMatch(JSON.stringify(gist), /page|alpha|127\.0|Desktop|Laptop|correct horse/i);
-});
-
-test("a token that stops working is not tried again and again", async () => {
-  github.token = "another";
-  await one.ask({ type: "sync" });
-  assert.equal((await one.state()).error, "token");
-  const { refused } = github;
-  await one.ask({ type: "sync" });
-  await one.ask({ type: "sync" });
-  assert.equal(github.refused, refused);
-  github.token = TOKEN;
-  assert.equal(await one.connect(), "");
-  assert.equal((await one.state()).error, null);
+test("Chrome sync holds no address, title or name that can be read", () => {
+  const names = Object.keys(cloud.items);
+  assert.equal(names.filter((name) => /^pc-[0-9a-f-]{36}-0$/.test(name)).length, 2);
+  assert.ok(names.every((name) => name === "index" || name.startsWith("pc-")));
+  assert.doesNotMatch(JSON.stringify(cloud.items), /page|alpha|127\.0|Desktop|Laptop|correct horse/i);
 });
 
 test("nothing is written while nothing changes", async () => {
   await one.sync();
   await two.sync();
-  const { writes } = github;
+  const { writes } = cloud;
   await one.sync();
   await two.sync();
-  assert.equal(github.writes, writes);
+  assert.equal(cloud.writes, writes);
 });
 
 test("same tabs: both end up with all of them, not loaded until looked at", async () => {
-  github.visits.length = 0;
+  web.visits.length = 0;
   await one.popup();
   await one.panel.click("#link");
   if (shots) {
@@ -91,16 +75,16 @@ test("same tabs: both end up with all of them, not loaded until looked at", asyn
   await one.sync();
   assert.deepEqual(await one.tabs(), ["alpha", "beta", "both"]);
   assert.deepEqual(await two.tabs(), ["alpha", "beta", "both"]);
-  assert.deepEqual(github.visits, []);
+  assert.deepEqual(web.visits, []);
 
   await two.onTab("alpha", "update", { active: true });
-  await until(() => github.visits.includes("alpha"), "the waiting tab did not load");
+  await until(() => web.visits.includes("alpha"), "the waiting tab did not load");
 });
 
 test("same tabs: closing, opening and moving on follow", async () => {
   await one.onTab("both", "close");
   await one.open("gamma");
-  await one.onTab("alpha", "update", { url: `${github.origin}/page/alpha-next` });
+  await one.onTab("alpha", "update", { url: `${web.origin}/page/alpha-next` });
   await one.sync();
   await two.sync();
   assert.deepEqual(await two.tabs(), ["alpha-next", "beta", "gamma"]);
@@ -123,11 +107,11 @@ test("same tabs: the order follows, both ways, with an unshared tab in between",
   await one.sync();
   assert.equal((await order(two))[0], "beta");
   assert.deepEqual(await order(one), await order(two));
-  const { writes } = github;
+  const { writes } = cloud;
   await two.sync();
   await one.sync();
   await two.sync();
-  assert.equal(github.writes, writes);
+  assert.equal(cloud.writes, writes);
 });
 
 test("same tabs: a change arrives without anyone asking", async () => {
@@ -137,38 +121,51 @@ test("same tabs: a change arrives without anyone asking", async () => {
 
 test("same tabs: what happens offline is kept, shown, and catches up", async () => {
   await two.sync();
-  github.down = true;
+  cloud.down = true;
   await two.onTab("beta", "close");
   await one.open("epsilon");
   await one.sync();
   await two.sync();
-  assert.equal((await one.state()).error, "server");
   assert.deepEqual(await one.tabs(), ["alpha-next", "beta", "delta", "epsilon", "gamma"]);
-  assert.equal(await one.panel.evaluate(() => chrome.action.getBadgeText({})), "!");
-  await one.shot("problem");
+  await one.context.setOffline(true);
+  await one.popup();
+  await one.panel.waitForSelector("#problem:has-text('Offline')");
+  await one.shot("offline");
+  await one.context.setOffline(false);
+  await one.panel.waitForSelector("#problem", { state: "hidden" });
 
-  github.down = false;
+  cloud.down = false;
   await one.sync();
   await two.sync();
   await one.sync();
   assert.deepEqual(await one.tabs(), ["alpha-next", "delta", "epsilon", "gamma"]);
   assert.deepEqual(await two.tabs(), ["alpha-next", "delta", "epsilon", "gamma"]);
-  assert.equal(await one.panel.evaluate(() => chrome.action.getBadgeText({})), "");
 });
 
 test("same tabs: a damaged file is reported and closes nothing", async () => {
-  const [gist] = github.gists.values();
-  const [{ computerId }] = await two.panel.evaluate(async () =>
-    [(await chrome.storage.local.get("account")).account]);
-  const name = `computer-${computerId}.txt`;
-  const good = gist.files[name];
-  gist.files[name] = { content: "AAAA" };
+  const name = `pc-${await two.computerId()}-0`;
+  const good = cloud.items[name];
+  cloud.items[name] = "damaged 1 AAAA";
   await one.sync();
   assert.equal((await one.state()).error, "unreadable");
+  assert.equal(await one.badge(), "!");
   assert.deepEqual(await one.tabs(), ["alpha-next", "delta", "epsilon", "gamma"]);
-  gist.files[name] = good;
+  await one.shot("problem");
+  cloud.items[name] = good;
   await one.sync();
   assert.equal((await one.state()).error, null);
+  assert.equal(await one.badge(), "");
+});
+
+test("same tabs: a file of which only a part has arrived changes nothing", async () => {
+  const name = `pc-${await two.computerId()}-0`;
+  const good = cloud.items[name];
+  cloud.items[name] = "half 2 AAAA";
+  await one.sync();
+  const { error, others, unreadable } = await one.state();
+  assert.deepEqual([error, unreadable, Object.keys(others).length], [null, [], 1]);
+  assert.deepEqual(await one.tabs(), ["alpha-next", "delta", "epsilon", "gamma"]);
+  cloud.items[name] = good;
 });
 
 test("same tabs: a closed tab can be brought back", async () => {

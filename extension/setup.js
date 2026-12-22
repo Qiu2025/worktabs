@@ -1,4 +1,3 @@
-import { isCode } from "./crypto.js";
 import { icon } from "./icons.js";
 import { generate, STRONG, strength } from "./passphrase.js";
 import { ask, errorText, label, matchVersions, prepare, t } from "./ui.js";
@@ -17,27 +16,41 @@ function setBusy(busy) {
   $("connect").replaceChildren(...(busy ? [icon("sync")] : []), t("connect"));
 }
 
-function askTwice(sure) {
-  $("disconnect").classList.toggle("bad", sure);
-  $("disconnect").querySelector("span").textContent = t(sure ? "disconnectSure" : "disconnect");
+// Turns red at the first press and acts at the second.
+function askTwice(button, text, textSure, act) {
+  const show = (sure) => {
+    button.classList.toggle("bad", sure);
+    button.querySelector("span").textContent = sure ? textSure : text;
+  };
+  show(false);
+  button.onclick = async (event) => {
+    if (event.detail > 1) return; // a double-click is one press
+    if (!button.classList.contains("bad")) return show(true);
+    await act().catch((error) => showProblem(error.message));
+    show(false);
+  };
 }
 
 async function render() {
   const { account, state } = await chrome.storage.local.get(["account", "state"]);
-  // A token that stopped working, or a deleted gist, is mended by connecting again.
-  const broken = account && ["token", "missing", "passphrase"].includes(state?.error);
+  // Other computers were set up anew with another passphrase.
+  const broken = account && state?.error === "passphrase";
   $("connected").hidden = !account || broken;
   $("disconnect").hidden = !account;
   $("form").hidden = Boolean(account) && !broken;
   showProblem(broken && errorText(state.error));
   if (account) $("rename").value = account.name;
   $("name").value ||= account?.name || SYSTEMS[(await chrome.runtime.getPlatformInfo()).os] || "";
-  askTwice(false);
-  showInvite(false);
+  $("alone").hidden = Object.keys(state?.others || {}).length > 0;
 }
 
-function showInvite(copied) {
-  $("invite").replaceChildren(icon(copied ? "check" : "copy"), t(copied ? "copied" : "invite"));
+// Once a computer is set up, the others need the same passphrase, not a new one.
+async function renderHint() {
+  const { index } = await chrome.storage.sync.get("index");
+  $("form").classList.toggle("joining", Boolean(index));
+  $("hint").textContent = t(index ? "passphraseJoin" : "passphraseNote");
+  // A new one is typed only once, so let a slip be seen.
+  reveal(!index);
 }
 
 await matchVersions();
@@ -49,13 +62,6 @@ $("passphrase").oninput = () => {
   const value = strength($("passphrase").value);
   $("length").value = value;
   $("passphrase").setCustomValidity(value < STRONG ? t("tooWeak") : "");
-};
-// A code brings the token along, and the passphrase exists already.
-$("token").oninput = () => {
-  const joining = isCode($("token").value.trim());
-  $("form").classList.toggle("joining", joining);
-  // A new one is typed only once, so let a slip be seen.
-  reveal(Boolean($("token").value) && !joining);
 };
 function reveal(visible) {
   $("passphrase").type = visible ? "text" : "password";
@@ -76,14 +82,12 @@ $("form").onsubmit = async (event) => {
   setBusy(true);
   try {
     await ask("connect", {
-      token: $("token").value.trim(),
       passphrase: $("passphrase").value,
       name: $("name").value.trim(),
     });
     $("form").reset();
     $("passphrase").oninput();
-    $("token").oninput();
-    reveal(false);
+    await renderHint();
     await render();
   } catch (error) {
     showProblem(error.message);
@@ -97,21 +101,22 @@ $("rename").onchange = async () => {
   await render();
 };
 
-$("invite").onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(await ask("invite"));
-    showInvite(true);
-  } catch (error) {
-    showProblem(error.message);
-  }
-};
+$("syncSettings").onclick = () => chrome.tabs.create({ url: "chrome://settings/syncSetup" });
 
-$("disconnect").onclick = async (event) => {
-  if (event.detail > 1) return; // a double-click is one press
-  if (!$("disconnect").classList.contains("bad")) return askTwice(true);
-  const left = await ask("disconnect");
+askTwice($("disconnect"), t("disconnect"), t("disconnectSure"), async () => {
+  await ask("disconnect");
+  await renderHint();
   await render();
-  if (left) showProblem(t("leftBehind"));
-};
+});
+askTwice($("startOver"), t("startOver"), t("startOverSure"), async () => {
+  await ask("startOver");
+  showProblem("");
+  await renderHint();
+});
 
+chrome.storage.sync.onChanged.addListener(renderHint);
+chrome.storage.local.onChanged.addListener(({ state }) => {
+  if (state?.newValue) $("alone").hidden = Object.keys(state.newValue.others).length > 0;
+});
+await renderHint();
 await render();

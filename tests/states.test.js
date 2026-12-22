@@ -1,7 +1,7 @@
 // Tabs that are asleep, never done loading, or in a group.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { connectBoth, github, one, two, until, useTwoComputers } from "./computers.js";
+import { connectBoth, one, two, until, useTwoComputers, web } from "./computers.js";
 
 useTwoComputers(() => connectBoth("same", "alpha", "beta", "gamma", "work"));
 
@@ -15,7 +15,7 @@ test("a tab the browser unloaded may wake up on a sign-in page without sharing i
     await chrome.tabs.discard(tab.id);
   });
   await one.sync();
-  github.redirects.work = "login";
+  web.redirects.work = "login";
   await one.onTab("work", "update", { active: true });
   await until(async () => (await one.tabs()).includes("login"), "the tab did not wake up");
   await one.panel.waitForTimeout(500);
@@ -45,7 +45,7 @@ test("a window with tab groups keeps its order and its groups", async () => {
 
 test("a page that never finishes loading is synced all the same", async () => {
   await one.panel.evaluate((url) => void chrome.tabs.create({ url, active: false }),
-    `${github.origin}/page/endless`);
+    `${web.origin}/page/endless`);
   await one.sync();
   await one.panel.waitForTimeout(15_500);
   await one.sync();

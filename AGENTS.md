@@ -36,6 +36,9 @@ carried out.
 - No abstraction without a current use, and no large refactor mixed into a
   feature.
 - Fix the root cause in the shared code, not in every caller.
+- Before a choice that is costly to undo, such as where data is kept, compare
+  the options by the permissions they ask of the user, privacy, cost and
+  reach, and try the riskiest assumption on real computers first.
 - Finish it or leave it out: no option that does nothing, no text explaining
   away odd behaviour.
 - Fail loudly. If something did not sync, the user can see it.
@@ -58,7 +61,7 @@ carried out.
 - Never read or sync incognito windows.
 - Encrypt tabs on the device before upload. Whoever hosts the storage must not
   be able to read them.
-- Keep tokens and keys on the device: never in synced data, logs or errors.
+- Keep the passphrase and keys on the device: never in synced data, logs or errors.
 - Send nothing anywhere except to the storage the user chose. No analytics.
 - Ask for the narrowest browser permission that works.
 - Treat page titles, addresses and synced data as untrusted: insert them as
@@ -110,8 +113,8 @@ npm ci --prefix tests   # once
 scripts/check.sh        # syntax, sync rules, encryption, texts, two browsers
 ```
 
-The browser test runs two profiles against a small imitation of GitHub. It does
-not prove that syncing works with the real one. `SCREENSHOTS=<folder>` makes it
+The browser test runs two profiles against a small imitation of Chrome sync. It
+does not prove that syncing works with the real one. `SCREENSHOTS=<folder>` makes it
 save pictures of the interface. The files run side by side; keep them independent.
 
 A new behaviour gets its check in the same change, run by that script. Test

@@ -1,5 +1,5 @@
 // Two browser profiles stand in for two computers. The only difference from the
-// extension that ships is the address of GitHub.
+// extension that ships is the address it asks for new versions.
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,14 +7,15 @@ import { join } from "node:path";
 import { after, before } from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { startServer, TOKEN } from "./github.js";
+import { Cloud } from "./cloud.js";
+import { startServer } from "./web.js";
 
 export const PASSPHRASE = "correct horse battery";
 const work = mkdtempSync(join(tmpdir(), "worktabs-"));
 export const extension = join(work, "extension");
 export const shots = process.env.SCREENSHOTS; // a folder, to look at the interface
 
-export let github, one, two;
+export let web, cloud, one, two;
 
 export class Computer {
   constructor(name) {
@@ -57,10 +58,10 @@ export class Computer {
   stop() {
     return this.context.close();
   }
-  async connect(passphrase = PASSPHRASE, token = TOKEN) {
+  async connect(passphrase = PASSPHRASE) {
+    await this.exchange();
     const page = await this.context.newPage();
     await page.goto(`chrome-extension://${this.id}/setup.html`);
-    await page.fill("#token", token);
     await page.fill("#passphrase", passphrase);
     await page.fill("#name", this.name);
     await page.click("#connect");
@@ -70,12 +71,28 @@ export class Computer {
     const error = await page.textContent("#problem");
     if (shots) await page.screenshot({ path: join(shots, `setup-${this.name}.png`) });
     await page.close();
+    await this.exchange();
     return error;
   }
-  ask(message) {
-    return this.panel.evaluate((m) => chrome.runtime.sendMessage(m), message);
+  // Test browsers have no Chrome sync, so what it would carry is carried here.
+  async exchange() {
+    if (cloud.down) return;
+    const local = await this.panel.evaluate(() => chrome.storage.sync.get(null));
+    const { base, set, remove } = cloud.exchange(local, this.base);
+    this.base = base;
+    if (!remove.length && !Object.keys(set).length) return;
+    await this.panel.evaluate(async ([items, names]) => {
+      await chrome.storage.sync.remove(names);
+      await chrome.storage.sync.set(items);
+    }, [set, remove]);
+  }
+  async ask(message) {
+    const answer = await this.panel.evaluate((m) => chrome.runtime.sendMessage(m), message);
+    await this.exchange();
+    return answer;
   }
   async sync() {
+    await this.exchange();
     assert.equal((await this.ask({ type: "sync" })).error, undefined);
   }
   // Changes what is stored, such as the times after the clock was set back.
@@ -87,6 +104,12 @@ export class Computer {
   }
   state() {
     return this.panel.evaluate(async () => (await chrome.storage.local.get("state")).state);
+  }
+  computerId() {
+    return this.panel.evaluate(async () => (await chrome.storage.local.get("account")).account.computerId);
+  }
+  badge() {
+    return this.panel.evaluate(() => chrome.action.getBadgeText({}));
   }
   // The names of the pages open here, whether loaded or waiting.
   tabs() {
@@ -101,7 +124,7 @@ export class Computer {
       while ((await chrome.tabs.get(tab.id)).status !== "complete") {
         await new Promise((done) => setTimeout(done, 50));
       }
-    }, `${github.origin}/page/${name}`);
+    }, `${web.origin}/page/${name}`);
   }
   onTab(name, action, values = {}) {
     return this.panel.evaluate(async ([part, act, v]) => {
@@ -138,13 +161,14 @@ export async function until(check, message) {
 // Starts two computers before the tests of a file and stops them after.
 export function useTwoComputers(prepare) {
   before(async () => {
-    github = await startServer();
+    web = await startServer();
+    cloud = new Cloud();
     cpSync(fileURLToPath(new URL("../extension", import.meta.url)), extension, { recursive: true });
-    for (const file of ["gist.js", "manifest.json", "update.js"]) {
+    for (const file of ["manifest.json", "update.js"]) {
       const path = join(extension, file);
       const text = readFileSync(path, "utf8");
       assert.ok(text.includes("https://api.github.com"));
-      writeFileSync(path, text.replaceAll("https://api.github.com", github.origin));
+      writeFileSync(path, text.replaceAll("https://api.github.com", web.origin));
     }
     one = new Computer("Desktop");
     two = new Computer("Laptop");
@@ -154,7 +178,7 @@ export function useTwoComputers(prepare) {
 
   after(async () => {
     await Promise.allSettled([one?.stop(), two?.stop()]);
-    github?.stop();
+    web?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 }
@@ -163,8 +187,7 @@ export function useTwoComputers(prepare) {
 export async function connectBoth(mode, ...names) {
   for (const name of names) await one.open(name);
   assert.equal(await one.connect(), "");
-  const { value: code } = await one.ask({ type: "invite" });
-  assert.equal(await two.connect(PASSPHRASE, code), "");
+  assert.equal(await two.connect(), "");
   await one.sync();
   if (mode === "same") {
     assert.equal((await one.ask({ type: "mode", value: "same" })).error, undefined);

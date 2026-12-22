@@ -1,8 +1,7 @@
-import * as gist from "./gist.js";
-import { SyncError } from "./gist.js";
-import {
-  checkProof, decrypt, deriveKey, encrypt, isCode, isWhole, makeCode, makeProof, newSalt, openCode,
-} from "./crypto.js";
+import * as cloud from "./cloud.js";
+import { SyncError } from "./cloud.js";
+import { checkProof, decrypt, deriveKey, encrypt, makeProof, newSalt } from "./crypto.js";
+import { compose, fillIn, parse } from "./files.js";
 import { editNote, mergeNotes } from "./notes.js";
 import { arrange, moves, sorted } from "./order.js";
 import {
@@ -11,19 +10,19 @@ import {
 import { checkForUpdate, VERSION } from "./update.js";
 import { describeTab, isSyncable, readWaitingUrl, waitingUrl } from "./urls.js";
 
-const FORMAT = 1;
 const EVENT_DELAY_MS = 3_000; // lets redirects and bursts of tabs settle
-const MIN_INTERVAL_MS = 15_000; // between requests, to stay clear of GitHub's limits
+const MIN_INTERVAL_MS = 15_000; // between writes, to stay clear of Chrome's limits
+const ARRIVAL_MS = 500; // lets all that arrives together arrive
 const START_DELAY_MS = 5_000; // lets the browser restore its own tabs first
 const STUCK_MS = 15_000; // a page still loading after this may never finish
 const RELINK_MS = 500; // how often to look for them meanwhile
 const QUIT_DELAY_MS = 10_000; // tells closing a window from quitting the browser
 const CLOSE_WAIT_MS = 2_000; // for a page that asks the user before it closes
 const AWAY_SECONDS = 60; // without a key or the mouse, nobody is there
-const LONGEST_PAUSE_MS = 2 * 60 * 60 * 1000;
+const KEPT_CLOSED = 50;
 
 // Kept in chrome.storage.local:
-//   account  { token, key, gistId, index, computerId, name }
+//   account  { key, index, computerId, name }
 //   state    as below
 const freshState = () => ({
   mode: { value: "separate", t: 0 }, // "separate" or "same"; the latest choice wins
@@ -38,22 +37,16 @@ const freshState = () => ({
   tabs: [], // open here
   waiting: [], // of those, the ones that have not loaded yet
   reopen: false, // the waiting tabs may have gone away with the extension
-  others: {}, // what the other computers last sent, by computer id
+  others: {}, // what the other computers last wrote, by computer id
   unreadable: [], // ids of computers whose data cannot be read
-  renew: false, // move to a new gist soon, to leave past versions behind
-  etag: null,
+  tombs: {}, // which closed tabs the others still have to hear of; see files.js
   restored: null, // ids of the tabs there when the browser had just started
   loading: {}, // by tab id: { url, since }
-  sent: null, // { digest, last, text, at } of this computer's file
-  sending: null, // the same, while it is not known whether it arrived
-  lastSync: 0,
-  lastTry: 0,
-  retryAt: 0,
+  sent: null, // about this computer's file; see files.js. `rev` is its revision
   error: null,
 });
 
-// Everything that touches `state` runs one at a time, and never waits for the
-// network while it holds the lock.
+// Everything that touches `state` runs one at a time.
 let queue = Promise.resolve();
 function withState(work) {
   const result = queue.then(async () => {
@@ -90,7 +83,7 @@ async function normalWindows() {
 
 // Brings the state, the tabs here and the other computers' data together.
 // Returns whether the tabs here could be read.
-async function reconcile(state, account) {
+async function reconcile(state) {
   const session = await currentSession();
   if (state.session !== session.id) {
     state.previous.push(...Object.values(state.links).map(remember));
@@ -149,11 +142,14 @@ async function reconcile(state, account) {
       relink({ ...state, tabs });
       relinkByPlace({ ...state, tabs });
     }
+    const addresses = state.joined ? [] : tabs.map((tab) => tab.url).filter(Boolean);
+    const joinIds = new Map(await Promise.all(addresses.map(async (url) => [url, await shortId(url)])));
     const redundant = observe({
       shared, links, previous: state.previous, tabs, now,
       // In an old set, a tab closed long ago must not claim one open here.
       joinedAt: state.joined || now - state.mode.t > KEEP_CLOSED_MS ? 0 : state.mode.t,
-      newId: () => crypto.randomUUID(),
+      newId: () => toShort(crypto.getRandomValues(new Uint8Array(9))),
+      joinId: (url) => joinIds.get(url),
       touched,
       userHere: (await chrome.idle.queryState(AWAY_SECONDS)) === "active",
     });
@@ -172,17 +168,24 @@ async function reconcile(state, account) {
   }
 
   const syncable = tabs.filter((tab) => tab.url);
-  state.tabs = syncable.map(({ url, title, pinned, used }) => ({ url, title, pinned, used }));
+  state.tabs = syncable.map(({ id, url, title, pinned, used }) =>
+    ({ id: state.links[id]?.id, url, title, pinned, used }));
   state.waiting = syncable.filter((tab) => tab.waiting).map(({ url, title }) => ({ url, title }));
+  fillIn(state);
   return true;
 }
+
+// Every shared tab costs the length of its id, and there is little room.
+const toShort = (bytes) => btoa(String.fromCharCode(...bytes));
+const shortId = async (text) => toShort(new Uint8Array(
+  await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).subarray(0, 9));
 
 function setMode(state, mode) {
   state.closed = Object.fromEntries(Object.entries({ ...state.closed, ...state.shared })
     .filter(([, entry]) => entry.closed && entry.url)
     .sort(([, a], [, b]) => b.t - a.t).slice(0, KEPT_CLOSED));
   Object.assign(state, {
-    mode: { value: mode.value, t: mode.t }, joined: false,
+    mode: { value: mode.value, t: mode.t }, joined: false, tombs: {},
     shared: {}, order: { ids: [], t: 0 }, links: {}, previous: [],
   });
 }
@@ -296,216 +299,111 @@ async function apply(state, redundant, tabs) {
   }
 }
 
-// ---- Network ----
+// ---- The other computers ----
 
-const payload = (state, account) => ({
-  format: FORMAT,
-  name: account.name,
-  mode: state.mode,
-  tabs: state.tabs,
-  shared: state.mode.value === "same" ? state.shared : {},
-  order: state.order,
-  notes: state.notes,
-});
+const fileName = (id) => `computer-${id}`;
+const goneName = (id) => `gone-${id}`;
 
-// Neither a title that changes by itself, such as an unread count, nor the time
-// a tab was used is worth a write. Which one was used last is, now and then.
-const KEPT_CLOSED = 50;
-const LAST_USED_MS = 2 * 60 * 1000;
-const lastUsed = (data) =>
-  data.tabs.reduce((a, b) => (b.used > a.used ? b : a), { used: 0 }).url;
-const digest = (data) => JSON.stringify({
-  ...data,
-  tabs: data.tabs.map((tab) => [tab.url, tab.pinned, Boolean(tab.title)]),
-});
-
-// Returns null for a computer that was removed.
-function checkPayload(data) {
-  if (data?.removed) return null;
-  if (data?.format > FORMAT) throw new SyncError("newer");
-  if (data?.format !== FORMAT || !Array.isArray(data.tabs) || !Number.isFinite(data.mode?.t) ||
-      !["same", "separate"].includes(data.mode.value) || typeof data.shared !== "object" ||
-      typeof (data.notes ?? {}) !== "object") {
-    throw new SyncError("unreadable");
-  }
-  return {
-    name: String(data.name || ""),
-    mode: data.mode,
-    tabs: data.tabs.filter((tab) => isSyncable(tab?.url)),
-    shared: data.shared || {},
-    order: Array.isArray(data.order?.ids) && Number.isFinite(data.order.t)
-      ? data.order : { ids: [], t: 0 },
-    notes: data.notes || {},
-    sentAt: Number(data.sentAt) || 0,
-  };
-}
-
-async function readFile(key, id, text) {
-  try {
-    if (text === null) throw new Error("incomplete");
-    return checkPayload(await decrypt(key, gist.fileName(id), text));
-  } catch (error) {
+const readFile = (key, id, text) =>
+  decrypt(key, fileName(id), text).then(parse).catch((error) => {
     throw error instanceof SyncError ? error : new SyncError("unreadable");
-  }
-}
-
-async function exchange(force) {
-  const now = Date.now();
-  const account = await withState(async (state, current) => {
-    if (!(await reconcile(state, current))) return null;
-    // A longer wait than there can be means that the clock was set back.
-    const pause = state.retryAt - now;
-    if (pause > 0 && pause <= LONGEST_PAUSE_MS) return null;
-    const wait = state.lastTry + MIN_INTERVAL_MS - now;
-    if (!force && wait > 0 && wait <= MIN_INTERVAL_MS) {
-      syncSoon(wait);
-      return null;
-    }
-    state.lastTry = now;
-    return current;
   });
-  if (!account) return;
 
-  try {
-    let done;
-    try {
-      done = await round(account);
-    } catch (error) {
-      if (error.code !== "missing") throw error;
-      done = await round(await relocate(account));
+// Anyone could leave a word without the key; it counts only with it.
+const isGone = async (key, id, text) => text !== undefined &&
+  Boolean(await decrypt(key, goneName(id), text).catch(() => false));
+
+// Takes in what is new, changes the tabs here and writes what is new here.
+// Returns true if this computer was removed from another one.
+const round = (force) => withState(async (state, account) => {
+  // First what is known already: after a start, the tabs must be back before
+  // another computer's change of mode takes them out of the shared set.
+  if (!(await reconcile(state))) return false;
+  const { key, computerId } = account;
+  const { index, files, gone } = await cloud.read();
+  if (index === undefined) await cloud.writeIndex(account.index);
+  else if (index !== account.index) throw new SyncError("passphrase");
+  if (await isGone(key, computerId, gone[computerId])) return true;
+
+  const mine = files[computerId];
+  if (state.sent && mine?.rev !== state.sent.rev || !mine?.text) {
+    const found = mine?.text && await readFile(key, computerId, mine.text).catch(() => null);
+    if (found && found.sentAt > (state.sent?.at || 0)) {
+      // Another computer runs on a copy of this browser profile. Part ways.
+      await chrome.storage.local.set({ account: { ...account, computerId: crypto.randomUUID() } });
+      state.sent = null;
+      syncSoon(0);
+      return false;
     }
-    if (done) await withAccount(account, (state) => {
-      Object.assign(state, { lastSync: Date.now(), error: null, retryAt: 0 });
-    });
-  } catch (error) {
-    if (!(error instanceof SyncError)) console.error(error);
-    await withAccount(account, (state) => {
-      state.error = error instanceof SyncError ? error.code : "internal";
-      state.retryAt = error.retryAt || 0;
-    });
+    // What this computer wrote did not last. Write it again.
+    if (state.sent) state.sent.digest = null;
   }
-  await showBadge();
-}
-
-// The computer may be disconnected, or connected anew, during a request.
-const withAccount = ({ computerId, token }, work) => withState((state, current) =>
-  current.computerId === computerId && current.token === token ? work(state, current) : null);
-
-async function useGist(account, gistId) {
-  const moved = { ...account, gistId };
-  await withAccount(account, async (state, current) => {
-    await chrome.storage.local.set({ account: { ...current, gistId } });
-    Object.assign(state, { etag: null, renew: false });
-  });
-  return moved;
-}
-
-// Another computer has moved the data to a new gist.
-async function relocate(account) {
-  const found = await gist.find(account.token);
-  if (!found) throw new SyncError("missing");
-  if (found.index !== account.index) throw new SyncError("passphrase");
-  return useGist(account, found.id);
-}
-
-// Returns whether everything here and there has been taken in.
-async function round(account) {
-  const { token, key, gistId, computerId } = account;
-  const before = await withAccount(account, ({ etag, others, sent, sending }) =>
-    ({ etag, others, sent, sending }));
-  if (!before) return false;
 
   let problem = null;
   const others = {};
   const unreadable = [];
-  const remote = await gist.read(token, gistId, before.etag);
-  if (remote) {
-    const own = remote.files[computerId];
-    if (own !== undefined && own !== before.sent?.text && own !== before.sending?.text) {
-      const found = await readFile(key, computerId, own).catch(() => undefined);
-      if (found === null) {
-        // Someone removed this computer from another one.
-        await forgetAccount();
-        return false;
-      }
-      if (found?.sentAt > Math.max(before.sent?.at || 0, before.sending?.at || 0)) {
-        // Another computer runs on a copy of this browser profile. Part ways.
-        await withAccount(account, async (state, current) => {
-          await chrome.storage.local.set({ account: { ...current, computerId: crypto.randomUUID() } });
-          Object.assign(state, { sent: null, sending: null, etag: null, lastTry: 0 });
-        });
-        syncSoon();
-        return false;
-      }
+  for (const [id, { rev, text }] of Object.entries(files)) {
+    if (id === computerId) continue;
+    if (await isGone(key, id, gone[id])) {
+      await cloud.remove(id);
+      continue;
     }
-    for (const [id, text] of Object.entries(remote.files)) {
-      if (id === computerId) continue;
-      try {
-        const other = await readFile(key, id, text);
-        if (other) others[id] = other;
-      } catch (error) {
-        // One bad file must not stop the others. What it last said still holds.
-        problem ??= error;
-        if (Object.hasOwn(before.others, id)) others[id] = before.others[id];
-        else unreadable.push(id);
-      }
+    const before = Object.hasOwn(state.others, id) ? state.others[id] : null;
+    if (before && (before.rev === rev || text === null)) {
+      others[id] = before;
+      continue;
+    }
+    try {
+      if (text === null) throw null; // the rest is on its way
+      others[id] = { ...await readFile(key, id, text), rev };
+    } catch (error) {
+      // One bad file must not stop the others. What it last said still holds.
+      problem ??= error;
+      if (before) others[id] = before;
+      else unreadable.push(id);
     }
   }
+  Object.assign(state, { others, unreadable });
 
-  let ready = false;
-  const outgoing = await withAccount(account, async (state, current) => {
-    const old = { others: state.others, etag: state.etag };
-    if (remote) {
-      Object.assign(state, { others, unreadable });
-      // Asking again in full is the only way to notice that it was repaired.
-      state.etag = problem ? null : remote.etag;
-      state.renew ||= remote.old;
-      if (state.sent && remote.files[computerId] !== state.sent.text) state.sent = null;
+  if (!(await reconcile(state))) return false;
+  const now = Date.now();
+  const outgoing = compose(state, account, now);
+  const wait = (state.sent?.at || 0) + MIN_INTERVAL_MS - now;
+  if (outgoing && !force && wait > 0 && wait <= MIN_INTERVAL_MS) {
+    syncSoon(wait);
+  } else if (outgoing) {
+    const rev = crypto.randomUUID().slice(0, 8);
+    const text = await encrypt(key, fileName(computerId), outgoing.data);
+    const before = state.sent;
+    // Known before it is written, or it would look like that of a copy.
+    state.sent = { ...outgoing.sent, rev };
+    await chrome.storage.local.set({ state });
+    try {
+      await cloud.write(computerId, rev, text);
+    } catch (error) {
+      state.sent = before;
+      problem = error;
     }
-    ready = await reconcile(state, current);
-    if (!ready) {
-      // The last window closed meanwhile. Take it all in when there is one again.
-      Object.assign(state, old);
-      return null;
-    }
-    const data = payload(state, current);
-    const { sent } = state;
-    const known = digest(data) === sent?.digest &&
-      (lastUsed(data) === sent.last || Math.abs(Date.now() - sent.at) < LAST_USED_MS);
-    return known ? null : data;
-  });
-
-  if (outgoing) {
-    const at = Date.now();
-    const text = await encrypt(key, gist.fileName(computerId), { ...outgoing, sentAt: at });
-    if (text.length > 1_000_000) throw new SyncError("large");
-    const sending = { digest: digest(outgoing), last: lastUsed(outgoing), text, at };
-    await withAccount(account, (state) => { state.sending = sending; });
-    await gist.write(token, gistId, computerId, text);
-    await withAccount(account, (state) => { state.sent = sending; });
   }
+  if (problem && !(problem instanceof SyncError)) console.error(problem);
+  state.error = problem ? problem.code || "internal" : null;
+  return false;
+});
 
-  if (await withAccount(account, (state) => state.renew)) {
-    const renewed = await gist.renew(token, gistId);
-    if (renewed) await useGist(account, renewed);
-    else await relocate(account);
-  }
-  if (problem) throw problem;
-  return ready;
-}
-
-let running = null;
 async function sync(force = false) {
-  // A round already under way may have read the tabs before the latest change.
-  while (running) await running;
-  running = exchange(force)
-    .catch(async (error) => {
-      console.error(error);
-      await withState((state) => { state.error = "internal"; });
-      await showBadge();
-    })
-    .finally(() => { running = null; });
-  return running;
+  try {
+    if (await round(force)) {
+      const { account } = await chrome.storage.local.get("account");
+      await forgetAccount();
+      await cloud.remove(account.computerId, true);
+    }
+  } catch (error) {
+    if (!(error instanceof SyncError)) console.error(error);
+    await withState((state) => {
+      state.error = error instanceof SyncError ? error.code : "internal";
+    });
+  }
+  await showBadge();
 }
 
 async function showBadge() {
@@ -524,6 +422,7 @@ function syncSoon(delay = EVENT_DELAY_MS) {
 
 // ---- Browser events ----
 
+chrome.storage.sync.onChanged.addListener(() => syncSoon(ARRIVAL_MS));
 chrome.tabs.onCreated.addListener(() => syncSoon());
 chrome.tabs.onMoved.addListener(() => syncSoon());
 chrome.tabs.onActivated.addListener(({ tabId }) => touched.add(tabId));
@@ -610,48 +509,34 @@ async function settled() {
 }
 
 const requests = {
-  // What to paste on another computer in place of a token.
-  async invite() {
-    const { account } = await chrome.storage.local.get("account");
-    if (!account) throw new SyncError("internal");
-    return makeCode(account.key, JSON.parse(account.index).salt, account.token);
-  },
-
-  async connect({ token: given, passphrase, name }) {
-    if (isCode(given) && !isWhole(given)) throw new SyncError("code");
-    const token = isCode(given) ? await openCode(passphrase, given) : given;
-    if (!token) throw new SyncError("passphrase");
+  async connect({ passphrase, name }) {
     const stored = await chrome.storage.local.get("account");
-    let found = await gist.find(token);
+    const { index: found, gone } = await cloud.read();
+    let index = found;
     let key;
     if (found) {
-      key = await deriveKey(passphrase, found.salt);
-      if (!(await checkProof(key, found.proof))) throw new SyncError("passphrase");
+      let known;
+      try {
+        known = JSON.parse(found);
+        key = await deriveKey(passphrase, known.salt);
+      } catch {
+        throw new SyncError("unreadable");
+      }
+      if (!(await checkProof(key, known.proof))) throw new SyncError("passphrase");
     } else {
       const salt = newSalt();
       key = await deriveKey(passphrase, salt);
-      const created = await gist.create(token, salt, await makeProof(key));
-      // Settles which gist to use if another computer made one just now.
-      found = await gist.find(token);
-      if (!found) throw new SyncError("server");
-      if (found.salt !== salt) {
-        await gist.remove(token, created);
-        key = await deriveKey(passphrase, found.salt);
-        if (!(await checkProof(key, found.proof))) throw new SyncError("passphrase");
-      }
+      index = JSON.stringify({ salt, proof: await makeProof(key) });
     }
-    let computerId = stored.account?.computerId || crypto.randomUUID();
-    const { files } = await gist.read(token, found.id);
-    if (files[computerId] !== undefined &&
-        (await readFile(key, computerId, files[computerId]).catch(() => ({}))) === null) {
-      computerId = crypto.randomUUID(); // it was removed, and is now back
-    }
-    const account = { token, key, name, gistId: found.id, index: found.index, computerId };
+    let computerId = stored.account?.computerId;
+    if (!computerId || gone[computerId]) computerId = crypto.randomUUID();
+    // What it wrote before may be under another passphrase.
+    await cloud.remove(computerId);
     queue = queue.then(async () => {
       const { state } = await chrome.storage.local.get("state");
       await chrome.storage.local.set({
-        account,
-        state: { ...freshState(), ...state, etag: null, error: null, retryAt: 0 },
+        account: { key, name, index, computerId },
+        state: { ...freshState(), ...state, sent: null, error: null },
       });
     });
     await queue;
@@ -668,31 +553,22 @@ const requests = {
     await sync(true);
   },
 
-  // Returns whether this computer's data is still on GitHub.
+  // The last computer takes everything with it.
   async disconnect() {
-    while (running) await running;
+    await settled();
+    await sync(true); // brings back what the browser has not
     const { account } = await chrome.storage.local.get("account");
     await forgetAccount();
-    if (!account) return false;
-    const { token, key, computerId } = account;
-    try {
-      const found = await gist.find(token);
-      if (!found || found.index !== account.index) return false;
-      const { files } = await gist.read(token, found.id);
-      const own = files[computerId];
-      delete files[computerId];
-      // A file that cannot be read may belong to a computer still in use.
-      const others = await Promise.all(Object.entries(files).map(([id, text]) =>
-        readFile(key, id, text).catch(() => true)));
-      if (others.some(Boolean)) {
-        if (own !== undefined) await gist.write(token, found.id, computerId, null);
-      }
-      else await gist.remove(token, found.id);
-      return false;
-    } catch {
-      return true;
-    }
+    if (!account) return;
+    await cloud.remove(account.computerId);
+    const { files, gone } = await cloud.read();
+    const left = await Promise.all(Object.keys(files).map(async (id) =>
+      !(await isGone(account.key, id, gone[id]))));
+    if (!left.some(Boolean)) await cloud.clear();
   },
+
+  // For a forgotten passphrase. The other computers are then asked for the new one.
+  startOver: () => cloud.clear(),
 
   async version() {
     return VERSION;
@@ -752,15 +628,12 @@ const requests = {
   }),
 
   async forget({ computerId }) {
-    await sync(true); // finds the gist in use, should it have moved
-    const { account } = await chrome.storage.local.get("account");
-    if (!account || computerId === account.computerId) return;
-    // It disconnects itself when it reads this.
-    const text = await encrypt(account.key, gist.fileName(computerId), { removed: true });
-    await gist.write(account.token, account.gistId, computerId, text);
-    await withState((state) => {
-      delete state.others[computerId];
-      state.renew = true;
+    await withState(async (state, account) => {
+      if (computerId === account.computerId) return;
+      // It disconnects itself when it reads this.
+      await cloud.markGone(computerId,
+        await encrypt(account.key, goneName(computerId), { removed: true }));
+      await cloud.remove(computerId);
     });
     await sync(true);
   },

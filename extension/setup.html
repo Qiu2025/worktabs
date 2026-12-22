@@ -15,13 +15,6 @@
     <p id="problem" class="bad" role="alert" hidden></p>
 
     <form id="form" hidden>
-      <div class="pair">
-        <label class="field" data-icon="key">
-          <input id="token" type="password" required autocomplete="off" spellcheck="false" data-label="token">
-        </label>
-        <a id="create" target="_blank" rel="noreferrer" data-icon="external" data-t="tokenCreate"
-           href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Worktabs&amp;default_expires_at=none"></a>
-      </div>
       <div>
         <label class="field" data-icon="lock">
           <input id="passphrase" type="password" required autocomplete="off" spellcheck="false" data-label="passphrase">
@@ -29,19 +22,23 @@
           <button id="show" type="button" class="bare" data-icon="eye" data-label="show" aria-pressed="false"></button>
         </label>
         <meter id="length" min="0" max="12" low="11.5" high="11.5" optimum="12" value="0"></meter>
-        <p class="note" data-t="passphraseNote"></p>
+        <p id="hint" class="note"></p>
       </div>
       <label class="field" data-icon="computer">
         <input id="name" required maxlength="40" autocomplete="off" data-label="name">
       </label>
       <button id="connect" class="primary"></button>
+      <button id="startOver" type="button" class="bare" data-icon="trash"><span></span></button>
     </form>
 
     <section id="connected" hidden>
       <label class="field" data-icon="computer">
         <input id="rename" required maxlength="40" autocomplete="off" data-label="name">
       </label>
-      <button id="invite" type="button" class="primary"></button>
+      <div id="alone" class="note" hidden>
+        <p data-t="alone"></p>
+        <button id="syncSettings" type="button" class="bare" data-icon="external" data-t="syncSettings"></button>
+      </div>
     </section>
     <button id="disconnect" type="button" class="bare" data-icon="unlink" hidden><span></span></button>
   </main>

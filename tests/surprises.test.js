@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { cpSync } from "node:fs";
 import { test } from "node:test";
-import { Computer, connectBoth, github, one, two, until, useTwoComputers } from "./computers.js";
+import { cloud, Computer, connectBoth, one, two, until, useTwoComputers, web } from "./computers.js";
 
 useTwoComputers(() => connectBoth("same", "alpha", "beta", "form", "work"));
 
@@ -16,7 +16,7 @@ test("a page that signs the user out by itself is not replaced elsewhere", async
   await two.sync();
   await two.sync();
   const page = two.context.pages().find((p) => p.url().includes("/page/work"));
-  await page.evaluate((url) => { location.href = url; }, `${github.origin}/page/expired`);
+  await page.evaluate((url) => { location.href = url; }, `${web.origin}/page/expired`);
   await two.panel.waitForTimeout(1_000);
   await both(two, one);
   assert.ok((await two.tabs()).includes("expired"));
@@ -54,7 +54,8 @@ test("an unsaved form stays open, and does not hold up anything", async () => {
 test("syncing goes on after the clock was set back", async () => {
   const ahead = Date.now() + 3 * 3_600_000;
   await one.panel.goto(`chrome-extension://${one.id}/waiting.html`);
-  await one.patch("local", "state", { lastTry: ahead, retryAt: ahead });
+  const { sent } = await one.state();
+  await one.patch("local", "state", { sent: { ...sent, at: ahead } });
   await one.patch("session", "session", { readyAt: ahead });
   await one.open("later");
   await until(async () => (await one.state()).sent.digest.includes("later"), "nothing was sent");
@@ -83,17 +84,16 @@ test("a copied browser profile becomes a computer of its own", async () => {
   const copy = new Computer("Copy");
   cpSync(one.profile, copy.profile, { recursive: true });
   copy.started = true;
+  copy.base = one.base;
   await Promise.all([one.start({ restore: true }), copy.start({ restore: true })]);
   try {
     await copy.panel.waitForTimeout(6_000);
     await one.open("original");
     await copy.open("copied");
-    for (let i = 0; i < 3; i++) for (const computer of [one, copy, two]) {
-      await computer.ask({ type: "sync" });
-    }
-    const { writes } = github;
+    for (let i = 0; i < 3; i++) await both(one, copy, two);
+    const { writes } = cloud;
     await both(one, copy, one, copy, two);
-    assert.equal(github.writes, writes);
+    assert.equal(cloud.writes, writes);
     assert.equal(Object.keys((await two.state()).others).length, 2);
   } finally {
     await copy.stop();
