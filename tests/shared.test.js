@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember,
+  close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember, REOPENABLE,
 } from "../extension/shared.js";
 
 const isSyncable = (url) => /^https?:/.test(url);
@@ -168,7 +168,7 @@ test("a restart keeps the tabs, restored or not, redirected or not", () => {
 });
 
 test("a restored tab that led elsewhere is known by its place, if others are", () => {
-  const known = (tabs) => {
+  const known = (tabs, restored = [70, 71, 72]) => {
     const [one] = joined();
     one.tabs = one.tabs.map((t, index) => ({ ...t, windowId: 1, index }));
     one.round();
@@ -176,10 +176,12 @@ test("a restored tab that led elsewhere is known by its place, if others are", (
     one.links = {};
     one.tabs = tabs.map((url, index) => tab(70 + index, url, { windowId: 2, index }));
     relink(one);
-    relinkByPlace(one);
+    relinkByPlace({ ...one, restored });
     return one.tabs.map((t) => one.links[t.id] && one.shared[one.links[t.id].id].url);
   };
   assert.deepEqual(known([A, D, C]), [A, B, C]);
+  assert.deepEqual(known([A, D, C], [70, 72]), [A, undefined, C]); // opened later
+  assert.deepEqual(known([A, D]), [A, undefined]); // not everything was restored
   assert.deepEqual(known([D]), [undefined]); // may as well be a new tab
   assert.deepEqual(known([D, A]), [undefined, A]);
 });
@@ -219,4 +221,35 @@ test("addresses that are not web pages are ignored", () => {
   const one = computer([tab(1, A)]);
   one.round({ x: { url: "javascript:alert(1)", t: 9e9 }, y: null, z: { url: B, t: "1" } });
   assert.deepEqual(one.urls(), [A]);
+});
+
+test("a tab that wakes up on a sign-in page does not share it", () => {
+  const [one, two] = joined();
+  one.at(A).asleep = true;
+  one.round(two);
+  Object.assign(one.at(A), { url: "https://login.example.com/", asleep: false });
+  one.round(two);
+  two.round(one);
+  assert.deepEqual(two.urls(), [A, B, C]);
+  one.at("https://login.example.com/").url = D;
+  one.round(two);
+  two.round(one);
+  assert.deepEqual(two.urls(), [B, C, D]);
+});
+
+test("of many closed tabs only the latest keep their address, and all stay closed", () => {
+  const [one, two] = joined();
+  for (let i = 0; i < REOPENABLE + 50; i++) {
+    one.shared[`old${i}`] = { url: `${A}${i}`, title: "", pinned: false, t: clock - 1000 + i, closed: true };
+  }
+  one.round();
+  two.round(one);
+  one.round(two);
+  for (const { shared } of [one, two]) {
+    const closed = Object.values(shared).filter((entry) => entry.closed);
+    assert.equal(closed.length, REOPENABLE + 50);
+    assert.equal(closed.filter((entry) => entry.url).length, REOPENABLE);
+    assert.equal(shared.old0.url, "");
+  }
+  assert.deepEqual(two.urls(), [A, B, C]);
 });

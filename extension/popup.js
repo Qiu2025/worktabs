@@ -127,7 +127,7 @@ function computerHeading(id) {
 
 function renderList(same) {
   const closed = Object.entries(state.shared)
-    .filter(([, entry]) => entry.closed).sort(([, a], [, b]) => b.t - a.t);
+    .filter(([, entry]) => entry.closed && entry.url).sort(([, a], [, b]) => b.t - a.t);
   const query = $("search").value.trim().toLowerCase();
   const matches = ({ url, title }) => `${title}\n${url}`.toLowerCase().includes(query);
   const reopen = ([id, entry]) => row(entry, ago(entry.t), () => act("reopen", { id }));

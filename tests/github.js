@@ -58,6 +58,8 @@ export async function startServer() {
       response.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
       });
+      // Like a page with an endless stream in it.
+      if (name.startsWith("endless")) return response.write(`<title>Page ${name}</title>`);
       return response.end(`<title>Page ${name}</title><h1>${name}</h1>`);
     }
     const cors = {

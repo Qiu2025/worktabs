@@ -17,12 +17,16 @@
 //   kept     closed elsewhere, but its page asked the user before leaving
 
 export const KEEP_CLOSED_MS = 30 * 24 * 60 * 60 * 1000;
+// Of so many closed tabs the address is kept, to open them again. Of the rest
+// only the fact is, or a heavy user would fill the storage.
+export const REOPENABLE = 500;
 
 const later = (a, b) =>
   a.t !== b.t ? a.t > b.t : JSON.stringify(a) > JSON.stringify(b);
 
 function clean(entry, isSyncable) {
-  if (!entry || !isSyncable(entry.url) || !Number.isFinite(entry.t)) return null;
+  if (!entry || !Number.isFinite(entry.t)) return null;
+  if (!isSyncable(entry.url) && !(entry.closed && entry.url === "")) return null;
   const { url, title, pinned, t, closed } = entry;
   const result = { url, title: String(title || ""), pinned: Boolean(pinned), t };
   if (closed) result.closed = true;
@@ -54,6 +58,8 @@ export function merge(shared, copies, now, isSyncable) {
       delete shared[id];
     }
   }
+  Object.values(shared).filter((entry) => entry.closed).sort((a, b) => b.t - a.t)
+    .slice(REOPENABLE).forEach((entry) => Object.assign(entry, { url: "", title: "" }));
 }
 
 const host = (url) => new URL(url).host;
@@ -61,7 +67,7 @@ const host = (url) => new URL(url).host;
 function linker({ shared, links, previous }) {
   const linked = new Set(Object.values(links).map((link) => link.id));
   const free = (id) => shared[id] && !shared[id].closed && !linked.has(id);
-  const linkTo = (tab, id, fresh) => {
+  const linkTo = (tab, id, fresh = tab.waiting || tab.asleep) => {
     links[tab.id] = {
       id, url: shared[id].url, seen: tab.url, pinned: tab.pinned, active: tab.active, fresh,
     };
@@ -74,7 +80,7 @@ function linker({ shared, links, previous }) {
     const id = Object.keys(shared).find((id) => shared[id].url === tab.url && free(id));
     return id && { id };
   };
-  return { linkTo, find };
+  return { linkTo, find, free };
 }
 
 // Recognises the tabs a starting browser brings back, before their pages have
@@ -95,19 +101,21 @@ export function relink({ shared, links, previous, tabs }) {
 }
 
 // Recognises restored tabs whose page led elsewhere before anyone could look: in
-// a window whose other tabs came back to their old places, so did they.
-export function relinkByPlace({ shared, links, previous, tabs }) {
-  const { linkTo } = linker({ shared, links, previous });
-  const oldWindow = new Map(); // new window id -> the one it was
+// a window whose other tabs all came back to their old places, so did they.
+// `restored` holds the tabs that were there when the browser had just started.
+export function relinkByPlace({ shared, links, previous, tabs, restored }) {
+  const { linkTo, free } = linker({ shared, links, previous });
+  const windows = new Map(); // old window id -> the one it is now
   for (const tab of tabs) {
     const { old } = links[tab.id] || {};
-    if (old?.index === tab.index) oldWindow.set(tab.windowId, old.windowId);
+    if (old?.index === tab.index) windows.set(old.windowId, tab.windowId);
   }
-  for (const tab of tabs) {
-    if (links[tab.id] || !tab.url || tab.waiting) continue;
-    const at = previous.findIndex(({ id, place }) => place && shared[id] && !shared[id].closed &&
-      place.windowId === oldWindow.get(tab.windowId) && place.index === tab.index);
-    if (at >= 0) linkTo(tab, previous.splice(at, 1)[0].id, true);
+  for (const [oldId, windowId] of windows) {
+    const missing = previous.filter(({ id, place }) => place?.windowId === oldId && free(id));
+    const found = missing.map(({ place }) => tabs.find((tab) =>
+      tab.windowId === windowId && tab.index === place.index && tab.url && !tab.waiting &&
+      !links[tab.id] && restored.includes(tab.id)));
+    if (found.every(Boolean)) missing.forEach(({ id }, i) => linkTo(found[i], id, true));
   }
 }
 
@@ -143,7 +151,10 @@ export function observe({
       if (entry.closed || entry.url !== link.url) delete links[tab.id];
       continue;
     }
-    if (link.fresh && !tab.waiting) {
+    if (tab.asleep) {
+      // Unloaded by the browser. Waking up may lead to a sign-in page too.
+      link.fresh = true;
+    } else if (link.fresh && !tab.waiting) {
       // Wherever a redirect led is this computer's own business: a sign-in page
       // here must not replace the page elsewhere.
       link.fresh = false;
@@ -176,7 +187,7 @@ export function observe({
     if (links[tab.id] || !tab.url) continue;
     const match = find(tab);
     if (match) {
-      linkTo(tab, match.id, tab.waiting);
+      linkTo(tab, match.id);
       continue;
     }
     // Restored by the browser after a crash, or opened by hand, while the same
@@ -186,7 +197,7 @@ export function observe({
     if (twin) {
       const { id } = links[twin];
       delete links[twin];
-      linkTo(tab, id, tab.waiting);
+      linkTo(tab, id);
       redundant.push(Number(twin));
       continue;
     }
@@ -201,7 +212,7 @@ export function observe({
       do id = `${n++}:${tab.url}`; while (Object.hasOwn(shared, id));
     }
     shared[id] = { url: tab.url, title: tab.title, pinned: tab.pinned, t: joinedAt || now };
-    linkTo(tab, id, tab.waiting);
+    linkTo(tab, id);
   }
   return redundant;
 }
