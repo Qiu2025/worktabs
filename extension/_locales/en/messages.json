@@ -130,5 +130,8 @@
   },
   "update": {
     "message": "New version"
+  },
+  "error_code": {
+    "message": "This code is incomplete. Copy it again."
   }
 }

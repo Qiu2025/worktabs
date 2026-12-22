@@ -59,12 +59,21 @@ const CODE = "worktabs-";
 export const isCode = (text) => text.startsWith(CODE);
 
 export const makeCode = async (key, salt, token) =>
-  `${CODE}${salt}.${await encrypt(key, CODE, { token })}`;
+{
+  const text = `${salt}.${await encrypt(key, CODE, { token })}`;
+  return `${CODE}${text.length}.${text}`;
+};
+
+// Whether nothing was cut off on the way.
+export function isWhole(code) {
+  const [, length, text] = code.match(/^worktabs-(\d+)\.(.*)$/) || [];
+  return text?.length === Number(length);
+}
 
 // Returns the token, or null if the passphrase is another one.
 export async function openCode(passphrase, code) {
   try {
-    const [salt, sealed] = code.slice(CODE.length).split(".");
+    const [salt, sealed] = code.slice(CODE.length).split(".").slice(1);
     return (await decrypt(await deriveKey(passphrase, salt), CODE, sealed)).token;
   } catch {
     return null;

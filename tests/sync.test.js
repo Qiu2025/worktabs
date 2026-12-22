@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
+import { TOKEN } from "./github.js";
 import { github, one, PASSPHRASE, shots, two, until, useTwoComputers } from "./computers.js";
 
 useTwoComputers();
@@ -31,6 +32,9 @@ test("separate tabs: the other computer's are listed, and nothing opens by itsel
 
 test("the tab used last on the other computer comes first", async () => {
   const first = async () => {
+    // As if the last upload was a while ago; this alone is sent only now and then.
+    const { sent } = await two.state();
+    await two.patch("local", "state", { sent: { ...sent, at: 0 } });
     await two.sync();
     await one.sync();
     await one.popup();
@@ -48,6 +52,19 @@ test("GitHub holds a secret gist without any address, title or name in it", () =
   assert.equal(gist.public, false);
   assert.equal(Object.keys(gist.files).length, 3);
   assert.doesNotMatch(JSON.stringify(gist), /page|alpha|127\.0|Desktop|Laptop|correct horse/i);
+});
+
+test("a token that stops working is not tried again and again", async () => {
+  github.token = "another";
+  await one.ask({ type: "sync" });
+  assert.equal((await one.state()).error, "token");
+  const { refused } = github;
+  await one.ask({ type: "sync" });
+  await one.ask({ type: "sync" });
+  assert.equal(github.refused, refused);
+  github.token = TOKEN;
+  assert.equal(await one.connect(), "");
+  assert.equal((await one.state()).error, null);
 });
 
 test("nothing is written while nothing changes", async () => {

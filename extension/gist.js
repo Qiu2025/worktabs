@@ -2,10 +2,11 @@
 // writes only its own file, so two computers never overwrite each other.
 const API = "https://api.github.com";
 const INDEX = "worktabs.json";
+const HOUR_MS = 60 * 60 * 1000;
 
 // GitHub keeps every past version of a gist, which would add up to a record of
 // everything ever opened. Moving to a new gist leaves that behind.
-const RENEW_AFTER_MS = 24 * 60 * 60 * 1000;
+const RENEW_AFTER_MS = 24 * HOUR_MS;
 
 // `code` names the message the user sees.
 export class SyncError extends Error {
@@ -32,7 +33,9 @@ async function request(token, address, { method = "GET", body, etag } = {}) {
     throw new SyncError("offline");
   }
   if (response.ok || response.status === 304) return response;
-  if (response.status === 401) throw new SyncError("token");
+  // GitHub locks a user out for a while after many tries with a bad token, and
+  // then refuses a good one as well.
+  if (response.status === 401) throw new SyncError("token", Date.now() + HOUR_MS);
   if (response.status === 403 || response.status === 429) {
     const wait = Number(response.headers.get("Retry-After"));
     if (wait) throw new SyncError("limit", Date.now() + wait * 1000);
@@ -41,8 +44,8 @@ async function request(token, address, { method = "GET", body, etag } = {}) {
     }
     if (response.status === 429) throw new SyncError("limit", Date.now() + 60_000);
     const { message = "" } = await response.json().catch(() => ({}));
-    if (/rate limit/i.test(message)) throw new SyncError("limit", Date.now() + 60_000);
-    throw new SyncError("token");
+    if (/not accessible/i.test(message)) throw new SyncError("token", Date.now() + HOUR_MS);
+    throw new SyncError("limit", Date.now() + (/rate limit/i.test(message) ? 1 : 10) * 60_000);
   }
   if (response.status === 404) throw new SyncError("missing");
   throw new SyncError("server");
