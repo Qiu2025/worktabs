@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { arrange, moves, sorted } from "../extension/order.js";
-import { close, KEEP_CLOSED_MS, merge, observe, plan, relink } from "../extension/shared.js";
+import { close, KEEP_CLOSED_MS, merge, observe, plan, relink, remember } from "../extension/shared.js";
 
 const RUNS = Number(process.env.RUNS || 1500);
 const SEED = Number(process.env.SEED || 1);
@@ -61,7 +61,7 @@ function world(count, skews) {
       const saved = copy(c.state);
       const { state } = c;
       if (state.session !== c.session) {
-        state.previous.push(...Object.values(state.links).map(({ id, seen }) => ({ id, seen })));
+        state.previous.push(...Object.values(state.links).map(remember));
         state.links = {};
         state.session = c.session;
       }
@@ -244,7 +244,7 @@ function world(count, skews) {
       if (a % 2) { // orderly: the events arrive; otherwise a crash
         for (const t of c.tabs) removed(c, t, true);
         for (const [id, l] of Object.entries(c.state.links)) if (l.closing) {
-          c.state.previous.push({ id: l.id, seen: l.seen });
+          c.state.previous.push(remember(l));
           delete c.state.links[id];
         }
       }

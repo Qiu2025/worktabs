@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { close, KEEP_CLOSED_MS, merge, observe, plan } from "../extension/shared.js";
+import {
+  close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember,
+} from "../extension/shared.js";
 
 const isSyncable = (url) => /^https?:/.test(url);
 const EPOCH = 1000;
@@ -163,6 +165,23 @@ test("a restart keeps the tabs, restored or not, redirected or not", () => {
   assert.deepEqual(two.urls(), [B, C, D]);
   assert.deepEqual(one.round(two).open, []);
   assert.deepEqual(one.urls(), [A, B, C]);
+});
+
+test("a restored tab that led elsewhere is known by its place, if others are", () => {
+  const known = (tabs) => {
+    const [one] = joined();
+    one.tabs = one.tabs.map((t, index) => ({ ...t, windowId: 1, index }));
+    one.round();
+    one.previous = Object.values(one.links).map(remember);
+    one.links = {};
+    one.tabs = tabs.map((url, index) => tab(70 + index, url, { windowId: 2, index }));
+    relink(one);
+    relinkByPlace(one);
+    return one.tabs.map((t) => one.links[t.id] && one.shared[one.links[t.id].id].url);
+  };
+  assert.deepEqual(known([A, D, C]), [A, B, C]);
+  assert.deepEqual(known([D]), [undefined]); // may as well be a new tab
+  assert.deepEqual(known([D, A]), [undefined, A]);
 });
 
 test("a tab the browser restores late replaces the one waiting for it", () => {

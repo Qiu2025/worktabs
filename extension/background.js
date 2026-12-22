@@ -3,7 +3,7 @@ import { SyncError } from "./gist.js";
 import { checkProof, decrypt, deriveKey, encrypt, makeProof, newSalt } from "./crypto.js";
 import { editNote, mergeNotes } from "./notes.js";
 import { arrange, moves, sorted } from "./order.js";
-import { change, close, KEEP_CLOSED_MS, merge, observe, plan, relink } from "./shared.js";
+import { change, close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember } from "./shared.js";
 import { describeTab, isSyncable, readWaitingUrl, waitingUrl } from "./urls.js";
 
 const FORMAT = 1;
@@ -84,7 +84,7 @@ async function normalWindows() {
 async function reconcile(state, account) {
   const session = await currentSession();
   if (state.session !== session.id) {
-    state.previous.push(...Object.values(state.links).map(({ id, seen }) => ({ id, seen })));
+    state.previous.push(...Object.values(state.links).map(remember));
     state.links = {};
     state.session = session.id;
     state.reopen = true;
@@ -133,6 +133,10 @@ async function reconcile(state, account) {
     const joined = Object.values(state.others)
       .filter((other) => other.mode.value === "same" && other.mode.t === state.mode.t);
     merge(shared, joined.map((other) => other.shared), now, isSyncable);
+    if (state.previous.length) {
+      relink({ ...state, tabs });
+      relinkByPlace({ ...state, tabs });
+    }
     const redundant = observe({
       shared, links, previous: state.previous, tabs, now,
       // In an old set, a tab closed long ago must not claim one open here.
@@ -505,7 +509,7 @@ chrome.windows.onRemoved.addListener(() => withState(async (state) => {
   if ((await normalWindows()).length) return;
   for (const [tabId, link] of Object.entries(state.links)) {
     if (!link.closing) continue;
-    state.previous.push({ id: link.id, seen: link.seen });
+    state.previous.push(remember(link));
     delete state.links[tabId];
   }
 }));

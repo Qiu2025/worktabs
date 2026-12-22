@@ -70,8 +70,9 @@ function linker({ shared, links, previous }) {
   // The entry a tab showed before a restart, or else one with its address.
   const find = (tab) => {
     const before = previous.findIndex((old) => old.seen === tab.url && free(old.id));
-    if (before >= 0) return previous.splice(before, 1)[0].id;
-    return Object.keys(shared).find((id) => shared[id].url === tab.url && free(id));
+    if (before >= 0) return previous.splice(before, 1)[0];
+    const id = Object.keys(shared).find((id) => shared[id].url === tab.url && free(id));
+    return id && { id };
   };
   return { linkTo, find };
 }
@@ -85,11 +86,33 @@ export function relink({ shared, links, previous, tabs }) {
     const link = links[tab.id];
     if (link) link.seen = tab.url;
     else {
-      const id = find(tab);
-      if (id) linkTo(tab, id, true);
+      const found = find(tab);
+      if (!found) continue;
+      linkTo(tab, found.id, true);
+      links[tab.id].old = found.place;
     }
   }
 }
+
+// Recognises restored tabs whose page led elsewhere before anyone could look: in
+// a window whose other tabs came back to their old places, so did they.
+export function relinkByPlace({ shared, links, previous, tabs }) {
+  const { linkTo } = linker({ shared, links, previous });
+  const oldWindow = new Map(); // new window id -> the one it was
+  for (const tab of tabs) {
+    const { old } = links[tab.id] || {};
+    if (old?.index === tab.index) oldWindow.set(tab.windowId, old.windowId);
+  }
+  for (const tab of tabs) {
+    if (links[tab.id] || !tab.url || tab.waiting) continue;
+    const at = previous.findIndex(({ id, place }) => place && shared[id] && !shared[id].closed &&
+      place.windowId === oldWindow.get(tab.windowId) && place.index === tab.index);
+    if (at >= 0) linkTo(tab, previous.splice(at, 1)[0].id, true);
+  }
+}
+
+// What to keep of a link while its tab is away with the browser.
+export const remember = ({ id, seen, place }) => ({ id, seen, place });
 
 // Brings `shared` and `links` up to date with the tabs that are open here.
 // `previous` lists the links from before a browser restart, which gives tabs
@@ -112,6 +135,7 @@ export function observe({
 
   for (const tab of tabs) {
     const link = links[tab.id];
+    if (link) link.place = { windowId: tab.windowId, index: tab.index };
     if (!link || tab.loading) continue;
     const entry = shared[link.id];
     if (!tab.url) {
@@ -152,7 +176,7 @@ export function observe({
     if (links[tab.id] || !tab.url) continue;
     const match = find(tab);
     if (match) {
-      linkTo(tab, match, tab.waiting);
+      linkTo(tab, match.id, tab.waiting);
       continue;
     }
     // Restored by the browser after a crash, or opened by hand, while the same

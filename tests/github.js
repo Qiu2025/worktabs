@@ -48,7 +48,7 @@ export async function startServer() {
       const name = pathname.slice("/page/".length);
       self.visits.push(name);
       if (self.redirects[name]) {
-        await new Promise((done) => setTimeout(done, 1_000)); // as slow as a far server
+        await new Promise((done) => setTimeout(done, 100));
         return response.writeHead(302, { Location: `/page/${self.redirects[name]}` }).end();
       }
       response.writeHead(200, {
