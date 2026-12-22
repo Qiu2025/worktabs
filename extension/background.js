@@ -162,7 +162,7 @@ async function reconcile(state, account) {
   }
 
   const syncable = tabs.filter((tab) => tab.url);
-  state.tabs = syncable.map(({ url, title, pinned }) => ({ url, title, pinned }));
+  state.tabs = syncable.map(({ url, title, pinned, used }) => ({ url, title, pinned, used }));
   state.waiting = syncable.filter((tab) => tab.waiting).map(({ url, title }) => ({ url, title }));
   return true;
 }
@@ -276,9 +276,13 @@ const payload = (state, account) => ({
   notes: state.notes,
 });
 
-// A title that changes by itself, such as an unread count, is not worth a write.
-const digest = (data) =>
-  JSON.stringify({ ...data, tabs: data.tabs.map((tab) => [tab.url, tab.pinned, Boolean(tab.title)]) });
+// Neither a title that changes by itself, such as an unread count, nor the time
+// a tab was used is worth a write; which one was used last is.
+const digest = (data) => JSON.stringify({
+  ...data,
+  tabs: data.tabs.map((tab) => [tab.url, tab.pinned, Boolean(tab.title)]),
+  last: data.tabs.reduce((a, b) => (b.used > a.used ? b : a), { used: 0 }).url,
+});
 
 // Returns null for a computer that was removed.
 function checkPayload(data) {

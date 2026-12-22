@@ -141,7 +141,9 @@ function renderList(same) {
       : others().flatMap(([, other]) => other.tabs.filter(matches).map((tab) => show(tab, other.name)));
   } else if (chosen) {
     heading = computerHeading(chosen);
-    if (!same) rows = state.others[chosen].tabs.map((tab) => show(tab));
+    // What was looked at there last comes first.
+    rows = state.others[chosen].tabs.toSorted((a, b) => (b.used || 0) - (a.used || 0))
+      .map((tab) => show(tab));
   } else if (closed.length) {
     heading = [icon("clock"), element("span", { textContent: t("recentlyClosed") })];
     rows = closed.slice(0, CLOSED_SHOWN).map(reopen);

@@ -29,6 +29,20 @@ test("separate tabs: the other computer's are listed, and nothing opens by itsel
   await one.shot("separate-dark", "dark");
 });
 
+test("the tab used last on the other computer comes first", async () => {
+  const first = async () => {
+    await two.sync();
+    await one.sync();
+    await one.popup();
+    await one.panel.waitForSelector("#list .tab");
+    return one.panel.textContent("#list .tab");
+  };
+  for (const name of ["both", "beta", "both"]) {
+    await two.onTab(name, "update", { active: true });
+    assert.equal(await first(), `Page ${name}`);
+  }
+});
+
 test("GitHub holds a secret gist without any address, title or name in it", () => {
   const [gist] = github.gists.values();
   assert.equal(gist.public, false);

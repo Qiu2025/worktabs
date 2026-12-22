@@ -47,6 +47,7 @@ export function describeTab(tab) {
     title: ((waiting ? waiting.title : tab.title) || "").slice(0, 300),
     pinned: Boolean(tab.pinned),
     active: Boolean(tab.active),
+    used: waiting ? 0 : Math.round(tab.lastAccessed || 0),
     loading: tab.status === "loading",
     waiting: Boolean(waiting),
   };
