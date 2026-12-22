@@ -112,5 +112,14 @@
   },
   "leftBehind": {
     "message": "已断开，但没能删除 GitHub 上的同步数据"
+  },
+  "notes": {
+    "message": "清单"
+  },
+  "newNote": {
+    "message": "添加"
+  },
+  "removeNote": {
+    "message": "删除"
   }
 }

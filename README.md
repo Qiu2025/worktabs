@@ -17,6 +17,7 @@ computers, with nothing to organise by hand.
     tabs of the others.
 - Keep your data yours: it is stored in a secret gist of your own GitHub account,
   encrypted before it leaves your computer. The project runs no server.
+- Keep one list of notes and tasks, the same on every computer.
 - Load a synced tab only when you look at it, and list recently closed tabs so
   you can bring them back.
 
@@ -40,7 +41,7 @@ in its settings: that turns tabs that have not loaded yet into ordinary ones.
 ## Privacy
 
 - GitHub sees encrypted files, their size and when they change. It never sees
-  addresses, titles, computer names or your passphrase.
+  addresses, titles, notes, computer names or your passphrase.
 - The data moves to a new gist every day of use and the old one is deleted, so
   no history of your tabs builds up.
 - A name and password inside an address are never synced. Other parts of an

@@ -40,4 +40,16 @@ a.computer { text-decoration: none; }
 .tab span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab small { flex: none; max-width: 80px; overflow: hidden; color: var(--dim); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 
-footer { display: flex; justify-content: space-between; padding: 4px 8px; border-top: 1px solid var(--soft); font-size: 12px; }
+#add { margin: 0 12px 6px; }
+#noteList { max-height: 370px; min-height: 60px; padding: 0 8px 8px; overflow-y: auto; }
+.note { display: flex; align-items: center; padding: 0 0 0 8px; border-radius: 8px; }
+.note:hover, .note:focus-within { background: var(--soft); }
+.note input[type=checkbox] { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
+.note input[type=text] { flex: 1; min-width: 0; height: 34px; margin-left: 10px; border: 0; outline: 0; background: none; text-overflow: ellipsis; }
+.note .bare { visibility: hidden; }
+.note:hover .bare, .note:focus-within .bare { visibility: visible; }
+.note.done input[type=text] { color: var(--dim); text-decoration: line-through; }
+#showNotes { margin-left: auto; }
+#showNotes[aria-pressed=true] { background: var(--soft); color: var(--accent); }
+
+footer { display: flex; gap: 2px; padding: 4px 8px; border-top: 1px solid var(--soft); font-size: 12px; }
