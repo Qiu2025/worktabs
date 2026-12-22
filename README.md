@@ -5,7 +5,10 @@
 An open-source Chrome extension that keeps your open tabs in sync across your
 computers, with nothing to organise by hand.
 
-**Status:** a first version, so expect rough edges.
+![Worktabs with separate tabs, with the same tabs everywhere, and its list](.github/images/popup.en.png)
+
+**Status:** young. It is tested with real browsers against an imitation of
+GitHub, but few people use it yet.
 
 ## What it does
 
