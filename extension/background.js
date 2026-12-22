@@ -6,6 +6,7 @@ import {
 import { editNote, mergeNotes } from "./notes.js";
 import { arrange, moves, sorted } from "./order.js";
 import { change, close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember } from "./shared.js";
+import { checkForUpdate } from "./update.js";
 import { describeTab, isSyncable, readWaitingUrl, waitingUrl } from "./urls.js";
 
 const FORMAT = 1;
@@ -526,7 +527,10 @@ chrome.tabs.onReplaced.addListener((added, removed) => withState((state) => {
   delete state.links[removed];
 }));
 
-chrome.alarms.onAlarm.addListener(() => sync());
+chrome.alarms.onAlarm.addListener(() => {
+  sync();
+  checkForUpdate();
+});
 
 chrome.runtime.onStartup.addListener(async () => {
   await chrome.storage.session.set({ startup: true });
@@ -649,7 +653,10 @@ const requests = {
     }
   },
 
-  sync: () => sync(true),
+  sync() {
+    checkForUpdate();
+    return sync(true);
+  },
 
   async note({ id, text, done }) {
     await withState((state) => editNote(state.notes, id, { text, done }, Date.now()));

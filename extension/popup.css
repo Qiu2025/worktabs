@@ -53,3 +53,4 @@ a.computer { text-decoration: none; }
 #showNotes[aria-pressed=true] { background: var(--soft); color: var(--accent); }
 
 footer { display: flex; gap: 2px; padding: 4px 8px; border-top: 1px solid var(--soft); font-size: 12px; }
+#update { color: var(--accent); }

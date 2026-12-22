@@ -138,7 +138,7 @@ export function useTwoComputers(prepare) {
   before(async () => {
     github = await startServer();
     cpSync(fileURLToPath(new URL("../extension", import.meta.url)), extension, { recursive: true });
-    for (const file of ["gist.js", "manifest.json"]) {
+    for (const file of ["gist.js", "manifest.json", "update.js"]) {
       const path = join(extension, file);
       const text = readFileSync(path, "utf8");
       assert.ok(text.includes("https://api.github.com"));

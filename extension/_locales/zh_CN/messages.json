@@ -127,5 +127,8 @@
   },
   "copied": {
     "message": "已复制，去另一台电脑粘贴"
+  },
+  "update": {
+    "message": "有新版本"
   }
 }
