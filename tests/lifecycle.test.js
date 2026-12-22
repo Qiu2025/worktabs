@@ -28,7 +28,7 @@ for (const restore of [false, true]) {
 
 test("same tabs: closing a window closes its tabs elsewhere, but not at once", async () => {
   await one.panel.evaluate(async (url) => {
-    const window = await chrome.windows.create({ url, focused: false });
+    const window = await chrome.windows.create({ url: [url, url.replace("zeta", "eta")], focused: false });
     await new Promise((done) => setTimeout(done, 1_000));
     globalThis.extraWindow = window.id;
   }, `${github.origin}/page/zeta`);
@@ -44,6 +44,17 @@ test("same tabs: closing a window closes its tabs elsewhere, but not at once", a
   await one.sync();
   await two.sync();
   assert.ok(!(await two.tabs()).includes("zeta"));
+});
+
+test("same tabs: tabs closed with their window come back together, everywhere", async () => {
+  const before = await two.tabs();
+  await one.popup();
+  await one.panel.click(".tab.all");
+  await until(async () => (await one.tabs()).includes("zeta"), "nothing came back");
+  await one.sync();
+  await two.sync();
+  assert.deepEqual(await one.tabs(), [...before, "eta", "zeta"].sort());
+  assert.deepEqual(await two.tabs(), [...before, "eta", "zeta"].sort());
 });
 
 test("going back to separate tabs closes nothing, and tabs stop following", async () => {

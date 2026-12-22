@@ -54,3 +54,6 @@ a.computer { text-decoration: none; }
 
 footer { display: flex; gap: 2px; padding: 4px 8px; border-top: 1px solid var(--soft); font-size: 12px; }
 #update { color: var(--accent); }
+.tab.all { color: var(--accent); }
+.tab.all .icon { width: 16px; height: 16px; }
+.together { margin-left: 15px; border-left: 2px solid var(--line); }

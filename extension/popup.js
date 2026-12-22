@@ -136,12 +136,28 @@ function computerHeading(id) {
   return [...parts, bin];
 }
 
+// Tabs closed together, with their window, can come back together.
+function closedRows(closed, reopen) {
+  return closed.flatMap(([id, entry], i) => {
+    const single = reopen([id, entry]);
+    const ids = closed.filter(([, other]) => other.t === entry.t).map(([other]) => other);
+    if (ids.length === 1) return [single];
+    single.className = "together";
+    if (closed[i - 1]?.[1].t === entry.t) return [single];
+    const all = element("button", {
+      type: "button", className: "tab all", onclick: () => act("reopen", { ids }),
+    }, icon("openAll"), element("span", { textContent: ids.length }));
+    label(all, t("openAll"));
+    return [element("li", {}, all), single];
+  });
+}
+
 function renderList(same) {
   const closed = Object.entries(state.shared)
     .filter(([, entry]) => entry.closed && entry.url).sort(([, a], [, b]) => b.t - a.t);
   const query = $("search").value.trim().toLowerCase();
   const matches = ({ url, title }) => `${title}\n${url}`.toLowerCase().includes(query);
-  const reopen = ([id, entry]) => row(entry, ago(entry.t), () => act("reopen", { id }));
+  const reopen = ([id, entry]) => row(entry, ago(entry.t), () => act("reopen", { ids: [id] }));
   const show = (tab, note) => row(tab, note, (background) => open(tab.url, background));
 
   let heading = [];
@@ -158,7 +174,7 @@ function renderList(same) {
       .map((tab) => show(tab));
   } else if (closed.length) {
     heading = [icon("clock"), element("span", { textContent: t("recentlyClosed") })];
-    rows = closed.slice(0, CLOSED_SHOWN).map(reopen);
+    rows = closedRows(closed.slice(0, CLOSED_SHOWN), reopen);
   }
 
   const total = same ? state.tabs.length + closed.length
