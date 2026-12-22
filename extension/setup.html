@@ -15,38 +15,36 @@
     <p id="problem" class="bad" role="alert" hidden></p>
 
     <form id="form" hidden>
-      <div>
-        <label class="field" data-icon="lock">
-          <input id="passphrase" type="password" required autocomplete="off" spellcheck="false" data-label="passphrase">
-          <button id="generate" type="button" class="bare" data-icon="dice" data-label="generate"></button>
-          <button id="show" type="button" class="bare" data-icon="eye" data-label="show" aria-pressed="false"></button>
-        </label>
-        <meter id="length" min="0" max="12" low="11.5" high="11.5" optimum="12" value="0"></meter>
-        <p id="hint" class="note"></p>
-      </div>
       <label class="field" data-icon="computer">
         <input id="name" required maxlength="40" autocomplete="off" data-label="name">
-        <span data-icon="edit"></span>
       </label>
+      <div id="secret">
+        <label class="field" data-icon="lock">
+          <input id="passphrase" type="password" autocomplete="off" spellcheck="false" data-label="passphrase">
+          <button id="show" type="button" class="bare" data-icon="eye" data-label="show" aria-pressed="false"></button>
+        </label>
+        <p class="note" data-t="passphraseJoin"></p>
+      </div>
       <button id="connect" class="primary"></button>
       <button id="startOver" type="button" class="bare" data-icon="trash"><span></span></button>
     </form>
 
-    <section id="connected" hidden>
-      <label class="field" data-icon="computer">
-        <input id="rename" required maxlength="40" autocomplete="off" data-label="name">
-        <span data-icon="edit"></span>
-      </label>
-      <details id="more">
-        <summary data-t="addComputer"></summary>
-        <ol>
-          <li><span data-t="stepSync"></span><button id="syncSettings" type="button" class="bare" data-icon="external" data-label="syncSettings"></button></li>
-          <li data-t="stepInstall"></li>
-          <li data-t="stepPassphrase"></li>
-        </ol>
-      </details>
+    <section id="waiting" hidden>
+      <output id="code"></output>
+      <p data-t="waitingToBeLetIn"></p>
+      <button id="usePassphrase" type="button" class="bare" data-icon="lock"><span data-t="usePassphrase"></span></button>
     </section>
-    <button id="disconnect" type="button" class="bare" data-icon="unlink" hidden><span></span></button>
+    <button id="cancel" type="button" class="bare" data-icon="close" hidden><span data-t="cancel"></span></button>
+
+    <section id="connected" hidden>
+      <p id="self" data-icon="computer"><span></span><span class="done" data-icon="check"></span></p>
+      <h2 data-t="addComputer"></h2>
+      <ol>
+        <li><span data-t="stepSync"></span><button id="syncSettings" type="button" class="bare" data-icon="external" data-label="syncSettings"></button></li>
+        <li data-t="stepInstall"></li>
+        <li data-t="stepLetIn"></li>
+      </ol>
+    </section>
   </main>
 </body>
 </html>

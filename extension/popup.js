@@ -159,7 +159,7 @@ function renderAsking(waiting) {
       button("turnAway", "bare", t("refuse")), button("letIn", "primary", t("accept")));
   });
   if (waiting) {
-    boxes.push(codeBox(t("waitingIn"), joining.code, "", element("button", {
+    boxes.push(codeBox(t("waitingToBeLetIn"), joining.code, "", element("button", {
       type: "button", className: "bare", textContent: t("usePassphrase"),
       onclick: () => chrome.runtime.openOptionsPage(),
     })));

@@ -1,18 +1,15 @@
 // What is kept in Chrome sync, and the list.
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { test } from "node:test";
-import { decrypt, deriveKey, encrypt, makeProof, newSalt } from "../extension/crypto.js";
-import { cloud, connectBoth, one, shots, two, until, useTwoComputers, web } from "./computers.js";
+import { decrypt, deriveKey, encrypt, newSalt } from "../extension/crypto.js";
+import { cloud, connectBoth, one, two, until, useTwoComputers, web } from "./computers.js";
 
 useTwoComputers(() => connectBoth("separate", "alpha"));
 
 const NOBODY = "00000000-0000-4000-8000-000000000000";
-const account = (computer) =>
-  computer.panel.evaluate(async () => (await chrome.storage.local.get("account")).account);
 
 test("what is written is padded, which the others do not keep", async () => {
-  const { key, computerId } = await account(one);
+  const { key, computerId } = await one.account();
   const [, , text] = cloud.items[`pc-${computerId}-0`].split(" ");
   assert.equal(typeof (await decrypt(key, `computer-${computerId}`, text)).pad, "string");
   await two.sync();
@@ -183,52 +180,18 @@ test("disconnecting takes the data out of Chrome sync, the last computer all of 
   assert.deepEqual(Object.keys(cloud.items), LEFT);
 });
 
-test("two computers set up apart from each other: one is asked for the passphrase", async () => {
-  await two.exchange();
-  cloud.down = true;
-  assert.equal(await one.connect(), "");
-  assert.equal(await two.connect("not the same phrase"), "");
-  cloud.down = false;
-  await one.exchange();
-  await two.sync();
-  assert.equal((await two.state()).error, "passphrase");
-  assert.equal(await two.connect(), "");
-  await two.sync();
-  await one.sync();
-  assert.equal(Object.keys((await one.state()).others).length, 1);
-});
-
-test("two computers set up apart with the same passphrase find together", async () => {
-  await two.ask({ type: "disconnect" });
-  await one.sync();
-  await one.ask({ type: "disconnect" });
-  await two.exchange();
-  assert.deepEqual(Object.keys(cloud.items), LEFT);
-  cloud.down = true;
-  assert.equal(await one.connect(), "");
-  assert.equal(await two.connect(), "");
-  cloud.down = false;
-  await one.exchange();
-  await until(async () => {
-    await two.sync();
-    await one.sync();
-    return Object.keys((await one.state()).others).length === 1;
-  }, "they do not see each other");
-  assert.equal((await two.state()).error, null);
-  await two.sync();
-  // No longer needed, so no longer kept.
-  assert.deepEqual(await two.panel.evaluate(() => chrome.storage.session.get("passphrase")), {});
-});
-
 test("a forgotten passphrase is no dead end, and costs no tabs", async () => {
+  for (const computer of [one, two]) assert.equal(await computer.connect(), "");
   const tabs = await two.tabs();
   await two.ask({ type: "disconnect" });
-  await two.panel.goto(`chrome-extension://${two.id}/setup.html`);
-  await two.panel.waitForSelector("#form.joining");
-  if (shots) await two.panel.screenshot({ path: join(shots, "setup-joining.png") });
+  await two.openSetup();
+  await two.panel.waitForSelector("#form:not([hidden])");
+  await two.panel.fill("#name", two.name);
+  await two.panel.click("#connect");
+  await two.panel.click("#usePassphrase");
   await two.panel.click("#startOver");
   await two.panel.click("#startOver");
-  await two.panel.waitForSelector("#form:not(.joining)");
+  await two.panel.waitForSelector("#secret", { state: "hidden" });
   // The other computer hears of it first, and does not bring the old data back.
   await two.exchange();
   await one.exchange();
@@ -237,39 +200,26 @@ test("a forgotten passphrase is no dead end, and costs no tabs", async () => {
   await two.exchange();
   assert.equal(cloud.items.index, "");
   assert.deepEqual(Object.keys(cloud.items).sort(), [...LEFT, "index"]);
-  // A strong one is there to be used, and can be read.
-  assert.match(await two.panel.inputValue("#passphrase"), /^(\w{5}-){3}\w{5}$/);
-  assert.equal(await two.panel.getAttribute("#passphrase", "type"), "text");
-  assert.ok(await two.panel.evaluate(() => document.querySelector("#form").checkValidity()));
-  if (shots) await two.panel.screenshot({ path: join(shots, "setup-new.png") });
-  assert.equal(await two.connect("a new and longer phrase"), "");
+  await two.panel.click("#connect");
+  await two.panel.waitForSelector("#connected:not([hidden])");
+  await two.sync();
   await one.sync();
   assert.equal((await one.state()).error, "passphrase");
-  assert.equal(await one.connect("a new and longer phrase"), "");
+  // It asked by itself, and goes on with the name it had.
+  assert.equal((await two.answer("letIn")).name, one.name);
+  await one.exchange();
+  await until(async () => (await one.state()).sent, "it did not go on");
+  await one.sync();
   await two.sync();
   assert.equal(Object.keys((await two.state()).others).length, 1);
   assert.deepEqual(await two.tabs(), tabs);
-});
-
-test("the settings show how to add a computer until there is one, then on request", async () => {
-  await one.panel.goto(`chrome-extension://${one.id}/setup.html`);
-  await one.panel.waitForSelector("#connected:not([hidden])");
-  assert.equal(await one.panel.isVisible("#more li"), false);
-  assert.equal(await one.panel.isVisible("#more summary"), true);
-  await two.ask({ type: "disconnect" });
-  await one.sync();
-  await one.panel.waitForSelector("#more li");
-  if (shots) await one.panel.screenshot({ path: join(shots, "setup-alone.png") });
-  assert.equal(await two.connect("a new and longer phrase"), "");
-  await one.sync();
-  await one.panel.waitForSelector("#more li", { state: "hidden" });
 });
 
 test("computers with the same name can be told apart", async () => {
   await two.ask({ type: "disconnect" });
   await one.sync();
   two.name = one.name;
-  assert.equal(await two.connect("a new and longer phrase"), "");
+  assert.equal(await two.connect(), "");
   await one.sync();
   assert.equal(Object.values((await one.state()).others)[0].name, "Desktop 2");
 });
@@ -286,12 +236,11 @@ test("a new version is shown, and asked for without saying who asks", async () =
 for (const way of ["disconnecting", "starting over"]) {
   test(`a lost computer disconnects itself even after the others were set up anew by ${way}`, async () => {
     const tabs = await two.tabs();
-    const phrase = `a new phrase after ${way}`;
     // It is away until all of this is done.
     await one.ask({ type: "forget", computerId: await two.computerId() });
     await one.ask({ type: "disconnect" });
     if (way === "starting over") await one.ask({ type: "startOver" });
-    assert.equal(await one.connect(phrase), "");
+    assert.equal(await one.connect(), "");
     const { index } = cloud.items;
     await two.sync();
     assert.deepEqual(await two.panel.evaluate(() => chrome.storage.local.get()), {});
@@ -301,7 +250,7 @@ for (const way of ["disconnecting", "starting over"]) {
     const { error, others } = await one.state();
     assert.deepEqual([error, others], [null, {}]);
     assert.deepEqual(Object.keys(cloud.items).filter((name) => name.startsWith("gone-")), LEFT);
-    assert.equal(await two.connect(phrase), "");
+    assert.equal(await two.connect(), "");
     await one.sync();
     assert.equal(Object.keys((await one.state()).others).length, 1);
   });
@@ -327,42 +276,4 @@ test("words to removed computers of another passphrase do no harm and do not pil
   for (const name of names) delete cloud.items[name];
   cloud.items[LEFT[0]] = "AAAA";
   for (const computer of [one, two]) await computer.sync();
-});
-
-test("a passphrase that was made up goes if the others have one, one that was typed does not", async () => {
-  const page = two.panel;
-  await two.ask({ type: "disconnect" });
-  await one.sync();
-  await one.ask({ type: "disconnect" });
-  await two.exchange();
-  await page.goto(`chrome-extension://${two.id}/setup.html`);
-  await page.waitForSelector("#form:not(.joining)");
-  const made = await page.inputValue("#passphrase");
-  // Typing replaces it.
-  await page.click("#passphrase");
-  await page.keyboard.type("my own");
-  assert.equal(await page.inputValue("#passphrase"), "my own");
-  await page.reload();
-  await page.waitForSelector("#form:not(.joining)");
-  assert.notEqual(await page.inputValue("#passphrase"), made);
-
-  // One from before weak passphrases were refused still has to be accepted.
-  const salt = newSalt();
-  const weak = "passwordpassword";
-  const index = JSON.stringify({ salt, proof: await makeProof(await deriveKey(weak, salt)) });
-  const set = (value) => page.evaluate((v) =>
-    (v ? chrome.storage.sync.set({ index: v }) : chrome.storage.sync.remove("index")), value);
-  await set(index);
-  await page.waitForSelector("#form.joining");
-  assert.equal(await page.inputValue("#passphrase"), "");
-  await set(null);
-  await page.waitForSelector("#form:not(.joining)");
-  await page.fill("#passphrase", weak);
-  assert.equal(await page.evaluate(() => document.querySelector("#form").checkValidity()), false);
-  await set(index);
-  await page.waitForSelector("#form.joining");
-  assert.equal(await page.inputValue("#passphrase"), weak);
-  await page.click("#connect");
-  await page.waitForSelector("#connected:not([hidden])");
-  assert.equal((await account(two)).index, index);
 });

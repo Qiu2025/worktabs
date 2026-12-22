@@ -41,9 +41,6 @@
   "passphrase": {
     "message": "Passphrase"
   },
-  "passphraseNote": {
-    "message": "Write it down. Your other computers need it."
-  },
   "show": {
     "message": "Show"
   },
@@ -63,7 +60,7 @@
     "message": "Press again to disconnect"
   },
   "error_passphrase": {
-    "message": "Enter the passphrase again."
+    "message": "This computer is not connected to the others."
   },
   "error_unreadable": {
     "message": "One computer's data can't be read."
@@ -76,12 +73,6 @@
   },
   "error_internal": {
     "message": "Something went wrong. The last change may not be synced."
-  },
-  "generate": {
-    "message": "Make one up"
-  },
-  "tooWeak": {
-    "message": "Too easy to guess"
   },
   "notes": {
     "message": "List"
@@ -119,9 +110,6 @@
   "stepInstall": {
     "message": "Install Worktabs there"
   },
-  "stepPassphrase": {
-    "message": "Enter the same passphrase"
-  },
   "error_wrong": {
     "message": "Not the passphrase your other computers use."
   },
@@ -157,9 +145,6 @@
   },
   "refuse": {
     "message": "Refuse"
-  },
-  "waitingIn": {
-    "message": "Accept this computer on another one that shows this code"
   },
   "usePassphrase": {
     "message": "Use the passphrase instead"
@@ -247,5 +232,17 @@
   },
   "projectPage": {
     "message": "Project page"
+  },
+  "nameHint": {
+    "message": "Name, e.g. office laptop"
+  },
+  "waitingToBeLetIn": {
+    "message": "Open Worktabs on your other computer and accept the one with this code."
+  },
+  "stepLetIn": {
+    "message": "Open Worktabs here and accept it"
+  },
+  "turnedAway": {
+    "message": "Your other computer refused this one."
   }
 }

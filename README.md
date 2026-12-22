@@ -45,10 +45,11 @@ full. The question mark in Worktabs answers more questions.
    and unpack it into a folder you will keep.
 2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load
    unpacked** and pick the folder.
-3. Choose a passphrase on the page that opens.
-4. Do the same on your other computers, with the same passphrase. On all of them,
-   Chrome must be signed in to the same Google account and sync extensions
-   (`chrome://settings/syncSetup`).
+3. Give this computer a name on the page that opens.
+4. Do the same on your other computers. On all of them, Chrome must be signed in
+   to the same Google account and sync extensions (`chrome://settings/syncSetup`).
+5. Each of them shows a code. Open Worktabs on one that is connected already and let
+   in the one with that code. This may take a minute to arrive.
 
 A new version shows as a download arrow in Worktabs. To update, replace the
 contents of the folder and press the reload button of Worktabs in
@@ -63,12 +64,16 @@ settings: that turns tabs that have not loaded yet into ordinary ones.
   passphrase.
 - Only the current state is synced, so no history of your tabs builds up. Tabs you
   closed are kept on your own computer only, for 30 days at most.
-- The encryption is as strong as your passphrase. The one Worktabs makes up
-  cannot be guessed.
+- The first computer makes up a passphrase that cannot be guessed. Letting in another
+  one hands over the key, encrypted so that only that computer can read it. Only
+  let in a computer that shows you the same code.
+- If you chose a passphrase yourself in an earlier version, the encryption is as
+  strong as that. To replace it, start over as described below.
 - In Chrome sync, only **Extensions** has to be on. If history or open tabs are on
   too, Chrome itself sends those to Google, and Worktabs does not encrypt them.
-- On your own computer, the key, the tabs and the notes are in the browser profile,
-  not encrypted. Turn on disk encryption if others could get at the disk.
+- On your own computer, the passphrase, the key, the tabs and the notes are in the
+  browser profile, not encrypted. One you chose yourself is not kept. Turn on
+  disk encryption if others could get at the disk.
 - A name and password inside an address are never synced. Other parts of an
   address are, as is a page's title.
 - Once a day the extension asks GitHub for the latest version, and sends nothing
@@ -76,14 +81,16 @@ settings: that turns tabs that have not loaded yet into ordinary ones.
 - **Lost a computer?** Remove it from another one: it disconnects the next time
   it syncs. If someone else may have it:
   1. Remove it.
-  2. Disconnect one of your computers, start over there with a new passphrase, and
-     enter that on the others when they ask.
+  2. Disconnect one of your computers and connect it again. Instead of letting it in,
+     choose **Use the passphrase instead** there and start over. Then let in the
+     others from it.
   3. Sign the lost one out of your Google account last, as after that it no longer
      hears that it was removed.
 
   Until it has synced, whoever has it can read what was on it.
-- **Forgot the passphrase?** Start over on the page that asks for it, and choose
-  a new one. Your open tabs are not affected.
+- **Need the passphrase?** Only if you connect a computer while no other one is at
+  hand. If you do not have it, start over on the page that asks for it, and let in
+  the others again. Your open tabs are not affected.
 
 ## Contributing
 

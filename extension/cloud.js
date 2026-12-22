@@ -3,9 +3,10 @@
 // it is online. Each computer writes only its own file.
 //
 //   index        { salt, proof } as JSON, the same for all; empty after starting
-//                over, until someone chooses a new passphrase
+//                over, until a computer is set up anew
 //   pc-<id>-<n>  part n of a computer's file: "<revision> <count> <text>"
 //   gone-<id>    says that the computer was removed; stays until it has read that
+//   door, ask-<id>, let-<id>  for letting a computer in; see door.js
 //
 // All of it together may take 100 KB, and one item 8 KB with its name.
 const INDEX = "index";
@@ -13,6 +14,8 @@ const PART = 8_100;
 const ID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 const FILE = new RegExp(`^pc-(${ID})-(\\d+)$`);
 const GONE = new RegExp(`^gone-(${ID})$`);
+const LETTER = new RegExp(`^(?:ask|let)-${ID}$`);
+const DOOR = "door";
 const area = chrome.storage.sync;
 
 // `code` names the message the user sees.
@@ -23,17 +26,20 @@ export class SyncError extends Error {
   }
 }
 
-// Returns { index, files, gone }. A file is { rev, text }, with null as the text
-// while its parts do not belong together, as when some are still on their way.
+// Returns { index, files, gone, door, letters }. A file is { rev, text }, with null
+// as the text while its parts do not belong together, as when some are still on
+// their way. The letters are all of ask- and let-, by their names.
 export async function read() {
   const parts = {};
   const gone = {};
+  const letters = {};
   const all = await area.get(null);
   for (const [name, value] of Object.entries(all)) {
     const [, id, n] = name.match(FILE) || [];
     if (id) (parts[id] ??= {})[n] = String(value).split(" ");
     const removed = name.match(GONE)?.[1];
     if (removed) gone[removed] = value;
+    if (LETTER.test(name)) letters[name] = value;
   }
   const files = {};
   for (const [id, found] of Object.entries(parts)) {
@@ -42,7 +48,7 @@ export async function read() {
     const whole = list.length > 0 && list.every((part) => part?.[0] === rev);
     files[id] = { rev, text: whole ? list.map((part) => part[2]).join("") : null };
   }
-  return { index: all[INDEX], files, gone };
+  return { index: all[INDEX], files, gone, door: all[DOOR], letters };
 }
 
 const namesOf = async (id) =>
@@ -66,7 +72,11 @@ export async function write(id, rev, text) {
   await area.remove((await namesOf(id)).filter((name) => !Object.hasOwn(items, name))).catch(console.warn);
 }
 
-export const writeIndex = (index) => set({ [INDEX]: index });
+// A new index comes with its door, so that nobody sees the one without the other.
+export const writeIndex = (index, door) => set({ [INDEX]: index, ...(door && { [DOOR]: door }) });
+export const writeDoor = (door) => set({ [DOOR]: door });
+export const writeLetter = (name, text) => set({ [name]: text });
+export const removeLetters = (names) => area.remove(names);
 export const markGone = (id, text) => set({ [`gone-${id}`]: text });
 
 // Deletes a computer's file, and with `mark` the word that it was removed.

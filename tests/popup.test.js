@@ -354,18 +354,22 @@ test("the computer is renamed with the keyboard, which can also leave the field"
   await named("Study");
 });
 
-test("the settings fit a narrow window, and another passphrase does not keep anyone", async () => {
+test("the settings fit a narrow window, and one that is not connected can still leave", async () => {
   await one.panel.evaluate(() =>
     chrome.storage.sync.set({ index: JSON.stringify({ salt: "AAAA", proof: "AAAA" }) }));
   await one.ask({ type: "sync" });
   const page = await one.context.newPage();
   await page.goto(`chrome-extension://${one.id}/setup.html`);
-  await page.waitForSelector("#form:not([hidden])");
+  await page.waitForSelector("#waiting:not([hidden])");
   if (shots) await page.setViewportSize({ width: 320, height: 640 });
   await page.evaluate(() => { document.body.style.width = "320px"; });
+  const fits = () => page.evaluate(() =>
+    [...document.querySelectorAll("main *")].every((node) => node.getBoundingClientRect().right <= 320));
+  assert.ok(await fits());
+  await page.click("#usePassphrase");
+  await page.waitForSelector("#form:not([hidden])");
   if (shots) await page.screenshot({ path: join(shots, "popup-narrow.png") });
-  assert.ok(await page.evaluate(() =>
-    [...document.querySelectorAll("main *")].every((node) => node.getBoundingClientRect().right <= 320)));
+  assert.ok(await fits());
   await page.close();
 
   await one.popup();

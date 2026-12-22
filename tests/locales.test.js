@@ -14,7 +14,7 @@ test("every text exists in every language, and every one is used", () => {
     ...[...code.matchAll(/data-(?:t|label)="(\w+)"|__MSG_(\w+)__/g)].map((m) => m[1] || m[2]),
     ...[...code.matchAll(/\bt\((?:"\w+"|\w+ \? "\w+" : "\w+")/g)]
       .flatMap((m) => m[0].match(/\w+(?=")/g)),
-    ...[...code.matchAll(/SyncError\("(\w+)"/g)].map((m) => `error_${m[1]}`),
+    ...[...code.matchAll(/(?:SyncError\(|error: )"(\w+)"/g)].map((m) => `error_${m[1]}`),
     "error_internal",
   ]);
   for (const [name, messages] of Object.entries(locales)) {

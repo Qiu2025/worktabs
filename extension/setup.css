@@ -4,18 +4,19 @@ h1 { margin-bottom: 20px; font-size: 22px; font-weight: 600; }
 form, section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: 100%; }
 .field input { height: 46px; }
 #problem { margin-bottom: 8px; text-align: center; }
-meter { display: block; width: calc(100% - 24px); height: 3px; margin: 6px 12px 0; appearance: none; border-radius: 2px; background: var(--soft); }
-meter::-webkit-meter-inner-element, meter::-webkit-meter-bar { height: 3px; border: 0; border-radius: 2px; background: var(--soft); }
-meter::-webkit-meter-optimum-value { border-radius: 2px; background: var(--accent); }
-meter::-webkit-meter-suboptimum-value, meter::-webkit-meter-even-less-good-value { border-radius: 2px; background: var(--dim); }
 .note { margin: 6px 12px 0; color: var(--dim); font-size: 13px; }
-.field > span { display: flex; pointer-events: none; }
 #connect { min-height: 46px; margin-top: 6px; }
-#disconnect, #startOver { justify-self: center; }
-.joining :is(#generate, #length), form:not(.joining) #startOver { display: none; }
-#more { margin-bottom: 16px; }
-#more summary { width: fit-content; margin: 8px 12px 14px; border-radius: 4px; color: var(--dim); cursor: pointer; }
-#more ol { display: grid; gap: 14px; margin: 0 12px; padding: 0; list-style: none; counter-reset: step; }
-#more li { display: flex; gap: 12px; align-items: center; min-height: 26px; counter-increment: step; }
-#more li::before { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--accent); border-radius: 50%; color: var(--accent); font-size: 13px; font-weight: 600; content: counter(step); }
-#more .bare { margin: -3px 0 -3px auto; color: var(--accent); }
+#startOver, #usePassphrase { justify-self: center; }
+
+#waiting { justify-items: center; text-align: center; }
+#code { font-size: 44px; font-weight: 600; line-height: 1.2; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+#waiting p { margin-bottom: 8px; text-wrap: balance; }
+
+#self { display: flex; gap: 10px; align-items: center; justify-self: center; max-width: 100%; margin-bottom: 16px; color: var(--dim); }
+#self span:first-of-type { overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+.done { display: flex; color: var(--accent); }
+h2 { color: var(--dim); }
+ol { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+li { display: flex; gap: 12px; align-items: center; min-height: 26px; counter-increment: step; }
+li::before { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--accent); border-radius: 50%; color: var(--accent); font-size: 13px; font-weight: 600; content: counter(step); }
+li .bare { margin: -3px 0 -3px auto; color: var(--accent); }

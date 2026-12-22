@@ -6,13 +6,12 @@ import { cloud, one, shots, two, until, useTwoComputers, web } from "./computers
 
 useTwoComputers();
 
-test("each computer connects, but not with a wrong passphrase", async () => {
+test("each computer connects", async () => {
   await one.open("alpha");
   await one.open("both");
   await two.open("both");
   await two.open("beta");
   assert.equal(await one.connect(), "");
-  assert.match(await two.connect("not the same phrase"), /Not the passphrase/);
   assert.equal(await two.connect(), "");
 });
 
@@ -47,7 +46,7 @@ test("the tab used last on the other computer comes first", async () => {
 test("Chrome sync holds no address, title or name that can be read", () => {
   const names = Object.keys(cloud.items);
   assert.equal(names.filter((name) => /^pc-[0-9a-f-]{36}-0$/.test(name)).length, 2);
-  assert.ok(names.every((name) => name === "index" || name.startsWith("pc-")));
+  assert.ok(names.every((name) => ["index", "door"].includes(name) || name.startsWith("pc-")));
   assert.doesNotMatch(JSON.stringify(cloud.items), /page|alpha|127\.0|Desktop|Laptop|correct horse/i);
 });
 
