@@ -25,6 +25,8 @@ export class Computer {
     this.context = await chromium.launchPersistentContext(this.profile, {
       channel: "chromium",
       locale: "en-US",
+      // Playwright resizing a tab just as the browser unloads it crashes Chromium.
+      viewport: shots ? undefined : null,
       args: [
         `--disable-extensions-except=${extension}`, `--load-extension=${extension}`,
         ...(restore ? ["--restore-last-session"] : []),
