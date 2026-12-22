@@ -30,6 +30,7 @@ const freshState = () => ({
   joined: false, // whether this computer's tabs are in the shared set yet
   shared: {},
   order: { ids: [], t: 0 }, // of the shared tabs
+  closed: {}, // from shared sets that were left, to open them again
   notes: {},
   links: {},
   previous: [],
@@ -177,6 +178,9 @@ async function reconcile(state, account) {
 }
 
 function setMode(state, mode) {
+  state.closed = Object.fromEntries(Object.entries({ ...state.closed, ...state.shared })
+    .filter(([, entry]) => entry.closed && entry.url)
+    .sort(([, a], [, b]) => b.t - a.t).slice(0, KEPT_CLOSED));
   Object.assign(state, {
     mode: { value: mode.value, t: mode.t }, joined: false,
     shared: {}, order: { ids: [], t: 0 }, links: {}, previous: [],
@@ -306,6 +310,7 @@ const payload = (state, account) => ({
 
 // Neither a title that changes by itself, such as an unread count, nor the time
 // a tab was used is worth a write. Which one was used last is, now and then.
+const KEPT_CLOSED = 50;
 const LAST_USED_MS = 2 * 60 * 1000;
 const lastUsed = (data) =>
   data.tabs.reduce((a, b) => (b.used > a.used ? b : a), { used: 0 }).url;
@@ -715,13 +720,15 @@ const requests = {
   // One closed tab is opened to be read at once; several come back waiting.
   async reopen({ ids }) {
     await withState(async (state) => {
-      const entries = ids.map((id) => [id, state.shared[id]])
+      const entries = ids.map((id) => [id, state.shared[id] || state.closed[id]])
         .filter(([, entry]) => entry?.closed && entry.url);
       const tabs = entries.length === 1
         ? [await chrome.tabs.create({ url: entries[0][1].url })]
         : await openWaiting(entries.map(([, entry]) => ({ ...entry, pinned: false })));
       entries.forEach(([id, entry], i) => {
         if (!tabs[i]) return;
+        delete state.closed[id];
+        if (!state.shared[id]) return; // a new tab like any other
         change(entry, { pinned: false }, Date.now());
         delete entry.closed;
         state.links[tabs[i].id] = {
