@@ -1,7 +1,7 @@
 body { font-size: 15px; }
 main { display: grid; gap: 12px; justify-items: center; width: min(360px, 100% - 40px); margin: 0 auto; padding: 12vh 0 40px; }
 h1 { margin-bottom: 20px; font-size: 22px; font-weight: 600; }
-form, section { display: grid; gap: 16px; width: 100%; }
+form, section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: 100%; }
 .field input { height: 46px; }
 #problem { margin-bottom: 8px; text-align: center; }
 #create { display: inline-flex; gap: 4px; align-items: center; margin: 8px 0 0 12px; color: var(--accent); font-size: 13px; text-decoration: none; }

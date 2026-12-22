@@ -24,7 +24,7 @@ button { cursor: pointer; }
 .primary { display: inline-flex; gap: 8px; align-items: center; justify-content: center; min-height: 40px; padding: 0 20px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .primary:hover { filter: brightness(1.08); }
 button:disabled { opacity: .5; cursor: default; }
-.bad { color: var(--bad); }
+.bad, .bad.bare:hover { color: var(--bad); }
 .field { display: flex; gap: 10px; align-items: center; padding: 0 12px; border-radius: 10px; background: var(--soft); color: var(--dim); }
 .field:focus-within { outline: 2px solid var(--accent); }
 .field input { flex: 1; min-width: 0; height: 40px; border: 0; outline: 0; background: none; color: var(--text); }

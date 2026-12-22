@@ -27,6 +27,7 @@ async function render() {
   // A token that stopped working, or a deleted gist, is mended by connecting again.
   const broken = account && ["token", "missing", "passphrase"].includes(state?.error);
   $("connected").hidden = !account || broken;
+  $("disconnect").hidden = !account;
   $("form").hidden = Boolean(account) && !broken;
   showProblem(broken && errorText(state.error));
   if (account) $("rename").value = account.name;
@@ -104,7 +105,8 @@ $("invite").onclick = async () => {
   }
 };
 
-$("disconnect").onclick = async () => {
+$("disconnect").onclick = async (event) => {
+  if (event.detail > 1) return; // a double-click is one press
   if (!$("disconnect").classList.contains("bad")) return askTwice(true);
   const left = await ask("disconnect");
   await render();

@@ -13,20 +13,48 @@ let chosen = null; // the computer whose tabs are listed
 let removing = null; // the computer whose bin was pressed once
 let merging = false; // the chain was pressed, not yet confirmed
 let notesShown = false;
+let wanted = null; // the mode just chosen, until it is stored
+let wasSame = null;
 let busy = false;
-let actionError = null;
+let actionError = null; // { message, at }
 
+const fail = (error) => {
+  actionError = { message: error.message, at: Date.now() };
+};
+
+// Returns whether it worked.
 async function act(type, values) {
   busy = true;
   actionError = null;
   render();
+  let worked = true;
   try {
     await ask(type, values);
   } catch (error) {
-    actionError = error.message;
+    worked = false;
+    fail(error);
   }
   busy = false;
+  if (type === "mode") wanted = null;
   await load();
+  return worked;
+}
+
+function setMode(value) {
+  wanted = value;
+  act("mode", { value });
+}
+
+// The first press arms the bin, the second removes. A double-click is one press.
+async function remove(event, id) {
+  if (event.detail > 1) return;
+  const sure = removing === id;
+  removing = sure ? null : id;
+  render();
+  if (sure && !await act("forget", { computerId: id })) {
+    removing = id;
+    render();
+  }
 }
 
 // Goes to the tab if it is open here already.
@@ -52,10 +80,22 @@ function row({ url, title }, note, onOpen) {
 // the click. The key stands for what a handler knows and the page does not show.
 const drawn = new Map();
 function draw(id, key, nodes) {
-  const now = JSON.stringify([key, nodes.map((node) => node.outerHTML)]);
+  const now = JSON.stringify([key, nodes.map((node) => node.outerHTML ?? node)]);
   if (drawn.get(id) === now) return;
   drawn.set(id, now);
   $(id).replaceChildren(...nodes);
+}
+
+// Even a changed button must not be replaced between press and release.
+let pressed = false;
+let late = false;
+addEventListener("pointerdown", () => { pressed = true; }, true);
+for (const type of ["pointerup", "pointercancel", "blur"]) {
+  addEventListener(type, (event) => {
+    if (type === "blur" && event.target !== window) return;
+    pressed = false;
+    if (late) setTimeout(render);
+  }, true);
 }
 
 const others = () =>
@@ -76,14 +116,14 @@ function renderComputers(same) {
   const linked = same || merging;
   $("computers").classList.toggle("linked", linked);
   $("link").setAttribute("aria-checked", linked);
-  $("link").replaceChildren(icon(linked ? "link" : "unlink"));
+  draw("link", null, [icon(linked ? "link" : "unlink")]);
   $("here").firstChild.textContent = state.tabs.length;
-  const { scrollLeft } = $("others");
-  const screens = [...others().map(([id, other]) => {
+  const { scrollTop } = $("others");
+  const readable = others().map(([id, other]) => {
     const button = element("button", {
       type: "button", className: "computer", title: other.name,
       onclick: () => {
-        chosen = id;
+        chosen = chosen === id ? null : id;
         notesShown = false;
         removing = null;
         $("search").value = "";
@@ -93,21 +133,20 @@ function renderComputers(same) {
     element("span", { className: "name", textContent: other.name }));
     button.setAttribute("aria-pressed", id === chosen);
     return button;
-  }), ...state.unreadable.map((id) => {
+  });
+  const unreadable = state.unreadable.map((id) => {
     const sure = removing === id;
     const button = element("button", {
       type: "button", className: "computer bad missing",
-      onclick: () => {
-        if (sure) act("forget", { computerId: id });
-        removing = sure ? null : id;
-        render();
-      },
+      onclick: (event) => remove(event, id),
     }, element("span", { className: "screen" }, icon(sure ? "check" : "alert")),
     element("span", { className: "name", textContent: "?" }));
     label(button, t(sure ? "removeSure" : "remove"));
     return button;
-  })];
-  if (!others().length && !state.unreadable.length) {
+  });
+  const screens = [...unreadable, ...readable];
+  $("others").classList.toggle("many", screens.length > 2);
+  if (!screens.length) {
     const screen = element("span", { className: "screen" }, icon("plus"));
     screens.push(element("button", {
       type: "button", className: "computer missing", title: t("addComputer"),
@@ -115,19 +154,17 @@ function renderComputers(same) {
     }, screen, element("span", { className: "name", textContent: t("addComputer") })));
   }
   draw("others", [...others().map(([id]) => id), ...state.unreadable, removing], screens);
-  $("others").scrollLeft = scrollLeft;
+  $("others").scrollTop = scrollTop;
   $("merge").hidden = !merging;
-  $("mergeYes").replaceChildren(icon("link"), t("merge", mergedCount()));
+  $("browse").hidden = merging;
+  draw("mergeYes", null, [icon("link"), t("merge", mergedCount())]);
 }
 
 function computerHeading(id) {
   const other = state.others[id];
   const sure = removing === id;
-  const bin = iconButton(sure ? "check" : "trash", t(sure ? "removeSure" : "remove"), () => {
-    if (sure) act("forget", { computerId: id });
-    removing = sure ? null : id;
-    render();
-  });
+  const bin = iconButton(sure ? "check" : "trash", t(sure ? "removeSure" : "remove"),
+    (event) => remove(event, id));
   bin.classList.toggle("bad", sure);
   const parts = [icon("clock"), element("span", { textContent: ago(other.sentAt) })];
   if (other.tabs.length && state.mode.value === "separate") {
@@ -188,7 +225,8 @@ function renderList(same) {
 }
 
 const editNote = (id, values) => ask("note", { id, ...values }).catch((error) => {
-  actionError = error.message;
+  fail(error);
+  drawn.delete("noteList"); // shows what is stored, not what was tried
   render();
 });
 
@@ -210,39 +248,43 @@ function noteRow([id, { text, done }]) {
 function renderNotes() {
   const notes = listNotes(state.notes);
   const open = notes.filter(([, note]) => !note.done).length;
-  $("showNotes").replaceChildren(icon("list"), ...(open ? [String(open)] : []));
+  draw("showNotes", null, [icon("list"), ...(open ? [String(open)] : [])]);
   $("showNotes").setAttribute("aria-pressed", notesShown);
   $("notes").hidden = !notesShown;
   $("tabs").hidden = notesShown;
   // Do not pull a line away from under someone who is writing in it.
   if (document.activeElement.matches("#noteList input[type=text]")) return;
   const { scrollTop } = $("noteList");
-  $("noteList").replaceChildren(...notes.map(noteRow));
+  draw("noteList", notes, notes.map(noteRow));
   $("noteList").scrollTop = scrollTop;
 }
 
 function render() {
-  const same = state.mode.value === "same";
+  late = pressed;
+  if (pressed) return;
+  const same = (wanted || state.mode.value) === "same";
+  if (same !== wasSame) chosen = null;
+  wasSame = same;
   if (!state.others[chosen]) chosen = null;
   if (!chosen && !same) chosen = others()[0]?.[0] || null;
 
   // Replacing what has the focus would throw a keyboard user back to the top.
   const focused = document.activeElement;
-  const place = ["others", "heading", "list"].map((id) =>
-    [id, [...$(id).querySelectorAll("button")].indexOf(focused)]).find(([, i]) => i >= 0);
+  const place = ["others", "heading", "list", "noteList"].map((id) =>
+    [id, [...$(id).querySelectorAll("button, input")].indexOf(focused)]).find(([, i]) => i >= 0);
 
   renderComputers(same);
   renderList(same);
   renderNotes();
-  if (place) $(place[0]).querySelectorAll("button")[place[1]]?.focus();
+  if (place) $(place[0]).querySelectorAll("button, input")[place[1]]?.focus();
 
   $("update").hidden = !isNewer(update?.version, chrome.runtime.getManifest().version);
-  const problem = actionError || (state.error && errorText(state.error));
+  const problem = actionError?.message || (state.error && errorText(state.error));
   $("problem").hidden = !problem;
   $("problem").querySelector("span").textContent = problem || "";
   $("reconnect").hidden = !["token", "missing", "passphrase"].includes(state.error);
-  $("syncNow").replaceChildren(icon(busy ? "sync" : state.error ? "alert" : "check"),
-    state.lastSync ? ago(state.lastSync) : "");
+  draw("syncNow", null, [icon(busy ? "sync" : state.error ? "alert" : "check"),
+    state.lastSync ? ago(state.lastSync) : ""]);
   $("syncNow").classList.toggle("busy", busy);
   $("syncNow").classList.toggle("bad", Boolean(state.error) && !busy);
 }
@@ -251,6 +293,7 @@ async function load() {
   ({ account, state, update } = await chrome.storage.local.get(["account", "state", "update"]));
   // An older version may have left a state without these.
   state = { unreadable: [], notes: {}, ...state };
+  if (state.lastSync > actionError?.at) actionError = null;
   if (account && state.mode) render();
 }
 
@@ -266,12 +309,13 @@ if (!account) {
   $("settings").onclick = $("reconnect").onclick = () => chrome.runtime.openOptionsPage();
   $("syncNow").onclick = () => !busy && act("sync");
   $("link").onclick = () => {
+    if (wanted) return;
     notesShown = false;
     if (state.mode.value === "same") {
-      act("mode", { value: "separate" });
+      setMode("separate");
     } else if (merging || !others().length) {
       merging = false;
-      if (!others().length) act("mode", { value: "same" });
+      if (!others().length) setMode("same");
     } else {
       merging = true;
     }
@@ -280,8 +324,7 @@ if (!account) {
   };
   $("mergeYes").onclick = () => {
     merging = false;
-    chosen = null;
-    act("mode", { value: "same" });
+    setMode("same");
   };
   $("mergeNo").onclick = () => {
     merging = false;
