@@ -112,7 +112,7 @@ scripts/check.sh        # syntax, sync rules, encryption, texts, two browsers
 
 The browser test runs two profiles against a small imitation of GitHub. It does
 not prove that syncing works with the real one. `SCREENSHOTS=<folder>` makes it
-save pictures of the interface.
+save pictures of the interface. The files run side by side; keep them independent.
 
 A new behaviour gets its check in the same change, run by that script. Test
 syncing with at least two separate browser profiles in a real Chromium,

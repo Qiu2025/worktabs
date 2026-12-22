@@ -1,6 +1,7 @@
 import * as gist from "./gist.js";
 import { SyncError } from "./gist.js";
 import { checkProof, decrypt, deriveKey, encrypt, makeProof, newSalt } from "./crypto.js";
+import { editNote, mergeNotes } from "./notes.js";
 import { change, close, merge, observe, plan } from "./shared.js";
 import { describeTab, isSyncable, readWaitingUrl, waitingUrl } from "./urls.js";
 
@@ -17,6 +18,7 @@ const freshState = () => ({
   mode: { value: "separate", t: 0 }, // "separate" or "same"; the latest choice wins
   joined: false, // whether this computer's tabs are in the shared set yet
   shared: {},
+  notes: {},
   links: {},
   previous: [],
   session: null,
@@ -85,6 +87,7 @@ async function reconcile(state, account) {
   for (const other of Object.values(state.others)) {
     if (other.mode.t > state.mode.t) setMode(state, other.mode);
   }
+  mergeNotes(state.notes, Object.values(state.others).map((other) => other.notes), Date.now());
 
   if (!(await normalWindows()).length) return false;
   const query = async () => (await chrome.tabs.query({ windowType: "normal" })).map(describeTab);
@@ -192,6 +195,7 @@ const payload = (state, account) => ({
   mode: state.mode,
   tabs: state.tabs,
   shared: state.mode.value === "same" ? state.shared : {},
+  notes: state.notes,
 });
 
 // A title that changes by itself, such as an unread count, is not worth a write.
@@ -203,7 +207,8 @@ function checkPayload(data) {
   if (data?.removed) return null;
   if (data?.format > FORMAT) throw new SyncError("newer");
   if (data?.format !== FORMAT || !Array.isArray(data.tabs) || !Number.isFinite(data.mode?.t) ||
-      !["same", "separate"].includes(data.mode.value) || typeof data.shared !== "object") {
+      !["same", "separate"].includes(data.mode.value) || typeof data.shared !== "object" ||
+      typeof (data.notes ?? {}) !== "object") {
     throw new SyncError("unreadable");
   }
   return {
@@ -211,6 +216,7 @@ function checkPayload(data) {
     mode: data.mode,
     tabs: data.tabs.filter((tab) => isSyncable(tab?.url)),
     shared: data.shared || {},
+    notes: data.notes || {},
     sentAt: Number(data.sentAt) || 0,
   };
 }
@@ -514,6 +520,11 @@ const requests = {
   },
 
   sync: () => sync(true),
+
+  async note({ id, text, done }) {
+    await withState((state) => editNote(state.notes, id, { text, done }, Date.now()));
+    syncSoon();
+  },
 
   async mode({ value }) {
     if (!["same", "separate"].includes(value)) throw new SyncError("internal");

@@ -1,0 +1,161 @@
+// Two browser profiles stand in for two computers. The only difference from the
+// extension that ships is the address of GitHub.
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before } from "node:test";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+import { startServer, TOKEN } from "./github.js";
+
+export const PASSPHRASE = "correct horse battery";
+const work = mkdtempSync(join(tmpdir(), "worktabs-"));
+const extension = join(work, "extension");
+export const shots = process.env.SCREENSHOTS; // a folder, to look at the interface
+
+export let github, one, two;
+
+class Computer {
+  constructor(name) {
+    this.name = name;
+    this.profile = join(work, name);
+  }
+  async start({ restore = false } = {}) {
+    this.context = await chromium.launchPersistentContext(this.profile, {
+      channel: "chromium",
+      locale: "en-US",
+      args: [
+        `--disable-extensions-except=${extension}`, `--load-extension=${extension}`,
+        ...(restore ? ["--restore-last-session"] : []),
+      ],
+    });
+    this.worker = this.context.serviceWorkers()[0] ||
+      await this.context.waitForEvent("serviceworker");
+    this.id = new URL(this.worker.url()).host;
+    // The setup page opens by itself the first time, in place of a blank tab.
+    if (!this.started) {
+      await until(() => this.context.pages().some((page) => page.url().endsWith("/setup.html")),
+        "the setup page did not open");
+    }
+    this.started = true;
+    // As for anyone who installs from a ZIP; without it a reload disables it.
+    const settings = await this.context.newPage();
+    await settings.goto("chrome://extensions");
+    await settings.evaluate(() =>
+      chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }));
+    await settings.close();
+    // An extension page to work from. It is not synced.
+    this.panel = await this.context.newPage();
+    await this.panel.goto(`chrome-extension://${this.id}/setup.html`);
+  }
+  popup() {
+    return this.panel.goto(`chrome-extension://${this.id}/popup.html`);
+  }
+  stop() {
+    return this.context.close();
+  }
+  async connect(passphrase = PASSPHRASE, token = TOKEN) {
+    const page = await this.context.newPage();
+    await page.goto(`chrome-extension://${this.id}/setup.html`);
+    await page.fill("#token", token);
+    await page.fill("#passphrase", passphrase);
+    await page.fill("#name", this.name);
+    await page.click("#connect");
+    await page.waitForFunction(() =>
+      !document.querySelector("#connected").hidden || document.querySelector("#problem").textContent,
+    null, { timeout: 30_000 });
+    const error = await page.textContent("#problem");
+    if (shots) await page.screenshot({ path: join(shots, `setup-${this.name}.png`) });
+    await page.close();
+    return error;
+  }
+  ask(message) {
+    return this.panel.evaluate((m) => chrome.runtime.sendMessage(m), message);
+  }
+  async sync() {
+    assert.equal((await this.ask({ type: "sync" })).error, undefined);
+  }
+  state() {
+    return this.panel.evaluate(async () => (await chrome.storage.local.get("state")).state);
+  }
+  // The names of the pages open here, whether loaded or waiting.
+  tabs() {
+    return this.panel.evaluate(async () => (await chrome.tabs.query({}))
+      .map((tab) => decodeURIComponent(tab.pendingUrl || tab.url).match(/\/page\/([\w-]+)/)?.[1])
+      .filter(Boolean).sort());
+  }
+  // As a person would: the browser, not a script on a page, does it.
+  open(name) {
+    return this.panel.evaluate(async (url) => {
+      const tab = await chrome.tabs.create({ url, active: false });
+      while ((await chrome.tabs.get(tab.id)).status !== "complete") {
+        await new Promise((done) => setTimeout(done, 50));
+      }
+    }, `${github.origin}/page/${name}`);
+  }
+  onTab(name, action, values = {}) {
+    return this.panel.evaluate(async ([part, act, v]) => {
+      const tab = (await chrome.tabs.query({}))
+        .find((t) => decodeURIComponent(t.pendingUrl || t.url).includes(part));
+      if (act === "close") return chrome.tabs.remove(tab.id);
+      await chrome.tabs.update(tab.id, v);
+      do await new Promise((done) => setTimeout(done, 100));
+      while ((await chrome.tabs.get(tab.id)).status !== "complete");
+    }, [`/page/${name}`, action, values]);
+  }
+  async shot(name, scheme = "light") {
+    if (!shots) return;
+    await this.panel.emulateMedia({ colorScheme: scheme });
+    await this.panel.setViewportSize({ width: 360, height: 420 });
+    await this.popup();
+    await this.panel.waitForTimeout(700);
+    await this.panel.screenshot({ path: join(shots, `${name}.png`) });
+  }
+}
+
+export async function until(check, message) {
+  const end = Date.now() + 20_000;
+  while (!(await check())) {
+    assert.ok(Date.now() < end, message);
+    await new Promise((done) => setTimeout(done, 200));
+  }
+}
+
+// Starts two computers before the tests of a file and stops them after.
+export function useTwoComputers(prepare) {
+  before(async () => {
+    github = await startServer();
+    cpSync(fileURLToPath(new URL("../extension", import.meta.url)), extension, { recursive: true });
+    for (const file of ["gist.js", "manifest.json"]) {
+      const path = join(extension, file);
+      const text = readFileSync(path, "utf8");
+      assert.ok(text.includes("https://api.github.com"));
+      writeFileSync(path, text.replaceAll("https://api.github.com", github.origin));
+    }
+    one = new Computer("Desktop");
+    two = new Computer("Laptop");
+    await Promise.all([one.start(), two.start()]);
+    await prepare?.();
+  });
+
+  after(async () => {
+    await Promise.allSettled([one?.stop(), two?.stop()]);
+    github?.stop();
+    rmSync(work, { recursive: true, force: true });
+  });
+}
+
+// Connects both, with the named pages open on the first.
+export async function connectBoth(mode, ...names) {
+  for (const name of names) await one.open(name);
+  assert.equal(await one.connect(), "");
+  assert.equal(await two.connect(), "");
+  await one.sync();
+  if (mode === "same") {
+    assert.equal((await one.ask({ type: "mode", value: "same" })).error, undefined);
+    await two.sync();
+    await one.sync();
+    assert.deepEqual(await two.tabs(), [...names].sort());
+  }
+}

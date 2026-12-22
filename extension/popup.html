@@ -15,25 +15,35 @@
       <div id="others"></div>
     </header>
 
-    <div id="merge" hidden>
-      <button id="mergeYes" type="button" class="primary"></button>
-      <button id="mergeNo" type="button" class="bare" data-icon="close" data-label="cancel"></button>
-    </div>
-
     <div id="problem" class="bad" role="alert" data-icon="alert" hidden>
       <span></span>
       <button id="reconnect" type="button" class="bare" data-icon="key" data-label="settings"></button>
     </div>
 
-    <label id="find" class="field" data-icon="search" hidden>
-      <input id="search" type="search" data-label="search" autocomplete="off" spellcheck="false">
-    </label>
-    <div id="heading" hidden></div>
-    <ul id="list"></ul>
+    <div id="tabs">
+      <div id="merge" hidden>
+        <button id="mergeYes" type="button" class="primary"></button>
+        <button id="mergeNo" type="button" class="bare" data-icon="close" data-label="cancel"></button>
+      </div>
+
+      <label id="find" class="field" data-icon="search" hidden>
+        <input id="search" type="search" data-label="search" autocomplete="off" spellcheck="false">
+      </label>
+      <div id="heading" hidden></div>
+      <ul id="list"></ul>
+    </div>
+
+    <div id="notes" hidden>
+      <form id="add" class="field" data-icon="plus">
+        <input id="newNote" maxlength="2000" autocomplete="off" data-label="newNote">
+      </form>
+      <ul id="noteList"></ul>
+    </div>
   </main>
 
   <footer id="footer" hidden>
     <button id="syncNow" type="button" class="bare" data-label="syncNow"></button>
+    <button id="showNotes" type="button" class="bare" data-label="notes" aria-pressed="false"></button>
     <button id="settings" type="button" class="bare" data-icon="settings" data-label="settings"></button>
   </footer>
 </body>

@@ -1,4 +1,5 @@
 import { icon } from "./icons.js";
+import { listNotes } from "./notes.js";
 import { ago, ask, element, errorText, iconButton, label, prepare, t } from "./ui.js";
 import { describeTab, faviconUrl } from "./urls.js";
 
@@ -10,6 +11,7 @@ let account, state;
 let chosen = null; // the computer whose tabs are listed
 let removing = null; // the computer whose bin was pressed once
 let merging = false; // the chain was pressed, not yet confirmed
+let notesShown = false;
 let busy = false;
 let actionError = null;
 
@@ -71,6 +73,7 @@ function renderComputers(same) {
       type: "button", className: "computer", title: other.name,
       onclick: () => {
         chosen = id;
+        notesShown = false;
         removing = null;
         $("search").value = "";
         render();
@@ -154,6 +157,40 @@ function renderList(same) {
   $("list").scrollTop = scrollTop;
 }
 
+const editNote = (id, values) => ask("note", { id, ...values }).catch((error) => {
+  actionError = error.message;
+  render();
+});
+
+function noteRow([id, { text, done }]) {
+  const box = element("input", {
+    type: "checkbox", checked: done, onchange: () => editNote(id, { done: box.checked }),
+  });
+  box.setAttribute("aria-label", text);
+  const field = element("input", {
+    type: "text", value: text, title: text, maxLength: 2000,
+    onchange: () => editNote(id, { text: field.value }),
+    onkeydown: (event) => event.key === "Enter" && field.blur(),
+  });
+  field.setAttribute("aria-label", text);
+  const bin = iconButton("trash", t("removeNote"), () => editNote(id, { text: "" }));
+  return element("li", { className: done ? "note done" : "note" }, box, field, bin);
+}
+
+function renderNotes() {
+  const notes = listNotes(state.notes);
+  const open = notes.filter(([, note]) => !note.done).length;
+  $("showNotes").replaceChildren(icon("list"), ...(open ? [String(open)] : []));
+  $("showNotes").setAttribute("aria-pressed", notesShown);
+  $("notes").hidden = !notesShown;
+  $("tabs").hidden = notesShown;
+  // Do not pull a line away from under someone who is writing in it.
+  if (document.activeElement.matches("#noteList input[type=text]")) return;
+  const { scrollTop } = $("noteList");
+  $("noteList").replaceChildren(...notes.map(noteRow));
+  $("noteList").scrollTop = scrollTop;
+}
+
 function render() {
   const same = state.mode.value === "same";
   if (!state.others[chosen]) chosen = null;
@@ -166,6 +203,7 @@ function render() {
 
   renderComputers(same);
   renderList(same);
+  renderNotes();
   if (place) $(place[0]).querySelectorAll("button")[place[1]]?.focus();
 
   const problem = actionError || (state.error && errorText(state.error));
@@ -180,7 +218,9 @@ function render() {
 
 async function load() {
   ({ account, state } = await chrome.storage.local.get(["account", "state"]));
-  if (account && state) render();
+  // An older version may have left a state without these.
+  state = { unreadable: [], notes: {}, ...state };
+  if (account && state.mode) render();
 }
 
 await load();
@@ -195,6 +235,7 @@ if (!account) {
   $("settings").onclick = $("reconnect").onclick = () => chrome.runtime.openOptionsPage();
   $("syncNow").onclick = () => !busy && act("sync");
   $("link").onclick = () => {
+    notesShown = false;
     if (state.mode.value === "same") {
       act("mode", { value: "separate" });
     } else if (merging || !others().length) {
@@ -215,6 +256,18 @@ if (!account) {
     merging = false;
     render();
     $("link").focus();
+  };
+  $("showNotes").onclick = () => {
+    notesShown = !notesShown;
+    render();
+    if (notesShown) $("newNote").focus();
+  };
+  $("noteList").addEventListener("focusout", () => setTimeout(render));
+  $("add").onsubmit = (event) => {
+    event.preventDefault();
+    const text = $("newNote").value;
+    $("newNote").value = "";
+    if (text.trim()) editNote(crypto.randomUUID(), { text });
   };
   $("search").oninput = render;
   $("search").onkeydown = (event) => {

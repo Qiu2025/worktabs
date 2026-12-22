@@ -112,5 +112,14 @@
   },
   "leftBehind": {
     "message": "Disconnected, but GitHub could not be reached to delete the synced data there."
+  },
+  "notes": {
+    "message": "List"
+  },
+  "newNote": {
+    "message": "Add"
+  },
+  "removeNote": {
+    "message": "Delete"
   }
 }
