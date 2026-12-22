@@ -22,14 +22,18 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 #link[aria-checked=true]::before { border-top: 2px solid var(--accent); }
 #link[aria-checked=true] .icon { background: var(--accent); box-shadow: none; color: var(--on-accent); }
 #others { display: flex; flex-wrap: wrap; width: min-content; min-width: 76px; max-width: 156px; max-height: 200px; overflow-y: auto; scrollbar-width: none; }
-#others:has(:nth-child(2)) { width: 156px; }
+#others:has(> :nth-child(2)) { width: 156px; }
 .many .computer { gap: 8px; width: 52px; margin-bottom: 8px; }
 .many .screen { width: 42px; height: 30px; font-size: 13px; }
 #others .computer:only-child { margin: 0; }
+#others .missing:only-child { width: 84px; }
 .screen .icon { width: 18px; height: 18px; }
 .missing .screen { border-style: dashed; }
 .bad.computer .screen, .bad.computer:hover .screen { color: var(--bad); }
 a.computer { text-decoration: none; }
+.armed.computer { background: none; }
+.bad.armed .screen, .bad.armed:hover .screen { border-color: var(--bad); background: var(--bad); color: var(--bg); }
+.armed .screen::after { background: var(--bad); }
 
 #merge { display: flex; gap: 6px; align-items: center; justify-content: center; padding: 0 16px 14px; }
 #problem { display: flex; gap: 8px; align-items: center; margin: 0 16px 12px; }
@@ -40,7 +44,7 @@ a.computer { text-decoration: none; }
 #heading { display: flex; align-items: center; min-height: 32px; padding: 0 8px 0 16px; color: var(--dim); font-size: 12px; }
 #heading > .icon { width: 16px; height: 16px; margin-right: 6px; }
 #heading span { flex: 1; }
-#list { max-height: 323px; padding: 0 8px 8px; overflow-y: auto; }
+#list, #noteList { max-height: 440px; padding: 0 8px 8px; overflow-y: auto; scrollbar-width: thin; }
 .tab { display: flex; gap: 10px; align-items: center; width: 100%; height: 34px; padding: 0 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
 .tab:hover, .tab:focus-visible { background: var(--soft); }
 .tab img { flex: none; width: 16px; height: 16px; }
@@ -48,13 +52,13 @@ a.computer { text-decoration: none; }
 .tab small { flex: none; max-width: 80px; overflow: hidden; color: var(--dim); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 
 #add { margin: 0 12px 6px; }
-#noteList { max-height: 370px; min-height: 60px; padding: 0 8px 8px; overflow-y: auto; }
+#noteList { min-height: 60px; }
 .note { display: flex; align-items: center; padding: 0 0 0 8px; border-radius: 8px; }
 .note:hover, .note:focus-within { background: var(--soft); }
 .note input[type=checkbox] { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
 .note input[type=text] { flex: 1; min-width: 0; height: 34px; margin-left: 10px; border: 0; outline: 0; background: none; text-overflow: ellipsis; }
-.note .bare { visibility: hidden; }
-.note:hover .bare, .note:focus-within .bare { visibility: visible; }
+.note .bare { opacity: 0; }
+.note:hover .bare, .note:focus-within .bare { opacity: 1; }
 .note.done input[type=text] { color: var(--dim); text-decoration: line-through; }
 #showNotes { margin-left: auto; }
 #showNotes[aria-pressed=true] { background: var(--soft); color: var(--accent); }
@@ -65,12 +69,12 @@ footer { display: flex; gap: 2px; padding: 4px 8px; border-top: 1px solid var(--
 .tab.all .icon { width: 16px; height: 16px; }
 .together { margin-left: 15px; border-left: 2px solid var(--line); }
 .page img { width: 16px; height: 16px; }
-.note .page { visibility: visible; margin: 0 -8px 0 4px; }
+.note .page { opacity: 1; margin: 0 -8px 0 4px; }
 .note.done .page { opacity: .5; }
 #addPage .page { position: relative; margin-right: -4px; }
 #addPage .page::after { position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font: 700 11px/1 system-ui; content: "+"; }
 /* A window looks like one, with its number of tabs, as a computer does. */
 .windowRow { display: flex; align-items: center; }
 .window { flex: 1; min-width: 0; }
-.tab .frame { flex: none; display: grid; place-items: center; min-width: 26px; height: 21px; margin: 0 -3px 0 -5px; padding: 0 4px; border: 1.5px solid currentColor; border-top-width: 5px; border-radius: 5px; color: var(--dim); font-size: 11px; font-weight: 600; line-height: 1; }
+.tab .frame { flex: none; display: grid; place-items: center; width: 26px; height: 21px; margin: 0 -5px; padding-top: 4px; border: 1.5px solid currentColor; border-radius: 4px; background: linear-gradient(currentColor 0 0) 0 3px / 100% 1.5px no-repeat; color: var(--dim); font-size: 10px; font-weight: 600; line-height: 1; }
 .window[aria-expanded=true] .frame { color: var(--accent); }

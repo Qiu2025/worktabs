@@ -1,6 +1,8 @@
 import { icon } from "./icons.js";
 import { listNotes } from "./notes.js";
-import { ago, ask, element, errorText, iconButton, label, matchVersions, prepare, t } from "./ui.js";
+import {
+  ago, ask, element, errorText, iconButton, isArmed, label, matchVersions, prepare, pressTwice, t,
+} from "./ui.js";
 import { isNewer } from "./update.js";
 import { describeTab, faviconUrl } from "./urls.js";
 
@@ -11,8 +13,7 @@ const $ = (id) => document.getElementById(id);
 let account, state, update;
 let page = null; // the one being looked at, if it can be synced
 let chosen = null; // the computer whose tabs are listed, or "here"
-let folded = {}; // by name of a window there: whether its tabs are hidden
-let removing = null; // the computer whose bin was pressed once
+const unfolded = new Set(); // the names of the windows there whose tabs are shown
 let merging = false; // the chain was pressed, not yet confirmed
 let notesShown = false;
 let wanted = null; // the mode just chosen, until it is stored
@@ -44,16 +45,14 @@ function setMode(value) {
   act("mode", { value });
 }
 
-// The first press arms the bin, the second removes. A double-click is one press.
-async function remove(event, id) {
-  if (event.detail > 1) return;
-  const sure = removing === id;
-  removing = sure ? null : id;
-  render();
-  if (sure && !await act("forget", { computerId: id })) {
-    removing = id;
-    render();
-  }
+const forget = (id) => act("forget", { computerId: id });
+
+function binButton(id, text, remove) {
+  const sure = isArmed(id);
+  const button = iconButton("trash", sure ? t("removeSure") : text,
+    (event) => pressTwice(event, id, render, remove));
+  button.classList.toggle("armed", sure);
+  return button;
 }
 
 // Goes to the tab if it is open here already.
@@ -71,7 +70,9 @@ function row({ url, title }, note, onOpen) {
     element("span", { textContent: title || url }));
   if (note) button.append(element("small", { textContent: note }));
   button.onclick = (event) => onOpen(event.ctrlKey || event.metaKey);
-  button.onauxclick = (event) => event.button === 1 && onOpen(true);
+  button.onauxclick = (event) => {
+    if (event.button === 1) onOpen(true);
+  };
   return element("li", {}, button);
 }
 
@@ -116,10 +117,10 @@ const closedTabs = () => Object.entries({ ...state.closed, ...state.shared })
   .filter(([, entry]) => entry.closed && entry.url).sort(([, a], [, b]) => b.t - a.t);
 
 function choose(id) {
-  chosen = chosen === id ? null : id;
+  // With separate tabs there is always one to look at.
+  chosen = wasSame && !notesShown && chosen === id ? null : id;
   notesShown = false;
-  removing = null;
-  folded = {};
+  unfolded.clear();
   $("search").value = "";
   render();
 }
@@ -131,7 +132,8 @@ function renderComputers(same) {
   draw("link", null, [icon(linked ? "link" : "unlink")]);
   $("here").firstChild.textContent = state.tabs.length;
   $("here").disabled = same || !others().length || !closedTabs().length;
-  $("here").setAttribute("aria-pressed", chosen === "here");
+  const shown = notesShown ? null : chosen; // the notes belong to no computer
+  $("here").setAttribute("aria-pressed", shown === "here");
   const { scrollTop } = $("others");
   const readable = others().map(([id, other]) => {
     const button = element("button", {
@@ -139,15 +141,15 @@ function renderComputers(same) {
       onclick: () => choose(id),
     }, element("span", { className: "screen", textContent: other.tabs.length }),
     element("span", { className: "name", textContent: other.name }));
-    button.setAttribute("aria-pressed", id === chosen);
+    button.setAttribute("aria-pressed", id === shown);
     return button;
   });
   const unreadable = state.unreadable.map((id) => {
-    const sure = removing === id;
+    const sure = isArmed(id);
     const button = element("button", {
-      type: "button", className: "computer bad missing",
-      onclick: (event) => remove(event, id),
-    }, element("span", { className: "screen" }, icon(sure ? "check" : "alert")),
+      type: "button", className: `computer bad missing${sure ? " armed" : ""}`,
+      onclick: (event) => pressTwice(event, id, render, () => forget(id)),
+    }, element("span", { className: "screen" }, icon(sure ? "trash" : "alert")),
     element("span", { className: "name", textContent: "?" }));
     label(button, t(sure ? "removeSure" : "remove"));
     return button;
@@ -161,7 +163,7 @@ function renderComputers(same) {
       onclick: () => chrome.runtime.openOptionsPage(),
     }, screen, element("span", { className: "name", textContent: t("addComputer") })));
   }
-  draw("others", [...others().map(([id]) => id), ...state.unreadable, removing], screens);
+  draw("others", [...others().map(([id]) => id), ...state.unreadable], screens);
   $("others").scrollTop = scrollTop;
   $("merge").hidden = !merging;
   $("browse").hidden = merging;
@@ -170,15 +172,12 @@ function renderComputers(same) {
 
 function computerHeading(id) {
   const other = state.others[id];
-  const sure = removing === id;
-  const bin = iconButton(sure ? "check" : "trash", t(sure ? "removeSure" : "remove"),
-    (event) => remove(event, id));
-  bin.classList.toggle("bad", sure);
   const parts = [icon("clock"), element("span", { textContent: ago(other.sentAt) })];
-  if (other.tabs.length && state.mode.value === "separate") {
+  // Several windows are opened one by one.
+  if (new Set(other.tabs.map((tab) => tab.win)).size === 1 && state.mode.value === "separate") {
     parts.push(iconButton("openAll", t("openAll"), () => act("openAll", { computerId: id })));
   }
-  return [...parts, bin];
+  return [...parts, binButton(id, t("remove"), () => forget(id))];
 }
 
 // Tabs closed together, with their window, can come back together.
@@ -203,23 +202,23 @@ function computerRows(id, same, show) {
   const tabs = state.others[id].tabs.toSorted((a, b) => (b.used || 0) - (a.used || 0));
   const windows = [...Map.groupBy(tabs, (tab) => tab.win)];
   if (windows.length < 2) return tabs.map((tab) => show(tab));
-  return windows.flatMap(([win, inside], i) => {
+  return windows.flatMap(([win, inside]) => {
     if (inside.length === 1) return [show(inside[0])];
-    const hidden = folded[win] ?? i > 0;
+    const open = unfolded.has(win);
     const button = element("button", {
       type: "button", className: "tab window", title: inside[0].title || inside[0].url,
       onclick: () => {
-        folded[win] = !hidden;
+        if (!unfolded.delete(win)) unfolded.add(win);
         render();
       },
     }, element("span", { className: "frame", textContent: inside.length }),
     element("span", { textContent: inside[0].title || inside[0].url }));
-    button.setAttribute("aria-expanded", !hidden);
+    button.setAttribute("aria-expanded", open);
     const heading = element("li", { className: "windowRow" }, button);
     if (!same) {
       heading.append(iconButton("openAll", t("openAll"), () => act("openAll", { computerId: id, win })));
     }
-    const rows = hidden ? [] : inside.map((tab) => show(tab));
+    const rows = open ? inside.map((tab) => show(tab)) : [];
     for (const row of rows) row.className = "together";
     return [heading, ...rows];
   });
@@ -235,10 +234,11 @@ function renderList(same) {
   let heading = [];
   let rows = [];
   if (query) {
-    rows = same
-      ? [...state.tabs.filter(matches).map((tab) => show(tab)),
-        ...closed.filter(([, entry]) => matches(entry)).map(reopen)]
-      : others().flatMap(([, other]) => other.tabs.filter(matches).map((tab) => show(tab, other.name)));
+    const here = new Set(state.tabs.map(({ url }) => url));
+    const elsewhere = same ? [] : others().flatMap(([, { name, tabs }]) =>
+      tabs.filter((tab) => matches(tab) && !here.has(tab.url)).map((tab) => show(tab, name)));
+    rows = [...state.tabs.filter(matches).map((tab) => show(tab)), ...elsewhere,
+      ...closed.filter(([, entry]) => matches(entry)).map(reopen)];
   } else if (chosen && chosen !== "here") {
     heading = computerHeading(chosen);
     rows = computerRows(chosen, same, show);
@@ -247,11 +247,11 @@ function renderList(same) {
     rows = closedRows(closed.slice(0, CLOSED_SHOWN), reopen);
   }
 
-  const total = same ? state.tabs.length + closed.length
-    : others().reduce((sum, [, other]) => sum + other.tabs.length, 0);
+  const total = (same ? [] : others()).reduce((sum, [, other]) => sum + other.tabs.length,
+    state.tabs.length + closed.length);
   $("find").hidden = total < SEARCH_FROM && !query;
   $("heading").hidden = !heading.length;
-  draw("heading", [chosen, removing], heading);
+  draw("heading", chosen, heading);
   const { scrollTop } = $("list");
   draw("list", [closed.map(([id]) => id), chosen], rows);
   $("list").scrollTop = scrollTop;
@@ -261,6 +261,7 @@ const editNote = (id, values) => ask("note", { id, ...values }).catch((error) =>
   fail(error);
   drawn.delete("noteList"); // shows what is stored, not what was tried
   render();
+  return false;
 });
 
 function pageButton({ url }, text, onclick) {
@@ -278,10 +279,12 @@ function noteRow([id, { text, url, done }]) {
   const field = element("input", {
     type: "text", value: text, title: text, maxLength: 2000,
     onchange: () => editNote(id, { text: field.value }),
-    onkeydown: (event) => event.key === "Enter" && field.blur(),
+    onkeydown: (event) => {
+      if (event.key === "Enter") field.blur();
+    },
   });
   field.setAttribute("aria-label", text);
-  const bin = iconButton("trash", t("removeNote"), () => editNote(id, { text: "" }));
+  const bin = binButton(id, t("removeNote"), () => editNote(id, { text: "" }));
   const parts = [box, field, bin];
   if (url) parts.splice(1, 0, pageButton({ url }, text, () => open(url)));
   return element("li", { className: done ? "note done" : "note" }, ...parts);
