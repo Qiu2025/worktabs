@@ -9,9 +9,3 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  - package-ecosystem: npm
-    directory: /tests
-    schedule:
-      interval: monthly
-    commit-message:
-      prefix: test
