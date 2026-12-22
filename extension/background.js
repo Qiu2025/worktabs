@@ -13,6 +13,7 @@ const FORMAT = 1;
 const EVENT_DELAY_MS = 3_000; // lets redirects and bursts of tabs settle
 const MIN_INTERVAL_MS = 15_000; // between requests, to stay clear of GitHub's limits
 const START_DELAY_MS = 5_000; // lets the browser restore its own tabs first
+const STUCK_MS = 15_000; // a page still loading after this may never finish
 const RELINK_MS = 500; // how often to look for them meanwhile
 const QUIT_DELAY_MS = 10_000; // tells closing a window from quitting the browser
 const CLOSE_WAIT_MS = 2_000; // for a page that asks the user before it closes
@@ -38,6 +39,8 @@ const freshState = () => ({
   unreadable: [], // ids of computers whose data cannot be read
   renew: false, // move to a new gist soon, to leave past versions behind
   etag: null,
+  restored: null, // ids of the tabs there when the browser had just started
+  loading: {}, // by tab id: { url, since }
   sent: null, // { digest, text, at } of this computer's file
   sending: null, // the same, while it is not known whether it arrived
   lastSync: 0,
@@ -91,6 +94,7 @@ async function reconcile(state, account) {
     state.links = {};
     state.session = session.id;
     state.reopen = true;
+    state.restored = null;
   }
 
   // Without a window there is nothing to compare with, and nothing may change:
@@ -99,6 +103,8 @@ async function reconcile(state, account) {
   const query = async () => (await chrome.tabs.query({ windowType: "normal" })).map(describeTab);
   let tabs = await query();
   const now = Date.now();
+  state.restored ??= tabs.map((tab) => tab.id);
+  settle(state, tabs, now);
 
   const wait = session.readyAt - now;
   if (wait > 0 && wait <= START_DELAY_MS) {
@@ -192,12 +198,27 @@ async function openWaiting(entries) {
   return opened;
 }
 
-// The shared tabs of each window, from left to right.
+// Some pages never finish loading, and must not be left out for ever.
+function settle(state, tabs, now) {
+  const loading = {};
+  for (const tab of tabs) {
+    if (!tab.loading || !tab.committed) continue;
+    const before = state.loading[tab.id];
+    const since = before?.url === tab.url ? Math.min(before.since, now) : now;
+    loading[tab.id] = { url: tab.url, since };
+    if (now - since >= STUCK_MS) tab.loading = false;
+  }
+  state.loading = loading;
+}
+
+// The shared tabs of each window, from left to right. Moving tabs would tear
+// tab groups apart, so a window with groups keeps its own order.
 function sharedWindows(state, tabs) {
   const windows = new Map();
+  const grouped = new Set(tabs.filter((tab) => tab.grouped).map((tab) => tab.windowId));
   for (const tab of [...tabs].sort((a, b) => a.index - b.index)) {
     const link = state.links[tab.id];
-    if (!link || state.shared[link.id].closed) continue;
+    if (!link || state.shared[link.id].closed || grouped.has(tab.windowId)) continue;
     if (!windows.has(tab.windowId)) windows.set(tab.windowId, []);
     windows.get(tab.windowId).push({ id: link.id, pinned: tab.pinned, tabId: tab.id });
   }
@@ -227,6 +248,10 @@ async function putInOrder(state, tabs) {
 
 async function apply(state, redundant, tabs) {
   const actions = plan(state);
+  if (actions.open.length) {
+    // Should the browser quit halfway, these tabs must be known when it returns.
+    await chrome.storage.local.set({ state });
+  }
   const place = new Map(state.order.ids.map((id, i) => [id, i]));
   actions.open.sort((a, b) => (place.get(a.id) ?? 1e9) - (place.get(b.id) ?? 1e9));
   const opened = await openWaiting(actions.open.map(({ entry }) => entry));
@@ -679,7 +704,7 @@ const requests = {
   async reopen({ id }) {
     await withState(async (state) => {
       const entry = state.shared[id];
-      if (!entry?.closed) return;
+      if (!entry?.closed || !entry.url) return;
       const tab = await chrome.tabs.create({ url: entry.url });
       change(entry, {}, Date.now());
       delete entry.closed;

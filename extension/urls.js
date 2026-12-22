@@ -49,6 +49,9 @@ export function describeTab(tab) {
     active: Boolean(tab.active),
     used: waiting ? 0 : Math.round(tab.lastAccessed || 0),
     loading: tab.status === "loading",
+    committed: !tab.pendingUrl,
     waiting: Boolean(waiting),
+    asleep: Boolean(tab.discarded) || tab.status === "unloaded",
+    grouped: tab.groupId >= 0,
   };
 }

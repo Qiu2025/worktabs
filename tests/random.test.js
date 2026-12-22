@@ -58,7 +58,7 @@ function world(count, skews) {
 
     // reconcile() and apply(). `kill` stops the worker after that many actions.
     c.reconcile = (kill = Infinity) => {
-      const saved = copy(c.state);
+      let saved = copy(c.state);
       const { state } = c;
       if (state.session !== c.session) {
         state.previous.push(...Object.values(state.links).map(remember));
@@ -107,6 +107,7 @@ function world(count, skews) {
       if (latest !== state.order) state.order = copy(latest); else updateOrder();
 
       const actions = plan(state);
+      if (actions.open.length) saved = copy(state);
       let left = kill;
       const step = () => left-- > 0;
       for (const { id, entry } of actions.open) {
