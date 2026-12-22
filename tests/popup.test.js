@@ -50,6 +50,27 @@ test("ticking with the keyboard keeps the place", async () => {
   assert.equal(await one.panel.evaluate(() => document.activeElement.type), "checkbox");
 });
 
+test("the page being looked at goes on the list, and opens from it elsewhere", async () => {
+  // The popup is a tab of its own here, so it is told what lies under it.
+  await one.panel.addInitScript((url) => {
+    const query = chrome.tabs?.query.bind(chrome.tabs);
+    if (query) chrome.tabs.query = async (filter) => query(filter.active ? { url } : filter);
+  }, `${github.origin}/page/alpha`);
+  await one.popup();
+  await one.panel.click("#showNotes");
+  await look("add-page");
+  await one.panel.click("#addPage button");
+  await one.panel.waitForSelector(".note .page");
+  await until(() => one.panel.locator("#addPage button").count().then((n) => !n), "still offered");
+  await look("page");
+  await one.sync();
+  await two.sync();
+  await two.popup();
+  await two.panel.click("#showNotes");
+  await two.panel.click(".note .page");
+  await until(async () => (await two.tabs()).includes("alpha"), "the page did not open");
+});
+
 test("a double-click does not remove a computer, and a failed removal can be repeated", async () => {
   await one.popup();
   await one.panel.locator("#heading button").last().dblclick();

@@ -116,6 +116,9 @@
   "notes": {
     "message": "List"
   },
+  "addPage": {
+    "message": "Add this page"
+  },
   "newNote": {
     "message": "Add"
   },

@@ -9,6 +9,7 @@ const SEARCH_FROM = 8; // fewer tabs than this are seen at a glance
 const $ = (id) => document.getElementById(id);
 
 let account, state, update;
+let page = null; // the one being looked at, if it can be synced
 let chosen = null; // the computer whose tabs are listed, or "here"
 let removing = null; // the computer whose bin was pressed once
 let merging = false; // the chain was pressed, not yet confirmed
@@ -237,7 +238,14 @@ const editNote = (id, values) => ask("note", { id, ...values }).catch((error) =>
   render();
 });
 
-function noteRow([id, { text, done }]) {
+function pageButton({ url }, text, onclick) {
+  const button = element("button", { type: "button", className: "bare page", onclick },
+    element("img", { src: faviconUrl(url), alt: "" }));
+  label(button, text);
+  return button;
+}
+
+function noteRow([id, { text, url, done }]) {
   const box = element("input", {
     type: "checkbox", checked: done, onchange: () => editNote(id, { done: box.checked }),
   });
@@ -249,7 +257,9 @@ function noteRow([id, { text, done }]) {
   });
   field.setAttribute("aria-label", text);
   const bin = iconButton("trash", t("removeNote"), () => editNote(id, { text: "" }));
-  return element("li", { className: done ? "note done" : "note" }, box, field, bin);
+  const parts = [box, field, bin];
+  if (url) parts.splice(1, 0, pageButton({ url }, text, () => open(url)));
+  return element("li", { className: done ? "note done" : "note" }, ...parts);
 }
 
 function renderNotes() {
@@ -257,6 +267,9 @@ function renderNotes() {
   const open = notes.filter(([, note]) => !note.done).length;
   draw("showNotes", null, [icon("list"), ...(open ? [String(open)] : [])]);
   $("showNotes").setAttribute("aria-pressed", notesShown);
+  const known = !page || notes.some(([, note]) => note.url === page.url && !note.done);
+  draw("addPage", page, known ? [] : [pageButton(page, t("addPage"), () =>
+    editNote(crypto.randomUUID(), { text: page.title || page.url, url: page.url }))]);
   $("notes").hidden = !notesShown;
   $("tabs").hidden = notesShown;
   // Do not pull a line away from under someone who is writing in it.
@@ -298,6 +311,8 @@ function render() {
 
 async function load() {
   ({ account, state, update } = await chrome.storage.local.get(["account", "state", "update"]));
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  page = tab && describeTab(tab).url ? describeTab(tab) : null;
   // An older version may have left a state without these.
   state = { unreadable: [], notes: {}, closed: {}, ...state };
   if (state.lastSync > actionError?.at) actionError = null;

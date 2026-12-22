@@ -116,6 +116,9 @@
   "notes": {
     "message": "清单"
   },
+  "addPage": {
+    "message": "添加当前网页"
+  },
   "newNote": {
     "message": "添加"
   },
