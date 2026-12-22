@@ -104,3 +104,15 @@ test("disconnecting takes the data off GitHub, the last computer all of it", asy
   assert.deepEqual(await one.ask({ type: "disconnect" }), { value: false });
   assert.equal(github.gists.size, 0);
 });
+
+test("the settings copy a code for another computer", async () => {
+  await one.context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await one.panel.goto(`chrome-extension://${one.id}/setup.html`);
+  // The last test left nobody connected.
+  await one.connect();
+  await one.panel.reload();
+  await one.panel.bringToFront();
+  await one.panel.click("#invite");
+  await one.panel.waitForFunction(() => document.querySelector("#invite").textContent.startsWith("Copied"));
+  assert.match(await one.panel.evaluate(() => navigator.clipboard.readText()), /^worktabs-/);
+});

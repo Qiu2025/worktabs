@@ -52,6 +52,25 @@ export async function decrypt(key, name, text) {
     await pipe(new Uint8Array(plain), new DecompressionStream("gzip"))));
 }
 
+// Hands the token to another computer. Without the passphrase the code is of no
+// use, so it may travel by mail or chat.
+const CODE = "worktabs-";
+
+export const isCode = (text) => text.startsWith(CODE);
+
+export const makeCode = async (key, salt, token) =>
+  `${CODE}${salt}.${await encrypt(key, CODE, { token })}`;
+
+// Returns the token, or null if the passphrase is another one.
+export async function openCode(passphrase, code) {
+  try {
+    const [salt, sealed] = code.slice(CODE.length).split(".");
+    return (await decrypt(await deriveKey(passphrase, salt), CODE, sealed)).token;
+  } catch {
+    return null;
+  }
+}
+
 export const makeProof = (key) => encrypt(key, PROOF, PROOF);
 
 export async function checkProof(key, proof) {

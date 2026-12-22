@@ -1,6 +1,8 @@
 import * as gist from "./gist.js";
 import { SyncError } from "./gist.js";
-import { checkProof, decrypt, deriveKey, encrypt, makeProof, newSalt } from "./crypto.js";
+import {
+  checkProof, decrypt, deriveKey, encrypt, isCode, makeCode, makeProof, newSalt, openCode,
+} from "./crypto.js";
 import { editNote, mergeNotes } from "./notes.js";
 import { arrange, moves, sorted } from "./order.js";
 import { change, close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember } from "./shared.js";
@@ -563,7 +565,16 @@ async function settled() {
 }
 
 const requests = {
-  async connect({ token, passphrase, name }) {
+  // What to paste on another computer in place of a token.
+  async invite() {
+    const { account } = await chrome.storage.local.get("account");
+    if (!account) throw new SyncError("internal");
+    return makeCode(account.key, JSON.parse(account.index).salt, account.token);
+  },
+
+  async connect({ token: given, passphrase, name }) {
+    const token = isCode(given) ? await openCode(passphrase, given) : given;
+    if (!token) throw new SyncError("passphrase");
     const stored = await chrome.storage.local.get("account");
     let found = await gist.find(token);
     let key;

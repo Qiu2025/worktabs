@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkProof, decrypt, deriveKey, encrypt, makeProof, newSalt }
-  from "../extension/crypto.js";
+import {
+  checkProof, decrypt, deriveKey, encrypt, isCode, makeCode, makeProof, newSalt, openCode,
+} from "../extension/crypto.js";
 
 test("only the same passphrase and file name read the text back", async () => {
   const salt = newSalt();
@@ -17,4 +18,14 @@ test("only the same passphrase and file name read the text back", async () => {
   await assert.rejects(decrypt(wrong, "one", text));
   assert.equal(await checkProof(key, await makeProof(key)), true);
   assert.equal(await checkProof(wrong, await makeProof(key)), false);
+});
+
+test("a code for another computer opens only with the passphrase", async () => {
+  const salt = newSalt();
+  const code = await makeCode(await deriveKey("correct horse battery", salt), salt, "secret-token");
+  assert.ok(isCode(code) && !isCode("ghp_example"));
+  assert.ok(!code.includes("secret-token"));
+  assert.equal(await openCode("correct horse battery", code), "secret-token");
+  assert.equal(await openCode("correct horse batterz", code), null);
+  assert.equal(await openCode("correct horse battery", code.slice(0, 30)), null);
 });

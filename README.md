@@ -32,7 +32,8 @@ windows and pages that are not on the web are not synced.
 2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load
    unpacked** and pick the folder.
 3. Follow the page that opens. You need a GitHub account and a passphrase.
-4. Do the same on your other computers, with the same account and passphrase.
+4. Install it on your other computers too. There, paste the code that the
+   settings of the first one give you, and enter the same passphrase.
 
 To update, replace the contents of the folder and press the reload button of
 Worktabs in `chrome://extensions`. Before removing the extension, disconnect it
@@ -51,6 +52,8 @@ in its settings: that turns tabs that have not loaded yet into ordinary ones.
   disconnect your computers and set them up with a new passphrase.
 - **Forgot the passphrase?** Delete the Worktabs gist on GitHub, then connect
   every computer again with a new one. Your open tabs are not affected.
+- The code for adding a computer holds the token, encrypted with your
+  passphrase. It is useless without it, so any chat or mail will do to send it.
 
 ## Contributing
 

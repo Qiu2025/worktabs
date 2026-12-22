@@ -98,9 +98,9 @@ function renderComputers(same) {
   }));
   if (!others().length && !state.unreadable.length) {
     const screen = element("span", { className: "screen" }, icon("plus"));
-    $("others").append(element("a", {
-      className: "computer missing", href: "https://github.com/Qiu2025/worktabs#install",
-      target: "_blank", rel: "noreferrer", title: t("addComputer"),
+    $("others").append(element("button", {
+      type: "button", className: "computer missing", title: t("addComputer"),
+      onclick: () => chrome.runtime.openOptionsPage(),
     }, screen, element("span", { className: "name", textContent: t("addComputer") })));
   }
   $("others").scrollLeft = scrollLeft;

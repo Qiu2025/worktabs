@@ -14,3 +14,4 @@ meter::-webkit-meter-suboptimum-value, meter::-webkit-meter-even-less-good-value
 .note { margin: 6px 12px 0; color: var(--dim); font-size: 13px; }
 #connect { min-height: 46px; margin-top: 6px; }
 #disconnect { justify-self: center; }
+.joining :is(#create, #generate, #length) { display: none; }
