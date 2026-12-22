@@ -712,17 +712,22 @@ const requests = {
     await sync(true);
   },
 
-  async reopen({ id }) {
+  // One closed tab is opened to be read at once; several come back waiting.
+  async reopen({ ids }) {
     await withState(async (state) => {
-      const entry = state.shared[id];
-      if (!entry?.closed || !entry.url) return;
-      const tab = await chrome.tabs.create({ url: entry.url });
-      change(entry, {}, Date.now());
-      delete entry.closed;
-      state.links[tab.id] = {
-        id, url: entry.url, seen: entry.url, pinned: false, active: true, fresh: true,
-      };
-      entry.pinned = false;
+      const entries = ids.map((id) => [id, state.shared[id]])
+        .filter(([, entry]) => entry?.closed && entry.url);
+      const tabs = entries.length === 1
+        ? [await chrome.tabs.create({ url: entries[0][1].url })]
+        : await openWaiting(entries.map(([, entry]) => ({ ...entry, pinned: false })));
+      entries.forEach(([id, entry], i) => {
+        if (!tabs[i]) return;
+        change(entry, { pinned: false }, Date.now());
+        delete entry.closed;
+        state.links[tabs[i].id] = {
+          id, url: entry.url, seen: entry.url, pinned: false, active: tabs[i].active, fresh: true,
+        };
+      });
     });
     syncSoon();
   },
