@@ -49,7 +49,12 @@ $("passphrase").oninput = () => {
   $("passphrase").setCustomValidity(value < STRONG ? t("tooWeak") : "");
 };
 // A code brings the token along, and the passphrase exists already.
-$("token").oninput = () => $("form").classList.toggle("joining", isCode($("token").value.trim()));
+$("token").oninput = () => {
+  const joining = isCode($("token").value.trim());
+  $("form").classList.toggle("joining", joining);
+  // A new one is typed only once, so let a slip be seen.
+  reveal(Boolean($("token").value) && !joining);
+};
 function reveal(visible) {
   $("passphrase").type = visible ? "text" : "password";
   $("show").setAttribute("aria-pressed", visible);

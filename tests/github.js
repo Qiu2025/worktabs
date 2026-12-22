@@ -6,7 +6,8 @@ export const TOKEN = "test-token";
 
 export async function startServer() {
   const gists = new Map();
-  const self = { gists, down: false, writes: 0, created: 0, visits: [], redirects: {}, askedForVersion: [] };
+  const self = { gists, down: false, writes: 0, created: 0, visits: [], redirects: {}, askedForVersion: [],
+    token: TOKEN, refused: 0 };
   const etag = (gist) => `W/"${createHash("sha256").update(JSON.stringify(gist)).digest("hex")}"`;
 
   const api = (request, path, body) => {
@@ -15,7 +16,10 @@ export async function startServer() {
       self.askedForVersion.push(request.headers.authorization);
       return [200, { tag_name: "v99.0.0" }];
     }
-    if (request.headers.authorization !== `Bearer ${TOKEN}`) return [401, {}];
+    if (request.headers.authorization !== `Bearer ${self.token}`) {
+      self.refused++;
+      return [401, {}];
+    }
     if (request.method === "GET" && path === "/gists") {
       return [200, [...gists.values()].map((gist) => ({
         ...gist, files: Object.fromEntries(Object.keys(gist.files).map((name) => [name, {}])),

@@ -48,6 +48,16 @@ function row({ url, title }, note, onOpen) {
   return element("li", {}, button);
 }
 
+// Draws only what changed: replacing a button that is being pressed would lose
+// the click. The key stands for what a handler knows and the page does not show.
+const drawn = new Map();
+function draw(id, key, nodes) {
+  const now = JSON.stringify([key, nodes.map((node) => node.outerHTML)]);
+  if (drawn.get(id) === now) return;
+  drawn.set(id, now);
+  $(id).replaceChildren(...nodes);
+}
+
 const others = () =>
   Object.entries(state.others).sort(([, a], [, b]) => b.sentAt - a.sentAt);
 
@@ -69,7 +79,7 @@ function renderComputers(same) {
   $("link").replaceChildren(icon(linked ? "link" : "unlink"));
   $("here").firstChild.textContent = state.tabs.length;
   const { scrollLeft } = $("others");
-  $("others").replaceChildren(...others().map(([id, other]) => {
+  const screens = [...others().map(([id, other]) => {
     const button = element("button", {
       type: "button", className: "computer", title: other.name,
       onclick: () => {
@@ -96,14 +106,15 @@ function renderComputers(same) {
     element("span", { className: "name", textContent: "?" }));
     label(button, t(sure ? "removeSure" : "remove"));
     return button;
-  }));
+  })];
   if (!others().length && !state.unreadable.length) {
     const screen = element("span", { className: "screen" }, icon("plus"));
-    $("others").append(element("button", {
+    screens.push(element("button", {
       type: "button", className: "computer missing", title: t("addComputer"),
       onclick: () => chrome.runtime.openOptionsPage(),
     }, screen, element("span", { className: "name", textContent: t("addComputer") })));
   }
+  draw("others", [...others().map(([id]) => id), ...state.unreadable, removing], screens);
   $("others").scrollLeft = scrollLeft;
   $("merge").hidden = !merging;
   $("mergeYes").replaceChildren(icon("link"), t("merge", mergedCount()));
@@ -154,9 +165,9 @@ function renderList(same) {
     : others().reduce((sum, [, other]) => sum + other.tabs.length, 0);
   $("find").hidden = total < SEARCH_FROM && !query;
   $("heading").hidden = !heading.length;
-  $("heading").replaceChildren(...heading);
+  draw("heading", [chosen, removing], heading);
   const { scrollTop } = $("list");
-  $("list").replaceChildren(...rows);
+  draw("list", closed.map(([id]) => id), rows);
   $("list").scrollTop = scrollTop;
 }
 

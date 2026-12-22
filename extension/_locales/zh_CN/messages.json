@@ -130,5 +130,8 @@
   },
   "update": {
     "message": "有新版本"
+  },
+  "error_code": {
+    "message": "连接码不完整，请重新复制"
   }
 }

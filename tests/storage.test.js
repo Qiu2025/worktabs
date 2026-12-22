@@ -1,7 +1,7 @@
 // What is kept on GitHub, and the list.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { connectBoth, github, one, two, until, useTwoComputers } from "./computers.js";
+import { connectBoth, github, one, PASSPHRASE, two, until, useTwoComputers } from "./computers.js";
 
 useTwoComputers(() => connectBoth("separate", "alpha"));
 
@@ -114,7 +114,9 @@ test("the settings copy a code for another computer", async () => {
   await one.panel.bringToFront();
   await one.panel.click("#invite");
   await one.panel.waitForFunction(() => document.querySelector("#invite").textContent.startsWith("Copied"));
-  assert.match(await one.panel.evaluate(() => navigator.clipboard.readText()), /^worktabs-/);
+  const code = await one.panel.evaluate(() => navigator.clipboard.readText());
+  assert.match(code, /^worktabs-/);
+  assert.match(await two.connect(PASSPHRASE, code.slice(0, -5)), /incomplete/);
 });
 
 test("a new version is shown, and asked for without the token", async () => {

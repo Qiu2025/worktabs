@@ -1,11 +1,13 @@
 import * as gist from "./gist.js";
 import { SyncError } from "./gist.js";
 import {
-  checkProof, decrypt, deriveKey, encrypt, isCode, makeCode, makeProof, newSalt, openCode,
+  checkProof, decrypt, deriveKey, encrypt, isCode, isWhole, makeCode, makeProof, newSalt, openCode,
 } from "./crypto.js";
 import { editNote, mergeNotes } from "./notes.js";
 import { arrange, moves, sorted } from "./order.js";
-import { change, close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember } from "./shared.js";
+import {
+  change, close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember,
+} from "./shared.js";
 import { checkForUpdate } from "./update.js";
 import { describeTab, isSyncable, readWaitingUrl, waitingUrl } from "./urls.js";
 
@@ -41,7 +43,7 @@ const freshState = () => ({
   etag: null,
   restored: null, // ids of the tabs there when the browser had just started
   loading: {}, // by tab id: { url, since }
-  sent: null, // { digest, text, at } of this computer's file
+  sent: null, // { digest, last, text, at } of this computer's file
   sending: null, // the same, while it is not known whether it arrived
   lastSync: 0,
   lastTry: 0,
@@ -303,11 +305,13 @@ const payload = (state, account) => ({
 });
 
 // Neither a title that changes by itself, such as an unread count, nor the time
-// a tab was used is worth a write; which one was used last is.
+// a tab was used is worth a write. Which one was used last is, now and then.
+const LAST_USED_MS = 2 * 60 * 1000;
+const lastUsed = (data) =>
+  data.tabs.reduce((a, b) => (b.used > a.used ? b : a), { used: 0 }).url;
 const digest = (data) => JSON.stringify({
   ...data,
   tabs: data.tabs.map((tab) => [tab.url, tab.pinned, Boolean(tab.title)]),
-  last: data.tabs.reduce((a, b) => (b.used > a.used ? b : a), { used: 0 }).url,
 });
 
 // Returns null for a computer that was removed.
@@ -460,14 +464,17 @@ async function round(account) {
       return null;
     }
     const data = payload(state, current);
-    return digest(data) === state.sent?.digest ? null : data;
+    const { sent } = state;
+    const known = digest(data) === sent?.digest &&
+      (lastUsed(data) === sent.last || Math.abs(Date.now() - sent.at) < LAST_USED_MS);
+    return known ? null : data;
   });
 
   if (outgoing) {
     const at = Date.now();
     const text = await encrypt(key, gist.fileName(computerId), { ...outgoing, sentAt: at });
     if (text.length > 1_000_000) throw new SyncError("large");
-    const sending = { digest: digest(outgoing), text, at };
+    const sending = { digest: digest(outgoing), last: lastUsed(outgoing), text, at };
     await withAccount(account, (state) => { state.sending = sending; });
     await gist.write(token, gistId, computerId, text);
     await withAccount(account, (state) => { state.sent = sending; });
@@ -606,6 +613,7 @@ const requests = {
   },
 
   async connect({ token: given, passphrase, name }) {
+    if (isCode(given) && !isWhole(given)) throw new SyncError("code");
     const token = isCode(given) ? await openCode(passphrase, given) : given;
     if (!token) throw new SyncError("passphrase");
     const stored = await chrome.storage.local.get("account");
@@ -666,11 +674,14 @@ const requests = {
       const found = await gist.find(token);
       if (!found || found.index !== account.index) return false;
       const { files } = await gist.read(token, found.id);
+      const own = files[computerId];
       delete files[computerId];
       // A file that cannot be read may belong to a computer still in use.
       const others = await Promise.all(Object.entries(files).map(([id, text]) =>
         readFile(key, id, text).catch(() => true)));
-      if (others.some(Boolean)) await gist.write(token, found.id, computerId, null);
+      if (others.some(Boolean)) {
+        if (own !== undefined) await gist.write(token, found.id, computerId, null);
+      }
       else await gist.remove(token, found.id);
       return false;
     } catch {
