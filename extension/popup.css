@@ -7,6 +7,7 @@ button.computer { flex: none; display: grid; gap: 10px; justify-items: center; w
 .screen { position: relative; display: grid; place-items: center; width: 60px; height: 40px; border: 2px solid currentColor; border-radius: 8px; color: var(--dim); font-size: 16px; font-weight: 600; }
 .screen::after { position: absolute; bottom: -8px; width: 22px; height: 4px; border-radius: 2px; background: currentColor; content: ""; }
 .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#here .name { max-width: none; overflow: visible; }
 #here:disabled { opacity: 1; }
 #here:disabled .screen { background: none; }
 #here .screen, .linked .screen { color: var(--accent); }

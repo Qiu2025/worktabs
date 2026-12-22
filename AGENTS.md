@@ -63,6 +63,9 @@ by text.
   for names, page titles, and what a picture cannot say, such as an error, in one
   short sentence without technical terms.
 - If something needs an explanation, change the design, not the text.
+- Write in the plain, professional style of established software, in every
+  language: common product terms, complete sentences in explanations, and no
+  figurative or clever phrasing. Short must not make it sound odd.
 - Show only what is of use right now. An empty section, a second way to do the
   same, or a status nobody acts on goes.
 - Before adding a control, look for one that can be removed or can do both. A new
@@ -90,7 +93,7 @@ by text.
 - Keep the passphrase and keys on the device: never in synced data, logs or
   errors.
 - Send nothing anywhere except to the user's own storage. The one other request
-  asks GitHub for the latest version and says nothing about the user. No
+  asks GitHub for the latest version and includes no user data. No
   analytics.
 - Ask for the narrowest browser permission that works.
 - Treat page titles, addresses and synced data as untrusted: insert them as
