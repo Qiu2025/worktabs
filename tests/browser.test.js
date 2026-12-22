@@ -67,7 +67,7 @@ class Computer {
     return this.panel.evaluate((m) => chrome.runtime.sendMessage(m), message);
   }
   async sync() {
-    assert.deepEqual(await this.ask({ type: "sync" }), {});
+    assert.equal((await this.ask({ type: "sync" })).error, undefined);
   }
   state() {
     return this.panel.evaluate(async () => (await chrome.storage.local.get("state")).state);
@@ -325,12 +325,72 @@ test("tabs that were still waiting survive an update of the extension", async ()
   assert.deepEqual(await two.tabs(), tabs);
 });
 
-test("a computer can be removed, and disconnecting keeps its tabs", async () => {
-  const id = Object.keys((await one.state()).others)[0];
+test("the past goes: data moves to a new gist, and everyone follows", async () => {
+  const [old] = github.gists.values();
+  old.created_at = "2020-01-01T00:00:00.000Z";
+  await one.open("eta");
+  await one.sync();
+  assert.equal(github.gists.size, 1);
+  const [fresh] = github.gists.values();
+  assert.notEqual(fresh.id, old.id);
+  assert.deepEqual(Object.keys(fresh.files), Object.keys(old.files));
+  await two.open("theta");
+  await two.sync();
+  await one.sync();
+  assert.equal((await one.state()).error, null);
+  const [other] = Object.values((await one.state()).others);
+  assert.ok(other.tabs.some((tab) => tab.url.endsWith("/theta")));
+});
+
+test("a page with an endless address or a password in it does no harm", async () => {
+  await one.panel.evaluate(async (origin) => {
+    await chrome.tabs.create({ url: `${origin}/page/long?${"x".repeat(9_000)}`, active: false });
+    await chrome.tabs.create({
+      url: `${origin}/page/login`.replace("//", "//someone:secret@"), active: false,
+    });
+    await new Promise((done) => setTimeout(done, 1_000));
+  }, github.origin);
+  await one.sync();
+  await two.sync();
+  const text = JSON.stringify((await two.state()).others);
+  assert.ok(text.includes("/page/login"));
+  assert.doesNotMatch(text, /secret|xxxxx/);
+});
+
+test("a removed computer disconnects itself, keeps its tabs and stays away", async () => {
   const tabs = await two.tabs();
-  assert.deepEqual(await two.ask({ type: "disconnect" }), {});
-  await until(async () => (await two.tabs()).length === tabs.length, "tabs were lost");
-  assert.deepEqual(await one.ask({ type: "forget", computerId: id }), {});
+  const [id] = Object.keys((await one.state()).others);
+  const [old] = github.gists.values();
+  assert.equal((await one.ask({ type: "forget", computerId: id })).error, undefined);
   assert.deepEqual((await one.state()).others, {});
-  assert.equal(Object.keys([...github.gists.values()][0].files).length, 2);
+  assert.notEqual([...github.gists.keys()][0], old.id);
+  await two.ask({ type: "sync" });
+  assert.deepEqual(await two.panel.evaluate(() => chrome.storage.local.get()), {});
+  await until(async () => (await two.tabs()).length === tabs.length, "tabs were lost");
+  await one.sync();
+  assert.deepEqual((await one.state()).others, {});
+  assert.equal(await two.connect(), "");
+  await one.sync();
+  assert.equal(Object.keys((await one.state()).others).length, 1);
+});
+
+test("a foreign file is shown and can be removed", async () => {
+  const [gist] = github.gists.values();
+  gist.files["computer-constructor.txt"] = { content: "AAAA" };
+  const id = "00000000-0000-4000-8000-000000000000";
+  gist.files[`computer-${id}.txt`] = { content: "AAAA" };
+  await one.sync();
+  assert.deepEqual((await one.state()).unreadable, [id]);
+  await one.popup();
+  await one.panel.click(".computer.bad");
+  await one.panel.click(".computer.bad");
+  await until(async () => (await one.state()).error === null, "still unreadable");
+});
+
+test("disconnecting takes the data off GitHub, the last computer all of it", async () => {
+  assert.deepEqual(await two.ask({ type: "disconnect" }), { value: false });
+  await one.sync();
+  assert.deepEqual((await one.state()).others, {});
+  assert.deepEqual(await one.ask({ type: "disconnect" }), { value: false });
+  assert.equal(github.gists.size, 0);
 });

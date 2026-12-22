@@ -1,4 +1,5 @@
 import { icon } from "./icons.js";
+import { generate, STRONG, strength } from "./passphrase.js";
 import { ask, errorText, label, prepare, t } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
@@ -23,7 +24,7 @@ function askTwice(sure) {
 async function render() {
   const { account, state } = await chrome.storage.local.get(["account", "state"]);
   // A token that stopped working, or a deleted gist, is mended by connecting again.
-  const broken = account && ["token", "missing"].includes(state?.error);
+  const broken = account && ["token", "missing", "passphrase"].includes(state?.error);
   $("connected").hidden = !account || broken;
   $("form").hidden = Boolean(account) && !broken;
   showProblem(broken && errorText(state.error));
@@ -34,13 +35,24 @@ async function render() {
 
 prepare();
 setBusy(false);
+$("passphrase").setCustomValidity(t("tooWeak"));
 
-$("passphrase").oninput = () => { $("length").value = $("passphrase").value.length; };
-$("show").onclick = () => {
-  const visible = $("passphrase").type === "password";
+$("passphrase").oninput = () => {
+  const value = strength($("passphrase").value);
+  $("length").value = value;
+  $("passphrase").setCustomValidity(value < STRONG ? t("tooWeak") : "");
+};
+function reveal(visible) {
   $("passphrase").type = visible ? "text" : "password";
   $("show").setAttribute("aria-pressed", visible);
   label($("show"), t(visible ? "hide" : "show"));
+}
+$("show").onclick = () => reveal($("passphrase").type === "password");
+$("generate").onclick = () => {
+  $("passphrase").value = generate();
+  $("passphrase").oninput();
+  reveal(true);
+  $("passphrase").select();
 };
 
 $("form").onsubmit = async (event) => {
@@ -54,6 +66,8 @@ $("form").onsubmit = async (event) => {
       name: $("name").value.trim(),
     });
     $("form").reset();
+    $("passphrase").oninput();
+    reveal(false);
     await render();
   } catch (error) {
     showProblem(error.message);
@@ -69,8 +83,9 @@ $("rename").onchange = async () => {
 
 $("disconnect").onclick = async () => {
   if (!$("disconnect").classList.contains("bad")) return askTwice(true);
-  await ask("disconnect");
+  const left = await ask("disconnect");
   await render();
+  if (left) showProblem(t("leftBehind"));
 };
 
 await render();

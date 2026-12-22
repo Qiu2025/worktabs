@@ -6,7 +6,7 @@ export const TOKEN = "test-token";
 
 export async function startServer() {
   const gists = new Map();
-  const self = { gists, down: false, writes: 0, visits: [] };
+  const self = { gists, down: false, writes: 0, created: 0, visits: [] };
   const etag = (gist) => `W/"${createHash("sha256").update(JSON.stringify(gist)).digest("hex")}"`;
 
   const api = (request, path, body) => {
@@ -18,14 +18,20 @@ export async function startServer() {
       }))];
     }
     if (request.method === "POST" && path === "/gists") {
-      const id = `gist${gists.size}`;
-      gists.set(id, { id, created_at: new Date().toISOString(), public: body.public, files: body.files });
+      const id = `gist${++self.created}`;
+      const created_at = new Date().toISOString();
+      gists.set(id, { id, created_at, updated_at: created_at, public: body.public, files: body.files });
       return [201, gists.get(id)];
     }
     const gist = gists.get(path.slice("/gists/".length));
     if (!gist) return [404, {}];
+    if (request.method === "DELETE") {
+      gists.delete(gist.id);
+      return [204];
+    }
     if (request.method === "PATCH") {
       self.writes++;
+      gist.updated_at = new Date().toISOString();
       for (const [name, file] of Object.entries(body.files)) {
         if (file) gist.files[name] = file;
         else delete gist.files[name];

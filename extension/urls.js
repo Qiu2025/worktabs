@@ -3,8 +3,20 @@
 // site is visited unasked.
 const WAITING_PAGE = chrome.runtime.getURL("waiting.html");
 
+// Any page can give itself an endless address; one must not stop all syncing.
+const LONGEST = 8_000;
+
 export function isSyncable(url) {
-  return typeof url === "string" && /^https?:\/\//i.test(url) && URL.canParse(url);
+  return typeof url === "string" && url.length <= LONGEST &&
+    /^https?:\/\//i.test(url) && URL.canParse(url);
+}
+
+// A name and password in the address stay on this computer.
+function withoutLogin(address) {
+  const url = new URL(address);
+  if (!url.username && !url.password) return address;
+  url.username = url.password = "";
+  return url.href;
 }
 
 export function waitingUrl({ url, title }) {
@@ -29,7 +41,7 @@ export function describeTab(tab) {
   const waiting = readWaitingUrl(address);
   return {
     id: tab.id,
-    url: waiting ? waiting.url : isSyncable(address) ? address : null,
+    url: waiting ? waiting.url : isSyncable(address) ? withoutLogin(address) : null,
     title: ((waiting ? waiting.title : tab.title) || "").slice(0, 300),
     pinned: Boolean(tab.pinned),
     loading: tab.status === "loading",

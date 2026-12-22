@@ -32,8 +32,9 @@ export function iconButton(name, text, onclick) {
 // Asks the background to do something. Throws an error whose message can be
 // shown as it is.
 export async function ask(type, values = {}) {
-  const { error } = await chrome.runtime.sendMessage({ type, ...values });
+  const { value, error } = await chrome.runtime.sendMessage({ type, ...values });
   if (error) throw new Error(errorText(error));
+  return value;
 }
 
 export const errorText = (code) => t(`error_${code}`) || t("error_internal");

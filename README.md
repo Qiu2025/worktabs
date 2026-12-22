@@ -37,6 +37,20 @@ To update, replace the contents of the folder and press the reload button of
 Worktabs in `chrome://extensions`. Before removing the extension, disconnect it
 in its settings: that turns tabs that have not loaded yet into ordinary ones.
 
+## Privacy
+
+- GitHub sees encrypted files, their size and when they change. It never sees
+  addresses, titles, computer names or your passphrase.
+- The data moves to a new gist every day of use and the old one is deleted, so
+  no history of your tabs builds up.
+- A name and password inside an address are never synced. Other parts of an
+  address are, as is a page's title.
+- **Lost a computer?** Remove it from another one: it disconnects the next time
+  it syncs. If someone else may have it, also delete the token on GitHub,
+  disconnect your computers and set them up with a new passphrase.
+- **Forgot the passphrase?** Delete the Worktabs gist on GitHub, then connect
+  every computer again with a new one. Your open tabs are not affected.
+
 ## Contributing
 
 Open an issue before starting on a large change. [AGENTS.md](AGENTS.md)

@@ -21,6 +21,7 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 #others .computer:only-child { margin: 0; }
 .screen .icon { width: 18px; height: 18px; }
 .missing .screen { border-style: dashed; }
+.bad .screen { color: var(--bad); }
 a.computer { text-decoration: none; }
 
 #merge { display: flex; gap: 6px; align-items: center; justify-content: center; padding: 0 16px 14px; }

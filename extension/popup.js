@@ -79,8 +79,21 @@ function renderComputers(same) {
     element("span", { className: "name", textContent: other.name }));
     button.setAttribute("aria-pressed", id === chosen);
     return button;
+  }), ...state.unreadable.map((id) => {
+    const sure = removing === id;
+    const button = element("button", {
+      type: "button", className: "computer bad missing",
+      onclick: () => {
+        if (sure) act("forget", { computerId: id });
+        removing = sure ? null : id;
+        render();
+      },
+    }, element("span", { className: "screen" }, icon(sure ? "check" : "alert")),
+    element("span", { className: "name", textContent: "?" }));
+    label(button, t(sure ? "removeSure" : "remove"));
+    return button;
   }));
-  if (!others().length) {
+  if (!others().length && !state.unreadable.length) {
     const screen = element("span", { className: "screen" }, icon("plus"));
     $("others").append(element("a", {
       className: "computer missing", href: "https://github.com/Qiu2025/worktabs#install",
@@ -158,7 +171,7 @@ function render() {
   const problem = actionError || (state.error && errorText(state.error));
   $("problem").hidden = !problem;
   $("problem").querySelector("span").textContent = problem || "";
-  $("reconnect").hidden = !["token", "missing"].includes(state.error);
+  $("reconnect").hidden = !["token", "missing", "passphrase"].includes(state.error);
   $("syncNow").replaceChildren(icon(busy ? "sync" : state.error ? "alert" : "check"),
     state.lastSync ? ago(state.lastSync) : "");
   $("syncNow").classList.toggle("busy", busy);
