@@ -38,17 +38,8 @@
   "justNow": {
     "message": "now"
   },
-  "syncNow": {
-    "message": "Sync now"
-  },
   "settings": {
     "message": "Settings"
-  },
-  "token": {
-    "message": "GitHub token or code"
-  },
-  "tokenCreate": {
-    "message": "Create token"
   },
   "passphrase": {
     "message": "Passphrase"
@@ -74,21 +65,6 @@
   "disconnectSure": {
     "message": "Press again to disconnect"
   },
-  "error_offline": {
-    "message": "Can't reach GitHub. Will retry."
-  },
-  "error_server": {
-    "message": "GitHub has a problem. Will retry."
-  },
-  "error_limit": {
-    "message": "GitHub asked for a pause. Will resume."
-  },
-  "error_token": {
-    "message": "GitHub rejected the token. Use a new one."
-  },
-  "error_missing": {
-    "message": "The data on GitHub is gone. Connect again."
-  },
   "error_passphrase": {
     "message": "Not the passphrase your other computers use."
   },
@@ -99,7 +75,7 @@
     "message": "Another computer has a newer Worktabs. Update this one."
   },
   "error_large": {
-    "message": "Too many tabs to sync."
+    "message": "Too many tabs to sync. Close some."
   },
   "error_internal": {
     "message": "Something went wrong. The last change may not be synced."
@@ -109,9 +85,6 @@
   },
   "tooWeak": {
     "message": "Too easy to guess"
-  },
-  "leftBehind": {
-    "message": "Disconnected, but GitHub could not be reached to delete the synced data there."
   },
   "notes": {
     "message": "List"
@@ -125,16 +98,25 @@
   "removeNote": {
     "message": "Delete"
   },
-  "invite": {
-    "message": "Copy code for another computer"
-  },
-  "copied": {
-    "message": "Copied. Paste it on the other computer."
-  },
   "update": {
     "message": "New version"
   },
-  "error_code": {
-    "message": "This code is incomplete. Copy it again."
+  "alone": {
+    "message": "On your other computers, sign in to Chrome with the same account and turn on sync. Then install Worktabs and enter the same passphrase."
+  },
+  "syncSettings": {
+    "message": "Chrome sync"
+  },
+  "passphraseJoin": {
+    "message": "The one your other computers use"
+  },
+  "offline": {
+    "message": "Offline. Changes will follow."
+  },
+  "startOver": {
+    "message": "Forgot it? Start over"
+  },
+  "startOverSure": {
+    "message": "Press again to delete the synced data"
   }
 }

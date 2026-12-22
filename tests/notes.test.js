@@ -52,9 +52,6 @@ test("a page stays with its note, but only a web address is taken over", () => {
   editNote(two, "a", { done: true }, 3);
   both(one, two, 4);
   assert.deepEqual(one.a, { text: "Example", url, done: true, at: 1, t: 3 });
-  // A version that knows no pages sends it back without one.
-  const { url: _, ...plain } = one.a;
-  mergeNotes(one, [{ a: plain, b: { ...plain, url: "javascript:alert(1)" } }], 5, isSyncable);
-  assert.equal(one.a.url, url);
+  mergeNotes(one, [{ b: { ...one.a, url: "javascript:alert(1)" } }], 5, isSyncable);
   assert.equal(one.b.url, undefined);
 });

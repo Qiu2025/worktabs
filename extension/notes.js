@@ -1,10 +1,10 @@
 // One list for all computers. `notes` maps an id to { text, url?, done, at, t }
-// or, once deleted, { gone, t }. With `url` it stands for a page. The latest `t` wins, as for shared tabs.
-import { KEEP_CLOSED_MS } from "./shared.js";
+// or, once deleted, { gone, t }. With `url` it stands for a page. The
+// latest `t` wins, as for shared tabs.
+import { asText, KEEP_CLOSED_MS } from "./shared.js";
 
 const LONGEST = 2_000;
 
-// Always in this order, as equal times are settled by comparing the JSON.
 const make = ({ text, url, done, at, t }) => ({
   text: text.slice(0, LONGEST), ...(url && { url }), done: Boolean(done), at, t,
 });
@@ -25,7 +25,7 @@ export function mergeNotes(notes, copies, now, isSyncable) {
       if (!note.gone) kept.add(id);
       const mine = Object.hasOwn(notes, id) ? notes[id] : null;
       if (!mine || note.t > mine.t ||
-          (note.t === mine.t && JSON.stringify(note) > JSON.stringify(mine))) notes[id] = note;
+          (note.t === mine.t && asText(note) > asText(mine))) notes[id] = note;
     }
   }
   for (const [id, note] of Object.entries(notes)) {

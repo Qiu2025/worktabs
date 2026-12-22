@@ -1,7 +1,7 @@
 // What a browser does around a start: crash, restore, sign out, switch modes.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { connectBoth, github, one, two, until, useTwoComputers } from "./computers.js";
+import { cloud, connectBoth, one, two, until, useTwoComputers, web } from "./computers.js";
 
 useTwoComputers(() => connectBoth("same", "alpha", "beta", "work"));
 
@@ -30,7 +30,7 @@ test("a restored page that leads to a sign-in page does not spread it", async ()
   await two.onTab("work", "update", { active: true });
   await two.panel.waitForTimeout(1_000);
   await two.sync();
-  github.redirects.work = "login";
+  web.redirects.work = "login";
   await two.stop();
   await two.start({ restore: true });
   await settle();
@@ -39,11 +39,11 @@ test("a restored page that leads to a sign-in page does not spread it", async ()
 });
 
 test("tabs opened offline survive a switch to separate tabs made meanwhile", async () => {
-  github.down = true;
+  cloud.down = true;
   await two.open("offline");
   await two.ask({ type: "sync" });
   await two.stop();
-  github.down = false;
+  cloud.down = false;
   await one.ask({ type: "mode", value: "separate" });
   await two.start();
   await settle();

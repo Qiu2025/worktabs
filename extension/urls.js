@@ -44,7 +44,7 @@ export function describeTab(tab) {
     windowId: tab.windowId,
     index: tab.index,
     url: waiting ? waiting.url : isSyncable(address) ? withoutLogin(address) : null,
-    title: ((waiting ? waiting.title : tab.title) || "").slice(0, 300),
+    title: ((waiting ? waiting.title : tab.title) || "").slice(0, 100),
     pinned: Boolean(tab.pinned),
     active: Boolean(tab.active),
     used: waiting ? 0 : Math.round(tab.lastAccessed || 0),

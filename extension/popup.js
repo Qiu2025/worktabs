@@ -16,16 +16,14 @@ let merging = false; // the chain was pressed, not yet confirmed
 let notesShown = false;
 let wanted = null; // the mode just chosen, until it is stored
 let wasSame = null;
-let busy = false;
-let actionError = null; // { message, at }
+let actionError = null;
 
 const fail = (error) => {
-  actionError = { message: error.message, at: Date.now() };
+  actionError = error;
 };
 
 // Returns whether it worked.
 async function act(type, values) {
-  busy = true;
   actionError = null;
   render();
   let worked = true;
@@ -35,7 +33,6 @@ async function act(type, values) {
     worked = false;
     fail(error);
   }
-  busy = false;
   if (type === "mode") wanted = null;
   await load();
   return worked;
@@ -299,14 +296,12 @@ function render() {
   if (place) $(place[0]).querySelectorAll("button, input")[place[1]]?.focus();
 
   $("update").hidden = !isNewer(update?.version, chrome.runtime.getManifest().version);
-  const problem = actionError?.message || (state.error && errorText(state.error));
+  const problem = actionError?.message || (state.error && errorText(state.error)) ||
+    (!navigator.onLine && t("offline"));
   $("problem").hidden = !problem;
   $("problem").querySelector("span").textContent = problem || "";
-  $("reconnect").hidden = !["token", "missing", "passphrase"].includes(state.error);
-  draw("syncNow", null, [icon(busy ? "sync" : state.error ? "alert" : "check"),
-    state.lastSync ? ago(state.lastSync) : ""]);
-  $("syncNow").classList.toggle("busy", busy);
-  $("syncNow").classList.toggle("bad", Boolean(state.error) && !busy);
+  $("problem").classList.toggle("bad", Boolean(actionError || state.error));
+  $("reconnect").hidden = state.error !== "passphrase";
 }
 
 async function load() {
@@ -315,7 +310,6 @@ async function load() {
   page = tab && describeTab(tab).url ? describeTab(tab) : null;
   // An older version may have left a state without these.
   state = { unreadable: [], notes: {}, closed: {}, ...state };
-  if (state.lastSync > actionError?.at) actionError = null;
   if (account && state.mode) render();
 }
 
@@ -330,7 +324,7 @@ if (!account) {
   $("main").hidden = $("footer").hidden = false;
   render();
   $("settings").onclick = $("reconnect").onclick = () => chrome.runtime.openOptionsPage();
-  $("syncNow").onclick = () => !busy && act("sync");
+  for (const type of ["online", "offline"]) addEventListener(type, render);
   $("link").onclick = () => {
     if (wanted) return;
     notesShown = false;

@@ -1,7 +1,8 @@
-// What is kept on GitHub, and the list.
+// What is kept in Chrome sync, and the list.
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
-import { connectBoth, github, one, PASSPHRASE, two, until, useTwoComputers } from "./computers.js";
+import { cloud, connectBoth, one, shots, two, until, useTwoComputers, web } from "./computers.js";
 
 useTwoComputers(() => connectBoth("separate", "alpha"));
 
@@ -35,21 +36,60 @@ test("the list is shared: adding, ticking, rewriting and deleting", async () => 
   assert.equal(await two.panel.inputValue(".note input[type=text]"), "call mum");
 });
 
-test("the past goes: data moves to a new gist, and everyone follows", async () => {
-  const [old] = github.gists.values();
-  old.created_at = "2020-01-01T00:00:00.000Z";
+test("what Chrome sync loses is written again, and closes nothing", async () => {
+  const tabs = [await one.tabs(), await two.tabs()];
+  cloud.items = {};
+  for (const computer of [one, two, one, two]) await computer.sync();
+  assert.deepEqual([await one.tabs(), await two.tabs()], tabs);
+  for (const computer of [one, two]) {
+    const { error, others } = await computer.state();
+    assert.equal(error, null);
+    assert.equal(Object.keys(others).length, 1);
+  }
+});
+
+test("too much for Chrome sync is said, and goes by itself when there is room", async () => {
+  const names = Array.from({ length: 20 }, (_, i) => `other-${i + 10}`);
+  await one.panel.evaluate(async (list) => {
+    const { sync } = chrome.storage;
+    for (const name of list) {
+      const left = sync.QUOTA_BYTES - await sync.getBytesInUse(null) - name.length - 2;
+      if (left > 0) await sync.set({ [name]: "x".repeat(Math.min(left, 8_000)) });
+    }
+  }, names);
   await one.open("eta");
-  await one.sync();
-  assert.equal(github.gists.size, 1);
-  const [fresh] = github.gists.values();
-  assert.notEqual(fresh.id, old.id);
-  assert.deepEqual(Object.keys(fresh.files), Object.keys(old.files));
-  await two.open("theta");
-  await two.sync();
+  await one.ask({ type: "sync" });
+  assert.equal((await one.state()).error, "large");
+  assert.equal(await one.badge(), "!");
+  await one.panel.evaluate((list) => chrome.storage.sync.remove(list), names);
   await one.sync();
   assert.equal((await one.state()).error, null);
-  const [other] = Object.values((await one.state()).others);
-  assert.ok(other.tabs.some((tab) => tab.url.endsWith("/theta")));
+  await two.sync();
+  const [other] = Object.values((await two.state()).others);
+  assert.ok(other.tabs.some((tab) => tab.url.endsWith("/eta")));
+});
+
+test("a file in many parts arrives whole, and leaves no old parts behind", async () => {
+  const id = await one.computerId();
+  const parts = () => Object.keys(cloud.items).filter((name) => name.startsWith(`pc-${id}-`)).length;
+  // Random text, as nothing else keeps its size when compressed.
+  const ids = Array.from({ length: 120 }, (_, i) => `long${i}`);
+  await one.panel.evaluate(async (names) => {
+    for (const name of names) {
+      const text = `${name} ${Array.from({ length: 5 }, () => crypto.randomUUID())}`;
+      await chrome.runtime.sendMessage({ type: "note", id: name, text });
+    }
+  }, ids);
+  await one.sync();
+  assert.ok(parts() > 1, `${parts()} parts`);
+  await two.sync();
+  assert.deepEqual((await two.state()).notes, (await one.state()).notes);
+  await one.panel.evaluate(async (names) => {
+    for (const name of names) await chrome.runtime.sendMessage({ type: "note", id: name, text: "" });
+  }, ids);
+  await one.sync();
+  assert.equal(parts(), 1);
+  await two.sync();
 });
 
 test("a page with an endless address or a password in it does no harm", async () => {
@@ -59,7 +99,7 @@ test("a page with an endless address or a password in it does no harm", async ()
       url: `${origin}/page/login`.replace("//", "//someone:secret@"), active: false,
     });
     await new Promise((done) => setTimeout(done, 1_000));
-  }, github.origin);
+  }, web.origin);
   await one.sync();
   await two.sync();
   const text = JSON.stringify((await two.state()).others);
@@ -70,11 +110,9 @@ test("a page with an endless address or a password in it does no harm", async ()
 test("a removed computer disconnects itself, keeps its tabs and stays away", async () => {
   const tabs = await two.tabs();
   const [id] = Object.keys((await one.state()).others);
-  const [old] = github.gists.values();
   assert.equal((await one.ask({ type: "forget", computerId: id })).error, undefined);
   assert.deepEqual((await one.state()).others, {});
-  assert.notEqual([...github.gists.keys()][0], old.id);
-  await two.ask({ type: "sync" });
+  await two.sync();
   assert.deepEqual(await two.panel.evaluate(() => chrome.storage.local.get()), {});
   await until(async () => (await two.tabs()).length === tabs.length, "tabs were lost");
   await one.sync();
@@ -85,10 +123,8 @@ test("a removed computer disconnects itself, keeps its tabs and stays away", asy
 });
 
 test("a foreign file is shown and can be removed", async () => {
-  const [gist] = github.gists.values();
-  gist.files["computer-constructor.txt"] = { content: "AAAA" };
   const id = "00000000-0000-4000-8000-000000000000";
-  gist.files[`computer-${id}.txt`] = { content: "AAAA" };
+  Object.assign(cloud.items, { "pc-constructor-0": "a 1 AAAA", [`pc-${id}-0`]: "a 1 AAAA" });
   await one.sync();
   assert.deepEqual((await one.state()).unreadable, [id]);
   await one.popup();
@@ -97,33 +133,69 @@ test("a foreign file is shown and can be removed", async () => {
   await until(async () => (await one.state()).error === null, "still unreadable");
 });
 
-test("disconnecting takes the data off GitHub, the last computer all of it", async () => {
-  assert.deepEqual(await two.ask({ type: "disconnect" }), { value: false });
+test("disconnecting takes the data out of Chrome sync, the last computer all of it", async () => {
+  assert.equal((await two.ask({ type: "disconnect" })).error, undefined);
   await one.sync();
   assert.deepEqual((await one.state()).others, {});
-  assert.deepEqual(await one.ask({ type: "disconnect" }), { value: false });
-  assert.equal(github.gists.size, 0);
+  assert.equal((await one.ask({ type: "disconnect" })).error, undefined);
+  assert.deepEqual(cloud.items, {});
 });
 
-test("the settings copy a code for another computer", async () => {
-  await one.context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await one.panel.goto(`chrome-extension://${one.id}/setup.html`);
-  // The last test left nobody connected.
-  await one.connect();
-  await one.panel.reload();
-  await one.panel.bringToFront();
-  await one.panel.click("#invite");
-  await one.panel.waitForFunction(() => document.querySelector("#invite").textContent.startsWith("Copied"));
-  const code = await one.panel.evaluate(() => navigator.clipboard.readText());
-  assert.match(code, /^worktabs-/);
-  assert.match(await two.connect(PASSPHRASE, code.slice(0, -5)), /incomplete/);
+test("two computers set up apart from each other: one is asked for the passphrase", async () => {
+  await two.exchange();
+  cloud.down = true;
+  assert.equal(await one.connect(), "");
+  assert.equal(await two.connect("not the same phrase"), "");
+  cloud.down = false;
+  await one.exchange();
+  await two.sync();
+  assert.equal((await two.state()).error, "passphrase");
+  assert.equal(await two.connect(), "");
+  await two.sync();
+  await one.sync();
+  assert.equal(Object.keys((await one.state()).others).length, 1);
 });
 
-test("a new version is shown, and asked for without the token", async () => {
-  await until(() => github.askedForVersion.length > 0, "nobody asked for the version");
+test("a forgotten passphrase is no dead end, and costs no tabs", async () => {
+  const tabs = await two.tabs();
+  await two.ask({ type: "disconnect" });
+  await two.panel.goto(`chrome-extension://${two.id}/setup.html`);
+  await two.panel.waitForSelector("#form.joining");
+  if (shots) await two.panel.screenshot({ path: join(shots, "setup-joining.png") });
+  await two.panel.click("#startOver");
+  await two.panel.click("#startOver");
+  await two.panel.waitForSelector("#form:not(.joining)");
+  if (shots) await two.panel.screenshot({ path: join(shots, "setup-new.png") });
+  assert.equal(await two.connect("a new and longer phrase"), "");
+  await one.sync();
+  assert.equal((await one.state()).error, "passphrase");
+  assert.equal(await one.connect("a new and longer phrase"), "");
+  await two.sync();
+  assert.equal(Object.keys((await two.state()).others).length, 1);
+  assert.deepEqual(await two.tabs(), tabs);
+});
+
+test("the settings say how to bring in another computer until there is one", async () => {
+  const open = async () => {
+    await one.panel.goto(`chrome-extension://${one.id}/setup.html`);
+    await one.panel.waitForSelector("#connected:not([hidden])");
+  };
+  await open();
+  assert.equal(await one.panel.isVisible("#alone"), false);
+  await two.ask({ type: "disconnect" });
+  await one.sync();
+  await one.panel.waitForSelector("#alone:not([hidden])");
+  if (shots) await one.panel.screenshot({ path: join(shots, "setup-alone.png") });
+  assert.equal(await two.connect("a new and longer phrase"), "");
+  await one.sync();
+  await one.panel.waitForSelector("#alone", { state: "hidden" });
+});
+
+test("a new version is shown, and asked for without saying who asks", async () => {
+  await until(() => web.askedForVersion.length > 0, "nobody asked for the version");
   await one.popup();
   await one.panel.waitForSelector("#update:visible");
   await one.sync();
-  assert.ok(github.askedForVersion.every((token) => token === undefined));
-  assert.ok(github.askedForVersion.length <= 4); // at most once for each time it connected
+  assert.ok(web.askedForVersion.every((said) => said === undefined));
+  assert.ok(web.askedForVersion.length <= 7); // at most once for each time it connected
 });
