@@ -8,12 +8,6 @@
   "here": {
     "message": "本机"
   },
-  "sameTabs": {
-    "message": "所有电脑同一套标签页"
-  },
-  "merge": {
-    "message": "合并为 $1 个"
-  },
   "cancel": {
     "message": "取消"
   },
@@ -127,5 +121,128 @@
   },
   "error_wrong": {
     "message": "与其他电脑的密码短语不一致"
+  },
+  "separate": {
+    "message": "各自独立"
+  },
+  "mirrored": {
+    "message": "镜像"
+  },
+  "separateNote": {
+    "message": "每台电脑保留自己的标签页"
+  },
+  "mirroredNote": {
+    "message": "每台电脑的标签页都一样"
+  },
+  "mirrorWhat": {
+    "message": "每台电脑的标签页和窗口都一样：在这台打开或关闭，其他电脑也跟着打开或关闭。"
+  },
+  "mirrorNow": {
+    "message": "现在不会关掉任何标签页，只是合在一起：之后每台电脑都有 $1 个。"
+  },
+  "mirror": {
+    "message": "开始镜像"
+  },
+  "wantsIn": {
+    "message": "“$1”想要加入"
+  },
+  "compareCode": {
+    "message": "确认那台电脑上是同一组数字，再接受"
+  },
+  "accept": {
+    "message": "接受"
+  },
+  "refuse": {
+    "message": "拒绝"
+  },
+  "waitingIn": {
+    "message": "请在另一台电脑上核对数字，然后接受这台"
+  },
+  "usePassphrase": {
+    "message": "改用密码短语"
+  },
+  "copy": {
+    "message": "复制"
+  },
+  "spareKey": {
+    "message": "备用钥匙：手边没有其他电脑时，靠它添加新电脑"
+  },
+  "help": {
+    "message": "帮助"
+  },
+  "askModes": {
+    "message": "“各自独立”和“镜像”是什么意思？"
+  },
+  "answerModes": {
+    "message": "各自独立：每台电脑保留自己的标签页，也能看到并打开其他电脑上的。镜像：每台电脑的标签页和窗口都一样。选哪种，对你所有的电脑都生效。"
+  },
+  "askSwitch": {
+    "message": "切换方式会关掉我的标签页吗？"
+  },
+  "answerSwitch": {
+    "message": "不会。切换到镜像时，所有电脑的标签页会合在一起，所以可能比原来多。切换回各自独立时，每台电脑当时有哪些标签页，就保留哪些。"
+  },
+  "askClose": {
+    "message": "关掉标签页或窗口会怎样？"
+  },
+  "answerClose": {
+    "message": "各自独立时，只影响这台电脑。镜像时，其他电脑也会关掉；整个窗口要等大约半分钟，因为 Worktabs 要先确认你不是在退出 Chrome。退出 Chrome 不会关掉其他电脑上的任何东西。"
+  },
+  "askBack": {
+    "message": "关掉的标签页怎么找回？"
+  },
+  "answerBack": {
+    "message": "镜像时，打开 Worktabs，在“最近关闭”里点一下就能找回，最多保留 30 天。各自独立时，请用 Chrome 自己的历史记录。"
+  },
+  "askTime": {
+    "message": "多久能同步过去？电脑关机或没联网怎么办？"
+  },
+  "answerTime": {
+    "message": "通常一分钟之内。关机或没联网的电脑，标签页保持原样，等它恢复后会自动跟上。"
+  },
+  "askPrivate": {
+    "message": "谁能看到我的标签页？"
+  },
+  "answerPrivate": {
+    "message": "只有你自己。标签页、笔记和电脑名称在离开这台电脑之前就已加密，Google 保存的是它看不懂的内容。不过，能用你电脑上 Chrome 的人，当然也能看到。"
+  },
+  "askAdd": {
+    "message": "怎么添加一台电脑？"
+  },
+  "answerAdd": {
+    "message": "在那台电脑上安装 Worktabs，Chrome 登录同一个 Google 账号，并开启扩展程序的同步。它会显示一组数字；在已经用着的电脑上打开 Worktabs，核对数字后点接受。"
+  },
+  "askPassphrase": {
+    "message": "密码短语有什么用？忘了怎么办？"
+  },
+  "answerPassphrase": {
+    "message": "它是备用钥匙，手边没有其他电脑时，用来添加新电脑。如果忘了，又没有已连接的电脑，就重新开始，换一个新的：已同步的数据会删除，打开的标签页不受影响。"
+  },
+  "askLost": {
+    "message": "电脑丢了或卖了，怎么办？"
+  },
+  "answerLost": {
+    "message": "在另一台电脑的 Worktabs 里点那台电脑，再点垃圾桶，它下次同步时就会断开。如果可能落到别人手里，请按下方项目主页上的步骤做。卖掉之前，先在那台电脑的设置里断开连接。"
+  },
+  "askKept": {
+    "message": "哪些会同步？能放下多少？"
+  },
+  "answerKept": {
+    "message": "同步网页，包括它们所在的窗口和是否固定。不同步标签页分组、无痕窗口、Chrome 自己的页面和本地文件。总共大约放得下 600 个标签页，满了 Worktabs 会提示。"
+  },
+  "askWait": {
+    "message": "为什么有些标签页点开才加载？"
+  },
+  "answerWait": {
+    "message": "从其他电脑来的标签页会等你点开才加载，这样一次打开很多也不卡。卸载 Worktabs 之前，请先在设置里断开连接，它们就会变成普通标签页。"
+  },
+  "askCost": {
+    "message": "要花钱吗？背后是谁在运营？"
+  },
+  "answerCost": {
+    "message": "免费，也没有人在运营。Worktabs 是开源的，用的是 Chrome 自带的同步，不需要别的账号，我们也没有服务器。它每天向 GitHub 查询一次新版本，不会透露任何关于你的信息。"
+  },
+  "projectPage": {
+    "message": "项目主页"
   }
 }

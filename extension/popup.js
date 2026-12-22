@@ -10,12 +10,13 @@ const CLOSED_SHOWN = 50;
 const SEARCH_FROM = 8; // fewer tabs than this are seen at a glance
 const $ = (id) => document.getElementById(id);
 
-let account, state, update;
+let account, state, update, joining;
 let page = null; // the one being looked at, if it can be synced
 let chosen = null; // the computer whose tabs are listed, or "here"
 const unfolded = new Set(); // the names of the windows there whose tabs are shown
-let merging = false; // the chain was pressed, not yet confirmed
-let notesShown = false;
+let explaining = false; // mirroring was pressed, not yet confirmed
+let view = "tabs"; // or "notes" or "settings"
+const answering = new Set(); // the computers that were just let in or turned away
 let wanted = null; // the mode just chosen, until it is stored
 let wasSame = null;
 let actionError = null;
@@ -118,21 +119,65 @@ const closedTabs = () => Object.entries({ ...state.closed, ...state.shared })
 
 function choose(id) {
   // With separate tabs there is always one to look at.
-  chosen = wasSame && !notesShown && chosen === id ? null : id;
-  notesShown = false;
+  chosen = wasSame && view === "tabs" && chosen === id ? null : id;
+  view = "tabs";
+  explaining = false;
   unfolded.clear();
   $("search").value = "";
   render();
 }
 
+function answer(type, id) {
+  answering.add(id);
+  act(type, { id }).finally(() => {
+    answering.delete(id);
+    render();
+  });
+}
+
+const codeBox = (text, code, note, ...actions) => element("section", {},
+  element("p", { textContent: text }),
+  element("strong", { textContent: `${code.slice(0, 3)} ${code.slice(3)}` }),
+  ...(note ? [element("small", { textContent: note })] : []),
+  element("div", { className: "actions" }, ...actions));
+
+// Another computer that wants to join this one, or this one waiting for that.
+function renderAsking(waiting) {
+  const asking = state.asking || [];
+  const boxes = asking.map(({ id, name, code }) => {
+    const button = (type, className, textContent) => element("button", {
+      type: "button", className, textContent,
+      disabled: answering.has(id), onclick: () => answer(type, id),
+    });
+    return codeBox(t("wantsIn", name), code, t("compareCode"),
+      button("turnAway", "bare", t("refuse")), button("letIn", "primary", t("accept")));
+  });
+  if (waiting) {
+    boxes.push(codeBox(t("waitingIn"), joining.code, "", element("button", {
+      type: "button", className: "bare", textContent: t("usePassphrase"),
+      onclick: () => chrome.runtime.openOptionsPage(),
+    })));
+  }
+  draw("asking", asking.map(({ id }) => id), boxes);
+}
+
+function renderMode(same) {
+  // One computer has nothing to mirror.
+  $("mode").hidden = !same && !others().length;
+  $("separate").setAttribute("aria-pressed", !same);
+  $("mirrored").setAttribute("aria-pressed", same);
+  $("mirrored").setAttribute("aria-expanded", explaining);
+  $("explain").hidden = !explaining;
+  $("browse").hidden = explaining;
+  $("mirrorNow").textContent = t("mirrorNow", mergedCount());
+}
+
 function renderComputers(same) {
-  const linked = same || merging;
-  $("computers").classList.toggle("linked", linked);
-  $("link").setAttribute("aria-checked", linked);
-  draw("link", null, [icon(linked ? "link" : "unlink")]);
+  $("computers").classList.toggle("linked", same);
+  draw("link", null, [icon(same ? "link" : "unlink")]);
   $("here").firstChild.textContent = state.tabs.length;
   $("here").disabled = same || !others().length || !closedTabs().length;
-  const shown = notesShown ? null : chosen; // the notes belong to no computer
+  const shown = view === "tabs" && !explaining ? chosen : null; // the rest belongs to no computer
   $("here").setAttribute("aria-pressed", shown === "here");
   const { scrollTop } = $("others");
   const readable = others().map(([id, other]) => {
@@ -165,9 +210,6 @@ function renderComputers(same) {
   }
   draw("others", [...others().map(([id]) => id), ...state.unreadable], screens);
   $("others").scrollTop = scrollTop;
-  $("merge").hidden = !merging;
-  $("browse").hidden = merging;
-  draw("mergeYes", null, [icon("link"), t("merge", mergedCount())]);
 }
 
 function computerHeading(id) {
@@ -294,17 +336,54 @@ function renderNotes() {
   const notes = listNotes(state.notes);
   const open = notes.filter(([, note]) => !note.done).length;
   draw("showNotes", null, [icon("list"), ...(open ? [String(open)] : [])]);
-  $("showNotes").setAttribute("aria-pressed", notesShown);
   const known = !page || notes.some(([, note]) => note.url === page.url && !note.done);
   draw("addPage", page, known ? [] : [pageButton(page, t("addPage"), () =>
     editNote(crypto.randomUUID(), { text: page.title || page.url, url: page.url }))]);
-  $("notes").hidden = !notesShown;
-  $("tabs").hidden = notesShown;
   // Do not pull a line away from under someone who is writing in it.
   if (document.activeElement.matches("#noteList input[type=text]")) return;
   const { scrollTop } = $("noteList");
   draw("noteList", notes, notes.map(noteRow));
   $("noteList").scrollTop = scrollTop;
+}
+
+function renderSettings() {
+  if (document.activeElement !== $("rename")) $("rename").value = account.name;
+  $("spare").hidden = !account.passphrase;
+  if (account.passphrase) $("passphrase").value = account.passphrase;
+  const sure = isArmed("disconnect");
+  $("disconnect").classList.toggle("armed", sure);
+  draw("disconnect", null, [icon($("disconnect").disabled ? "sync" : "unlink"),
+    element("span", { textContent: t(sure ? "disconnectSure" : "disconnect") })]);
+}
+
+function reveal(visible) {
+  $("passphrase").type = visible ? "text" : "password";
+  $("show").setAttribute("aria-pressed", visible);
+  label($("show"), t(visible ? "hide" : "show"));
+}
+
+function show(next) {
+  view = next;
+  explaining = false;
+  reveal(false);
+  render();
+}
+
+// Shows for a moment that it worked.
+function confirm(node, before) {
+  node.replaceChildren(icon("check"));
+  setTimeout(() => node.replaceChildren(icon(before)), 1_500);
+}
+
+async function disconnect() {
+  $("disconnect").disabled = true;
+  $("disconnect").classList.add("busy");
+  const worked = await act("disconnect");
+  $("disconnect").disabled = false;
+  $("disconnect").classList.remove("busy");
+  if (worked) startSetup();
+  else render();
+  return worked;
 }
 
 function render() {
@@ -315,77 +394,110 @@ function render() {
   wasSame = same;
   if (chosen === "here" ? !closedTabs().length : !state.others[chosen]) chosen = null;
   if (!chosen && !same) chosen = others()[0]?.[0] || null;
+  if (same || !others().length) explaining = false;
+  const waiting = state.error === "passphrase" && joining?.code;
 
   // Replacing what has the focus would throw a keyboard user back to the top.
   const focused = document.activeElement;
-  const place = ["others", "heading", "list", "noteList"].map((id) =>
+  const place = ["asking", "others", "heading", "list", "noteList"].map((id) =>
     [id, [...$(id).querySelectorAll("button, input")].indexOf(focused)]).find(([, i]) => i >= 0);
 
+  for (const [id, name] of [["tabs", "tabs"], ["notes", "notes"], ["options", "settings"]]) {
+    $(id).hidden = view !== name;
+  }
+  $("showNotes").setAttribute("aria-pressed", view === "notes");
+  $("settings").setAttribute("aria-pressed", view === "settings");
+  renderAsking(waiting);
+  renderMode(same);
   renderComputers(same);
   renderList(same);
   renderNotes();
+  renderSettings();
   if (place) $(place[0]).querySelectorAll("button, input")[place[1]]?.focus();
 
   $("update").hidden = state.error !== "newer" &&
     !isNewer(update?.version, chrome.runtime.getManifest().version);
-  const problem = actionError?.message || (state.error && errorText(state.error)) ||
+  const problem = actionError?.message || (state.error && !waiting && errorText(state.error)) ||
     (!navigator.onLine && t("offline"));
   $("problem").hidden = !problem;
   $("problem").querySelector("span").textContent = problem || "";
   $("problem").classList.toggle("bad", Boolean(actionError || state.error));
-  $("reconnect").hidden = state.error !== "passphrase";
+  $("reconnect").hidden = waiting || state.error !== "passphrase";
 }
 
 async function load() {
-  ({ account, state, update } = await chrome.storage.local.get(["account", "state", "update"]));
+  const stored = await chrome.storage.local.get(["account", "state", "update", "joining"]);
+  if (!stored.account) return; // not set up, or just disconnected
+  ({ account, update, joining } = stored);
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   page = tab && describeTab(tab).url ? describeTab(tab) : null;
   // An older version may have left a state without these.
-  state = { unreadable: [], notes: {}, closed: {}, ...state };
-  if (account && state.mode) render();
+  state = { unreadable: [], notes: {}, closed: {}, ...stored.state };
+  if (state.mode) render();
+}
+
+async function startSetup() {
+  await chrome.runtime.openOptionsPage();
+  window.close();
 }
 
 await matchVersions();
 await load();
 if (!account) {
   // There is nothing to see yet, so go straight to setting up.
-  await chrome.runtime.openOptionsPage();
-  window.close();
+  await startSetup();
 } else {
   prepare();
+  $("separate").title = t("separateNote");
+  $("mirrored").title = t("mirroredNote");
+  reveal(false);
   $("main").hidden = $("footer").hidden = false;
   render();
-  $("settings").onclick = $("reconnect").onclick = () => chrome.runtime.openOptionsPage();
+  $("addComputer").onclick = $("reconnect").onclick = () => chrome.runtime.openOptionsPage();
   for (const type of ["online", "offline"]) addEventListener(type, render);
-  $("link").onclick = () => {
+  $("separate").onclick = () => {
     if (wanted) return;
-    notesShown = false;
-    if (state.mode.value === "same") {
-      setMode("separate");
-    } else if (merging || !others().length) {
-      merging = false;
-      if (!others().length) setMode("same");
-    } else {
-      merging = true;
-    }
+    if (state.mode.value === "same") setMode("separate");
+    show("tabs");
+  };
+  $("mirrored").onclick = () => {
+    if (wanted) return;
+    view = "tabs";
+    explaining = state.mode.value !== "same";
     render();
-    if (merging) $("mergeYes").focus();
+    if (explaining) $("mirrorYes").focus();
   };
   $("here").onclick = () => choose("here");
-  $("mergeYes").onclick = () => {
-    merging = false;
+  $("mirrorYes").onclick = () => {
+    explaining = false;
     setMode("same");
+    $("mirrored").focus();
   };
-  $("mergeNo").onclick = () => {
-    merging = false;
-    render();
-    $("link").focus();
+  $("mirrorNo").onclick = () => {
+    show("tabs");
+    $("mirrored").focus();
   };
   $("showNotes").onclick = () => {
-    notesShown = !notesShown;
-    render();
-    if (notesShown) $("newNote").focus();
+    show(view === "notes" ? "tabs" : "notes");
+    if (view === "notes") $("newNote").focus();
   };
+  $("settings").onclick = () => show(view === "settings" ? "tabs" : "settings");
+  $("rename").onfocus = () => $("rename").select();
+  $("rename").onblur = () => setTimeout(render); // back to the name if it was left empty
+  $("rename").onkeydown = (event) => {
+    if (event.key === "Enter") $("rename").blur();
+  };
+  $("rename").onchange = async () => {
+    const name = $("rename").value.trim();
+    if (name && await act("rename", { name })) confirm($("rename").nextElementSibling, "edit");
+  };
+  $("show").onclick = () => reveal($("passphrase").type === "password");
+  $("passphrase").onfocus = () => $("passphrase").select();
+  $("copy").onclick = async () => {
+    await navigator.clipboard.writeText(account.passphrase);
+    confirm($("copy"), "copy");
+  };
+  $("disconnect").onclick = (event) => pressTwice(event, "disconnect", render, disconnect);
   $("noteList").addEventListener("focusout", () => setTimeout(render));
   $("add").onsubmit = (event) => {
     event.preventDefault();

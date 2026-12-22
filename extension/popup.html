@@ -9,21 +9,33 @@
 </head>
 <body>
   <main id="main" hidden>
+    <div id="asking" aria-live="polite"></div>
+
+    <div id="mode" role="group" hidden>
+      <button id="separate" type="button" data-t="separate"></button>
+      <button id="mirrored" type="button" data-t="mirrored" aria-controls="explain"></button>
+    </div>
+
     <header id="computers">
       <button id="here" type="button" class="computer"><span class="screen"></span><span class="name" data-t="here"></span></button>
-      <button id="link" type="button" role="switch" data-label="sameTabs"></button>
+      <div id="link"></div>
       <div id="others"></div>
     </header>
 
     <div id="problem" class="bad" role="alert" data-icon="alert" hidden>
       <span></span>
-      <button id="reconnect" type="button" class="bare" data-icon="key" data-label="settings"></button>
+      <button id="reconnect" type="button" class="bare" data-icon="key" data-label="passphrase"></button>
     </div>
 
     <div id="tabs">
-      <div id="merge" hidden>
-        <button id="mergeYes" type="button" class="primary"></button>
-        <button id="mergeNo" type="button" class="bare" data-icon="close" data-label="cancel"></button>
+      <div id="explain" hidden>
+        <svg viewBox="0 0 300 50" aria-hidden="true"><use href="mirror.svg#mirror"></use></svg>
+        <p data-t="mirrorWhat"></p>
+        <p id="mirrorNow"></p>
+        <div class="actions">
+          <button id="mirrorNo" type="button" class="bare" data-t="cancel"></button>
+          <button id="mirrorYes" type="button" class="primary" data-t="mirror"></button>
+        </div>
       </div>
 
       <div id="browse">
@@ -42,13 +54,31 @@
       </form>
       <ul id="noteList"></ul>
     </div>
+
+    <div id="options" hidden>
+      <label class="field" data-icon="computer">
+        <input id="rename" maxlength="40" autocomplete="off" spellcheck="false" data-label="name">
+        <span data-icon="edit"></span>
+      </label>
+      <div id="spare" hidden>
+        <label class="field" data-icon="key">
+          <input id="passphrase" type="password" readonly autocomplete="off" data-label="passphrase">
+          <button id="show" type="button" class="bare" data-icon="eye"></button>
+          <button id="copy" type="button" class="bare" data-icon="copy" data-label="copy"></button>
+        </label>
+        <p data-t="spareKey"></p>
+      </div>
+      <button id="addComputer" type="button" class="bare" data-icon="plus"><span data-t="addComputer"></span></button>
+      <button id="disconnect" type="button" class="bare"></button>
+    </div>
   </main>
 
   <footer id="footer" hidden>
+    <a class="bare" href="help.html" target="_blank" data-icon="help" data-label="help"></a>
     <a id="update" class="bare" target="_blank" rel="noreferrer" data-icon="download" data-label="update"
        href="https://github.com/Qiu2025/worktabs/releases/latest" hidden></a>
     <button id="showNotes" type="button" class="bare" data-label="notes" aria-pressed="false"></button>
-    <button id="settings" type="button" class="bare" data-icon="settings" data-label="settings"></button>
+    <button id="settings" type="button" class="bare" data-icon="settings" data-label="settings" aria-pressed="false"></button>
   </footer>
 </body>
 </html>
