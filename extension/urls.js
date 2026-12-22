@@ -1,0 +1,38 @@
+// A tab opened by syncing starts as a light "waiting" page that loads the real
+// address only when it is looked at, so a hundred tabs can open at once and no
+// site is visited unasked.
+const WAITING_PAGE = chrome.runtime.getURL("waiting.html");
+
+export function isSyncable(url) {
+  return typeof url === "string" && /^https?:\/\//i.test(url) && URL.canParse(url);
+}
+
+export function waitingUrl({ url, title }) {
+  return `${WAITING_PAGE}#${new URLSearchParams({ url, title: title || "" })}`;
+}
+
+export function readWaitingUrl(address) {
+  if (!address?.startsWith(`${WAITING_PAGE}#`)) return null;
+  const params = new URLSearchParams(address.slice(WAITING_PAGE.length + 1));
+  const url = params.get("url");
+  return isSyncable(url) ? { url, title: params.get("title") || "" } : null;
+}
+
+export function faviconUrl(url) {
+  return chrome.runtime.getURL(`/_favicon/?${new URLSearchParams({ pageUrl: url, size: "32" })}`);
+}
+
+// What syncing needs to know about a browser tab. `url` is null for a page that
+// is not synced, such as a browser page or a local file.
+export function describeTab(tab) {
+  const address = tab.pendingUrl || tab.url || "";
+  const waiting = readWaitingUrl(address);
+  return {
+    id: tab.id,
+    url: waiting ? waiting.url : isSyncable(address) ? address : null,
+    title: ((waiting ? waiting.title : tab.title) || "").slice(0, 300),
+    pinned: Boolean(tab.pinned),
+    loading: tab.status === "loading",
+    waiting: Boolean(waiting),
+  };
+}

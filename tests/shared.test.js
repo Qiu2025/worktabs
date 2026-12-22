@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { close, KEEP_CLOSED_MS, merge, observe, plan } from "../extension/shared.js";
+
+const isSyncable = (url) => /^https?:/.test(url);
+const EPOCH = 1000;
+let clock = 5000;
+let ids = 0;
+
+const tab = (id, url, more = {}) =>
+  ({ id, url, title: url, pinned: false, loading: false, waiting: false, ...more });
+
+// One computer. `tabs` are what its browser shows.
+function computer(tabs = []) {
+  const self = { shared: {}, links: {}, previous: [], tabs, joined: false };
+  let nextTab = 100;
+  self.round = (...others) => {
+    clock += 10;
+    const copies = others.map((other) => structuredClone(other.shared ?? other));
+    merge(self.shared, copies, clock, isSyncable);
+    const redundant = observe({
+      ...self, now: clock, joinedAt: self.joined ? 0 : EPOCH, newId: () => `id${ids++}`,
+    });
+    self.joined = true;
+    self.previous = [];
+    self.tabs = self.tabs.filter((t) => !redundant.includes(t.id));
+    const actions = plan(self);
+    for (const { id, entry } of actions.open) {
+      const opened = tab(nextTab++, entry.url, { waiting: true, pinned: entry.pinned });
+      self.tabs.push(opened);
+      self.links[opened.id] = {
+        id, url: entry.url, seen: entry.url, pinned: entry.pinned, waiting: true,
+      };
+    }
+    for (const id of actions.close) {
+      delete self.links[id];
+      self.tabs = self.tabs.filter((t) => t.id !== id);
+    }
+    for (const { tabId, entry } of actions.navigate) {
+      Object.assign(self.tabs.find((t) => t.id === tabId), { url: entry.url, waiting: true });
+      Object.assign(self.links[tabId], { url: entry.url, seen: entry.url, waiting: true });
+    }
+    for (const { tabId, entry } of actions.pin) {
+      self.tabs.find((t) => t.id === tabId).pinned = entry.pinned;
+      self.links[tabId].pinned = entry.pinned;
+    }
+    return actions;
+  };
+  self.userCloses = (url) => {
+    const target = self.tabs.find((t) => t.url === url);
+    close(self.shared, self.links[target.id].id, ++clock);
+    delete self.links[target.id];
+    self.tabs = self.tabs.filter((t) => t !== target);
+  };
+  self.at = (url) => self.tabs.find((t) => t.url === url);
+  self.urls = () => self.tabs.map((t) => t.url).sort();
+  return self;
+}
+
+const A = "https://a.example.com/";
+const B = "https://b.example.com/";
+const C = "https://c.example.com/";
+const D = "https://d.example.com/";
+
+function joined() {
+  const one = computer([tab(1, A), tab(2, B)]);
+  const two = computer([tab(1, B), tab(2, C)]);
+  one.round();
+  two.round(one);
+  one.round(two);
+  return [one, two];
+}
+
+test("joining opens the tabs of both, once", () => {
+  const [one, two] = joined();
+  assert.deepEqual(one.urls(), [A, B, C]);
+  assert.deepEqual(two.urls(), [A, B, C]);
+});
+
+test("computers that join at the same moment do not double a page", () => {
+  const one = computer([tab(1, A), tab(2, A)]);
+  const two = computer([tab(1, A)]);
+  one.round();
+  two.round();
+  one.round(two);
+  two.round(one);
+  assert.deepEqual(one.urls(), [A, A]);
+  assert.deepEqual(two.urls(), [A, A]);
+});
+
+test("joining late does not undo a move made since", () => {
+  const one = computer([tab(1, A)]);
+  one.round();
+  one.at(A).url = D;
+  one.round();
+  const two = computer([tab(1, A)]);
+  two.round();
+  one.round(two);
+  two.round(one);
+  assert.ok(one.urls().includes(D));
+  assert.deepEqual(one.urls(), two.urls());
+});
+
+test("closing, moving and pinning reach the other computer", () => {
+  const [one, two] = joined();
+  one.userCloses(A);
+  one.at(B).url = D;
+  one.at(C).pinned = true;
+  one.round();
+  two.round(one);
+  assert.deepEqual(two.urls(), [C, D]);
+  assert.equal(two.at(C).pinned, true);
+});
+
+test("missing data and missing tabs never close anything", () => {
+  const [one, two] = joined();
+  one.round({});
+  one.round();
+  assert.deepEqual(one.urls(), [A, B, C]);
+  one.tabs = [];
+  one.round();
+  one.round();
+  assert.deepEqual(one.urls(), [A, B, C]);
+  assert.deepEqual(two.round(one).close, []);
+});
+
+test("a move wins over an older close, a close over an older move", () => {
+  const [one, two] = joined();
+  one.userCloses(A);
+  two.at(A).url = D;
+  two.round();
+  one.round(two);
+  two.round(one);
+  assert.deepEqual(one.urls(), [B, C, D]);
+  assert.deepEqual(two.urls(), [B, C, D]);
+
+  two.at(D).url = A;
+  two.round();
+  one.userCloses(D);
+  one.round(two);
+  two.round(one);
+  assert.deepEqual(one.urls(), [B, C]);
+  assert.deepEqual(two.urls(), [B, C]);
+});
+
+test("a redirect on one computer stays there", () => {
+  const [one, two] = joined();
+  const opened = two.at(A);
+  Object.assign(opened, { url: "https://login.example.com/", waiting: false });
+  two.round(one);
+  one.round(two);
+  assert.deepEqual(one.urls(), [A, B, C]);
+});
+
+test("a restart keeps the tabs, restored or not, redirected or not", () => {
+  const [one, two] = joined();
+  Object.assign(two.at(A), { url: D, waiting: false });
+  two.round(one);
+  two.previous = Object.values(two.links).map(({ id, seen }) => ({ id, seen }));
+  two.links = {};
+  two.tabs = [tab(51, D), tab(52, B)]; // C was not restored
+  two.round(one);
+  assert.deepEqual(two.urls(), [B, C, D]);
+  assert.deepEqual(one.round(two).open, []);
+  assert.deepEqual(one.urls(), [A, B, C]);
+});
+
+test("a tab the browser restores late replaces the one waiting for it", () => {
+  const [one] = joined();
+  one.tabs.push(tab(60, C));
+  one.round();
+  assert.deepEqual(one.urls(), [A, B, C]);
+  assert.equal(one.at(C).id, 60);
+});
+
+test("a tab whose window is closing is neither closed nor reopened yet", () => {
+  const [one, two] = joined();
+  const { id } = one.at(A);
+  one.links[id].closing = clock;
+  one.tabs = one.tabs.filter((t) => t.id !== id);
+  assert.deepEqual(one.round().open, []);
+  assert.deepEqual(two.round(one).close, []);
+});
+
+test("closed tabs are forgotten only when no old copy still has them open", () => {
+  const [one, two] = joined();
+  const old = structuredClone(two.shared);
+  one.userCloses(A);
+  clock += KEEP_CLOSED_MS + 1;
+  one.round(old);
+  assert.deepEqual(one.urls(), [B, C]);
+  two.round(one);
+  one.round(two);
+  two.round(one);
+  assert.deepEqual(one.urls(), [B, C]);
+  assert.equal(Object.values(one.shared).filter((e) => e.closed).length, 0);
+});
+
+test("addresses that are not web pages are ignored", () => {
+  const one = computer([tab(1, A)]);
+  one.round({ x: { url: "javascript:alert(1)", t: 9e9 }, y: null, z: { url: B, t: "1" } });
+  assert.deepEqual(one.urls(), [A]);
+});
