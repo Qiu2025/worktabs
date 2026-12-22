@@ -1,17 +1,21 @@
 // The rules of "same tabs everywhere", as plain functions on plain data.
 //
-// `shared` maps an entry id to { url, title, pinned, t, closed? }. Every
+// `shared` maps an entry id to { url, title, pinned, win, t, closed? }. Every
 // computer knows all of them, and the entry with the latest `t` wins. A tab is
 // closed elsewhere only because its entry says `closed`, never because
 // something is missing.
+//
+// `win` names the window the tab is in, the same on every computer. `windows`
+// maps the browser's own id of a window here to that name.
 //
 // `links` maps a browser tab id to the entry it shows:
 //   id       the entry
 //   url      the entry's address when this tab last agreed with it
 //   seen     the address the tab really shows, which differs after a redirect
 //   pinned   as `url`, for pinning
+//   win      as `url`, for the window
 //   fresh    the tab has not shown yet where its page leads
-//   active   it was the tab being looked at in its window
+//   active   it was the tab being looked at
 //   closing  when its window was closed; it may be the browser quitting
 //   gone     the tab was missing once, with no word yet that it was closed
 //   kept     closed elsewhere, but its page asked the user before leaving
@@ -27,14 +31,18 @@ export const asText = (entry) => JSON.stringify(Object.entries(entry).sort(([a],
 const later = (a, b) => {
   if (a.t !== b.t) return a.t > b.t;
   if (a.closed || b.closed) return Boolean(a.closed && !b.closed);
+  // Computers that joined apart name their windows apart; one name must win for
+  // all the tabs in it. An older version gives none.
+  if (a.win !== b.win) return (a.win || "") > (b.win || "");
   return asText(a) > asText(b);
 };
 
 function clean(entry, isSyncable) {
   if (!entry || !Number.isFinite(entry.t)) return null;
   if (!isSyncable(entry.url) && !(entry.closed && entry.url === "")) return null;
-  const { url, title, pinned, t, closed } = entry;
+  const { url, title, pinned, win, t, closed } = entry;
   const result = { url, title: String(title || ""), pinned: Boolean(pinned), t };
+  if (win && typeof win === "string") result.win = win;
   if (closed) result.closed = true;
   return result;
 }
@@ -133,6 +141,53 @@ export function relinkByPlace({ shared, links, previous, tabs, restored }) {
 // What to keep of a link while its tab is away with the browser.
 export const remember = ({ id, seen, place }) => ({ id, seen, place });
 
+// Names the windows here. One that is new gets the name most of its tabs have,
+// such as after a restart, or else a new one.
+function nameWindows({ shared, links, tabs, windows, joining, newId }) {
+  const inside = Map.groupBy(tabs.filter((tab) => tab.url || links[tab.id]), (tab) => String(tab.windowId));
+  const entryOf = (tab) => shared[links[tab.id]?.id];
+  for (const id of Object.keys(windows)) {
+    if (!inside.get(id)?.some(entryOf)) delete windows[id];
+  }
+  const votes = [];
+  for (const [id, own] of inside) {
+    if (windows[id]) continue;
+    for (const [win, { length }] of Map.groupBy(own, (tab) => entryOf(tab)?.win)) {
+      // One page in common does not make two windows the same.
+      if (win && (!joining || length * 2 >= own.length)) votes.push({ id, win, length });
+    }
+  }
+  const taken = new Set(Object.values(windows));
+  for (const { id, win } of votes.sort((a, b) => b.length - a.length)) {
+    if (windows[id] || taken.has(win)) continue;
+    windows[id] = win;
+    taken.add(win);
+  }
+  for (const { win } of Object.values(shared)) taken.add(win);
+  for (const [id, own] of inside) {
+    if (windows[id] || !own.some(entryOf)) continue;
+    // Computers may name their windows apart, after an update or when joining at
+    // the same time. Named after the lowest of its entries, windows that are alike
+    // get the same name, and where one computer has several windows for what is in
+    // one on another, the higher names win, and those are of the several.
+    const first = own.map((tab) => links[tab.id]?.id).filter((key) => key && !shared[key].win).sort()
+      .find((key) => !taken.has(key));
+    windows[id] = first || newId();
+    taken.add(windows[id]);
+  }
+}
+
+// The browser's id of the window with that name, if there is one. A browser
+// that has just started shows one empty window; it is taken.
+export function windowNamed(win, windows, tabs) {
+  const known = Object.keys(windows).find((id) => windows[id] === win);
+  if (known) return Number(known);
+  const [id, ...more] = new Set(tabs.map((tab) => tab.windowId));
+  if (id === undefined || more.length || windows[id] || tabs.some((tab) => tab.url)) return null;
+  windows[id] = win;
+  return id;
+}
+
 // Brings `shared` and `links` up to date with the tabs that are open here.
 // `previous` lists the links from before a browser restart, which gives tabs
 // new ids. `joinedAt` is set the first time a computer joins a shared set, and
@@ -141,7 +196,8 @@ export const remember = ({ id, seen, place }) => ({ id, seen, place });
 // whether anyone is at this computer.
 // Returns ids of waiting tabs made redundant by another.
 export function observe({
-  shared, links, previous, tabs, now, joinedAt, newId, joinId = (url) => url, touched = new Set(), userHere = true,
+  shared, links, previous, windows, tabs, now, joinedAt, newId, joinId = (url) => url,
+  touched = new Set(), userHere = true,
 }) {
   const redundant = [];
   const present = new Map(tabs.map((tab) => [String(tab.id), tab]));
@@ -210,6 +266,8 @@ export function observe({
       const { id } = links[twin];
       delete links[twin];
       linkTo(tab, id);
+      // By hand, it is wanted here. A window the browser brings back is whole.
+      if (windows[tab.windowId]) links[tab.id].win = shared[id].win;
       redundant.push(Number(twin));
       continue;
     }
@@ -226,12 +284,25 @@ export function observe({
     shared[id] = { url: tab.url, title: tab.title, pinned: tab.pinned, t: joinedAt || now };
     linkTo(tab, id);
   }
+
+  nameWindows({ shared, links, tabs, windows, joining: Boolean(joinedAt), newId });
+  for (const tab of tabs) {
+    const link = links[tab.id];
+    const win = windows[tab.windowId];
+    if (!link || !win || shared[link.id].closed) continue;
+    shared[link.id].win ||= win;
+    link.win ||= win;
+    if (link.win !== win) {
+      change(shared[link.id], { win }, now);
+      link.win = win;
+    }
+  }
   return redundant;
 }
 
 // What has to happen to the tabs here to match `shared`.
 export function plan({ shared, links }) {
-  const actions = { open: [], close: [], navigate: [], pin: [] };
+  const actions = { open: [], close: [], navigate: [], pin: [], move: [] };
   const linked = new Set();
   for (const [key, link] of Object.entries(links)) {
     linked.add(link.id);
@@ -244,6 +315,7 @@ export function plan({ shared, links }) {
     }
     if (entry.url !== link.url) actions.navigate.push({ tabId, entry });
     if (entry.pinned !== link.pinned) actions.pin.push({ tabId, entry });
+    if (entry.win !== link.win) actions.move.push({ tabId, entry });
   }
   for (const [id, entry] of Object.entries(shared)) {
     if (!entry.closed && !linked.has(id)) actions.open.push({ id, entry });

@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { Cloud } from "./cloud.js";
 import "./chrome.js";
 import { arrange, moves, sorted } from "../extension/order.js";
-import { close, KEEP_CLOSED_MS, merge, observe, plan, relink, remember } from "../extension/shared.js";
+import { close, KEEP_CLOSED_MS, merge, observe, plan, relink, remember, windowNamed } from "../extension/shared.js";
 
 const { compose, fillIn, parse } = await import("../extension/files.js");
 
@@ -50,9 +50,9 @@ function world(count, skews) {
   const computers = Array.from({ length: count }, (_, i) => {
     const c = {
       i, name: `c${i}`, skew: skews[i], online: true, running: true, readyAt: 0, session: 0, tabs: [],
-      state: { mode: { value: "separate", t: 0 }, joined: false, shared: {}, order: { ids: [], t: 0 }, links: {},
+      state: { mode: { value: "separate", t: 0 }, joined: false, shared: {}, order: { ids: [], t: 0 }, links: {}, windows: {},
         previous: [], session: 0, others: {}, notes: {}, tombs: {}, tabs: [], sent: null },
-      store: {}, base: undefined, late: [], nextTab: 1,
+      store: {}, base: undefined, late: [], nextTab: 1, nextWindow: 1,
     };
     c.now = () => clock + c.skew;
     c.firstRound = () => { if (c.running) c.reconcile(); };
@@ -63,12 +63,14 @@ function world(count, skews) {
     };
     c.tab = (url, more = {}) => {
       const t = { id: c.nextTab++, url, title: url, pinned: false, loading: false,
-        waiting: false, active: true, window: 0, ...more };
+        waiting: false, active: true, windowId: c.tabs[0]?.windowId ?? c.nextWindow++, ...more };
       c.tabs.push(t);
       return t;
     };
     c.setMode = (mode) => Object.assign(c.state,
-      { mode: copy(mode), joined: false, tombs: {}, shared: {}, order: { ids: [], t: 0 }, links: {}, previous: [] });
+      { mode: copy(mode), joined: false, tombs: {}, shared: {}, order: { ids: [], t: 0 }, links: {}, windows: {}, previous: [] });
+    // The window opened before the one before, and so on, or a new one.
+    c.window = (k) => [...new Set(c.tabs.map((t) => t.windowId)), c.nextWindow++].at(-1 - (k % 4)) ?? c.tabs[0]?.windowId;
 
     // reconcile() and apply(). `kill` stops the worker after that many actions.
     c.reconcile = (kill = Infinity) => {
@@ -77,6 +79,7 @@ function world(count, skews) {
       if (state.session !== c.session) {
         state.previous.push(...Object.values(state.links).map(remember));
         state.links = {};
+        state.windows = {};
         state.session = c.session;
       }
       if (!c.tabs.length) return false;
@@ -90,7 +93,7 @@ function world(count, skews) {
       }
       const list = () => {
         state.tabs = c.tabs.filter((t) => isSyncable(t.url)).map((t) =>
-          ({ id: state.links[t.id]?.id, url: t.url, title: t.title, pinned: t.pinned, used: t.id }));
+          ({ id: state.links[t.id]?.id, url: t.url, title: t.title, pinned: t.pinned, used: t.id, win: t.windowId }));
         fillIn(state);
       };
       if (state.mode.value !== "same") {
@@ -109,15 +112,15 @@ function world(count, skews) {
         .filter((o) => o.mode.value === "same" && o.mode.t === state.mode.t);
       merge(shared, joined.map((o) => o.shared), now, isSyncable, links);
       const seen = view();
-      const redundant = observe({ shared, links, previous: state.previous, tabs: seen, now,
+      const redundant = observe({ shared, links, previous: state.previous, windows: state.windows, tabs: seen, now,
         joinedAt: state.joined || now - state.mode.t > KEEP_CLOSED_MS ? 0 : state.mode.t, newId: () => `id${n++}` });
       state.joined = true;
       state.previous = [];
       const windows = () => {
         const map = new Map();
         for (const t of c.tabs) if (state.links[t.id] && !shared[state.links[t.id].id].closed) {
-          if (!map.has(t.window)) map.set(t.window, []);
-          map.get(t.window).push({ id: state.links[t.id].id, pinned: t.pinned, tabId: t.id });
+          if (!map.has(t.windowId)) map.set(t.windowId, []);
+          map.get(t.windowId).push({ id: state.links[t.id].id, pinned: t.pinned, tabId: t.id });
         }
         return map;
       };
@@ -132,10 +135,15 @@ function world(count, skews) {
       if (actions.open.length) saved = but(copy, state);
       let left = kill;
       const step = () => left-- > 0;
+      const target = (win) => {
+        const known = windowNamed(win, state.windows, view());
+        if (known === null) state.windows[c.nextWindow] = win;
+        return known ?? c.nextWindow++;
+      };
       for (const { id, entry } of actions.open) {
         if (!step()) break;
-        const t = c.tab(entry.url, { waiting: true, title: entry.title, pinned: entry.pinned });
-        state.links[t.id] = { id, url: entry.url, seen: entry.url, pinned: entry.pinned, fresh: true };
+        const t = c.tab(entry.url, { waiting: true, title: entry.title, pinned: entry.pinned, windowId: target(entry.win) });
+        state.links[t.id] = { id, url: entry.url, seen: entry.url, pinned: entry.pinned, win: entry.win, fresh: true };
       }
       const gone = [...redundant, ...actions.close];
       if (gone.length && gone.length >= seen.length && !actions.open.length) c.tab("chrome://newtab");
@@ -154,18 +162,25 @@ function world(count, skews) {
         c.tabs.find((t) => t.id === tabId).pinned = entry.pinned;
         state.links[tabId].pinned = entry.pinned;
       }
+      for (const { tabId, entry } of actions.move) {
+        if (!step()) break;
+        const windowId = target(entry.win);
+        const t = c.tabs.find((x) => x.id === tabId);
+        c.tabs = [...c.tabs.filter((x) => x !== t), Object.assign(t, { windowId })];
+        state.links[tabId].win = entry.win;
+      }
       c.tabs.sort((a, b) => b.pinned - a.pinned); // as a browser keeps them
       for (const [w, window] of windows()) {
         const wanted = sorted(state.order.ids, window).map((id) => window.find((x) => x.id === id).tabId);
-        const mine = c.tabs.filter((t) => t.window === w);
+        const mine = c.tabs.filter((t) => t.windowId === w);
         for (const [tabId, index] of moves(mine.map((t) => t.id), wanted)) {
           mine.splice(index, 0, ...mine.splice(mine.findIndex((t) => t.id === tabId), 1));
           if (quiet) c.busy = "moves";
         }
-        c.tabs = [...c.tabs.filter((t) => t.window !== w), ...mine];
+        c.tabs = [...c.tabs.filter((t) => t.windowId !== w), ...mine];
       }
       updateOrder();
-      const did = actions.open.length + gone.length + actions.navigate.length + actions.pin.length;
+      const did = actions.open.length + gone.length + actions.navigate.length + actions.pin.length + actions.move.length;
       if (quiet && did) c.busy = actions;
       if (left < 0) {
         c.state = saved; // nothing was stored
@@ -225,11 +240,11 @@ function world(count, skews) {
       if (!c.running) return;
       if (b % 6 === 0) {
         opened.pool++;
-        c.tab(`https://pool.example/${a % 2}`, { window: b % 2 });
+        c.tab(`https://pool.example/${a % 2}`, { windowId: c.window(b) });
       } else {
         const lin = `u${n++}`;
         tabsOf.set(lin, {});
-        c.tab(`https://x.example/${lin}`, { window: b % 2 });
+        c.tab(`https://x.example/${lin}`, { windowId: c.window(b) });
       }
     },
     close(c, a) {
@@ -256,8 +271,9 @@ function world(count, skews) {
       if (t && !t.waiting && clock >= c.readyAt && lineage(t.url)) Object.assign(t, { url: `https://login.example/${lineage(t.url)}/${n++}`, active: false });
     },
     closeWindow(c, a) {
-      if (new Set(c.tabs.map((t) => t.window)).size < 2) return;
-      for (const t of c.tabs.filter((x) => x.window === a % 2)) {
+      const windows = [...new Set(c.tabs.map((t) => t.windowId))];
+      if (windows.length < 2) return;
+      for (const t of c.tabs.filter((x) => x.windowId === pick(windows, a))) {
         userClosed(t);
         removed(c, t, true);
       }
@@ -286,7 +302,9 @@ function world(count, skews) {
       const same = c.state.mode.value === "same";
       // Separate tabs that the browser does not restore are the browser's business.
       const restore = same ? a % 3 : 1;
-      const again = (t) => c.tab(t.url, { ...t, id: c.nextTab++ });
+      const shift = (c.nextWindow += 10);
+      c.nextWindow *= 2;
+      const again = (t) => c.tab(t.url, { ...t, id: c.nextTab++, windowId: t.windowId + shift });
       if (restore === 1) {
         c.left.forEach(again);
         c.reconcile();
@@ -295,7 +313,7 @@ function world(count, skews) {
           c.tabs[0].waiting = false;
         }
       } else if (restore === 2) {
-        c.late = c.left.filter((t) => !/pool|login/.test(t.url));
+        c.late = c.left.filter((t) => !/pool|login/.test(t.url)).map((t) => ({ ...t, windowId: t.windowId + shift }));
       }
       if (!c.tabs.length) c.tab("chrome://newtab");
     },
@@ -330,7 +348,7 @@ function world(count, skews) {
       c.start();
       c.name = `c${c.i}-${n++}`;
       c.state = { ...c.state, mode: { value: "separate", t: 0 }, joined: false, shared: {}, order: { ids: [], t: 0 },
-        links: {}, previous: [], others: {}, tombs: {}, sent: null };
+        links: {}, windows: {}, previous: [], others: {}, tombs: {}, sent: null };
       for (const t of c.tabs) t.waiting = false;
       w0.modes += 2;
       w0.left = true;
@@ -341,9 +359,16 @@ function world(count, skews) {
     move(c, a, b) {
       if (c.tabs.length) c.tabs.splice(b % c.tabs.length, 0, ...c.tabs.splice(a % c.tabs.length, 1));
     },
+    toWindow(c, a, b) {
+      if (c.tabs.length) pick(c.tabs, a).windowId = c.window(b);
+    },
     wait(c, a) { clock += [500, 3000, 12_000, 60_000][a % 4]; },
     day(c, a) { if (a % 2 === 0) clock += 25 * 3_600_000; },
-    month(c, a) { if (a % 4 === 0) clock += KEEP_CLOSED_MS + 3_600_000; },
+    month(c, a) {
+      if (a % 4) return;
+      clock += KEEP_CLOSED_MS + 3_600_000;
+      w0.months = true;
+    },
   };
 
   function settle() {
@@ -376,13 +401,23 @@ function world(count, skews) {
       for (const lin of new Set(c.tabs.map((t) => lineage(t.url)).filter(Boolean))) {
         const copies = c.tabs.filter((t) => lineage(t.url) === lin);
         // Choosing the mode again joins whatever each computer shows at that time.
-        if (copies.length > 1 && w0.modes < 2) return `doubled on ${c.name}: ${copies.map((t) => t.url)}`;
+        // That a tab was closed is forgotten after a month. A computer away for longer
+        // brings it back, next to one that a restarted browser restored.
+        if (copies.length > 1 && w0.modes < 2 && !w0.months) return `doubled on ${c.name}: ${copies.map((t) => t.url)}`;
       }
       const pool = c.tabs.filter((t) => t.url.includes("pool")).length;
       // Computers that left and joined again apart from each other bring their own.
       if (pool > opened.pool && !w0.left) return `pool pages multiplied: ${pool} of ${opened.pool}`;
+      const windowOf = new Map();
       for (const t of c.tabs) {
         const link = c.state.links[t.id];
+        if (link && isSyncable(t.url)) {
+          const { win } = c.state.shared[link.id];
+          if (!win) return `no window: ${c.name} ${t.url}`;
+          if ((windowOf.get(win) ?? t.windowId) !== t.windowId) return `a window is spread over two on ${c.name}`;
+          if (![...windowOf].every(([w, id]) => (w === win) === (id === t.windowId))) return `two windows are one on ${c.name}`;
+          windowOf.set(win, t.windowId);
+        }
         const entry = link && c.state.shared[link.id];
         if (entry && isSyncable(t.url) && t.url !== entry.url && !(t.url + entry.url).includes("login")) {
           return `${c.name} shows ${t.url}, the set has ${entry.url}`;
@@ -414,7 +449,7 @@ function run({ count, skews, script }) {
   }
 }
 
-const WEIGHTS = { open: 8, close: 5, navigate: 5, look: 5, pin: 2, selfMove: 3, move: 4, closeWindow: 2,
+const WEIGHTS = { open: 8, close: 5, navigate: 5, look: 5, pin: 2, selfMove: 3, move: 4, toWindow: 4, closeWindow: 2,
   quit: 3, launch: 5, late: 3, mode: 3, network: 3, start: 6, finish: 8, sync: 12, kill: 2, leave: 1, wipe: 1, wait: 8, day: 1, month: 1 };
 const BAG = Object.entries(WEIGHTS).flatMap(([op, w]) => Array(w).fill(op));
 
