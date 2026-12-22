@@ -461,6 +461,8 @@ const round = (force) => withState(async (state, account) => {
   const wait = (state.sent?.at || 0) + MIN_INTERVAL_MS - now;
   if (outgoing && !force && wait > 0 && wait <= MIN_INTERVAL_MS) {
     syncSoon(wait);
+    // Not tried again yet, so there is still too much.
+    if (state.error === "large") problem ??= new SyncError("large");
   } else if (outgoing) {
     const rev = crypto.randomUUID().slice(0, 8);
     const text = await encrypt(key, fileName(computerId), outgoing.data);

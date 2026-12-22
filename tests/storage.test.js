@@ -30,6 +30,7 @@ test("the list is shared: adding, ticking, rewriting and deleting", async () => 
   await one.panel.waitForSelector(".note.done [aria-label='buy milk']");
   await one.panel.hover(".note.done");
   await one.panel.click(".note.done button");
+  await one.panel.click(".note.done .armed");
   await one.panel.waitForFunction(() => document.querySelectorAll(".note").length === 1);
   await one.sync();
   await two.sync();
@@ -60,6 +61,14 @@ test("too much for Chrome sync is said, and goes by itself when there is room", 
   }, names);
   await one.open("eta");
   await one.ask({ type: "sync" });
+  assert.equal((await one.state()).error, "large");
+  // Something arrives right after a write. The next one waits, still with too much.
+  await one.patch("local", "state", { sent: { ...(await one.state()).sent, at: Date.now() } });
+  await one.panel.evaluate(async (name) => {
+    const { [name]: text } = await chrome.storage.sync.get(name);
+    await chrome.storage.sync.set({ [name]: text.replaceAll("x", "y") });
+  }, names[0]);
+  await one.panel.waitForTimeout(3_000);
   assert.equal((await one.state()).error, "large");
   assert.equal(await one.badge(), "!");
   await one.panel.evaluate((list) => chrome.storage.sync.remove(list), names);

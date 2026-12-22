@@ -1,6 +1,6 @@
 import { icon } from "./icons.js";
 import { generate, STRONG, strength } from "./passphrase.js";
-import { ask, errorText, label, matchVersions, prepare, t } from "./ui.js";
+import { ask, errorText, isArmed, label, matchVersions, prepare, pressTwice, t } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const SYSTEMS = { win: "Windows", mac: "Mac", linux: "Linux", cros: "ChromeOS" };
@@ -16,23 +16,24 @@ function setBusy(busy) {
   $("connect").replaceChildren(...(busy ? [icon("sync")] : []), t("connect"));
 }
 
-// Turns red at the first press and acts at the second.
 function askTwice(button, text, textSure, act) {
-  const show = (sure) => {
-    button.classList.toggle("bad", sure);
-    button.querySelector("span").textContent = sure ? textSure : text;
+  const show = () => {
+    button.classList.toggle("armed", isArmed(button));
+    button.querySelector("span").textContent = isArmed(button) ? textSure : text;
   };
-  show(false);
-  button.onclick = async (event) => {
-    if (event.detail > 1) return; // a double-click is one press
-    if (!button.classList.contains("bad")) return show(true);
-    show(false);
+  show();
+  button.onclick = (event) => pressTwice(event, button, show, async () => {
     button.disabled = true;
     button.classList.add("busy");
-    await act().catch((error) => showProblem(error.message));
+    let worked = true;
+    await act().catch((error) => {
+      worked = false;
+      showProblem(error.message);
+    });
     button.classList.remove("busy");
     button.disabled = false;
-  };
+    return worked;
+  });
 }
 
 async function render() {
@@ -99,7 +100,9 @@ $("form").onsubmit = async (event) => {
   setBusy(false);
 };
 
-$("rename").onkeydown = (event) => event.key === "Enter" && $("rename").blur();
+$("rename").onkeydown = (event) => {
+  if (event.key === "Enter") $("rename").blur();
+};
 $("rename").onchange = async () => {
   const name = $("rename").value.trim();
   if (name) await ask("rename", { name });

@@ -30,6 +30,36 @@ export function iconButton(name, text, onclick) {
   return button;
 }
 
+// What removes something is pressed twice: the first press arms it, and anything
+// but a second one disarms it. `show` draws the change, `act` returns false if
+// it failed, which leaves it armed.
+let armed = null;
+export const isArmed = (id) => armed?.id === id;
+
+function arm(next) {
+  const { show } = next || armed;
+  armed = next;
+  show();
+}
+
+export async function pressTwice(event, id, show, act) {
+  if (event.detail > 1) return; // a double-click is one press
+  if (!isArmed(id)) return arm({ id, show });
+  arm(null);
+  if (await act() === false) arm({ id, show });
+}
+
+for (const type of ["click", "focusin", "keydown", "blur"]) {
+  addEventListener(type, (event) => {
+    if (!armed) return;
+    if (type === "keydown") {
+      if (event.key !== "Escape") return;
+      event.preventDefault(); // it would close the popup
+    } else if (type === "blur" ? event.target !== window : event.target.closest?.(".armed")) return;
+    arm(null);
+  }, true);
+}
+
 // Asks the background to do something. Throws an error whose message can be
 // shown as it is.
 export async function ask(type, values = {}) {

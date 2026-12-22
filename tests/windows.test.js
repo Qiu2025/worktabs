@@ -19,7 +19,14 @@ test("separate tabs: the other computer's are listed by window, and one window o
   assert.deepEqual((await two.panel.locator(".frame").allTextContents()).sort(), ["2", "3"]);
   if (shots) await two.panel.screenshot({ path: join(shots, "windows.png") });
   const row = two.panel.locator(".windowRow", { has: two.panel.locator(".frame", { hasText: "3" }) });
-  if (await row.locator(".window").getAttribute("aria-expanded") === "false") await row.locator(".window").click();
+  assert.equal(await two.panel.locator(".window[aria-expanded=false]").count(), 2);
+  assert.equal(await two.panel.locator("#heading button").count(), 1, "everything opens at once");
+  // Windows and the single tab next to them begin at the same place.
+  const titles = await two.panel.locator("#list .tab span:last-child").evaluateAll((nodes) =>
+    nodes.map((node) => Math.round(node.getBoundingClientRect().x)));
+  assert.equal(titles.length, 3);
+  assert.equal(new Set(titles).size, 1);
+  await row.locator(".window").click();
   assert.equal(await two.panel.locator(".together:has-text('hotel')").count(), 1);
   await row.locator(".bare").click();
   await until(async () => (await two.tabs()).length === 3, "it did not open");
