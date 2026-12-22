@@ -11,6 +11,15 @@ export function isSyncable(url) {
     /^https?:\/\//i.test(url) && URL.canParse(url);
 }
 
+// When a network looks busy, Google shows a check in place of the page. What the
+// tab is about is still that page, and other computers may see it at once.
+function behindCheck(address) {
+  const { hostname, pathname, searchParams } = new URL(address);
+  const isCheck = /(^|\.)google\.([a-z]{2,3}|com?\.[a-z]{2})$/.test(hostname) && pathname.startsWith("/sorry/");
+  const page = isCheck && searchParams.get("continue");
+  return isSyncable(page) ? page : address;
+}
+
 // A name and password in the address stay on this computer.
 function withoutLogin(address) {
   const url = new URL(address);
@@ -43,7 +52,7 @@ export function describeTab(tab) {
     id: tab.id,
     windowId: tab.windowId,
     index: tab.index,
-    url: waiting ? waiting.url : isSyncable(address) ? withoutLogin(address) : null,
+    url: waiting ? waiting.url : isSyncable(address) ? withoutLogin(behindCheck(address)) : null,
     title: ((waiting ? waiting.title : tab.title) || "").slice(0, 100),
     pinned: Boolean(tab.pinned),
     active: Boolean(tab.active),

@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 
 export async function startServer() {
-  const self = { visits: [], redirects: {}, askedForVersion: [] };
+  const self = { visits: [], redirects: {}, askedForVersion: [], loading: 0, most: 0 };
   const server = createServer(async (request, response) => {
     const { pathname } = new URL(request.url, "http://localhost");
     if (pathname.startsWith("/page/")) {
@@ -15,6 +15,11 @@ export async function startServer() {
       response.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
       });
+      if (name.startsWith("slow")) {
+        self.most = Math.max(self.most, ++self.loading);
+        await new Promise((done) => setTimeout(done, 300));
+        self.loading--;
+      }
       // Like a page with an endless stream in it.
       if (name.startsWith("endless")) return response.write(`<title>Page ${name}</title>`);
       return response.end(`<title>Page ${name}</title><h1>${name}</h1>`);

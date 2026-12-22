@@ -117,7 +117,7 @@
     "message": "Press again to delete the synced data"
   },
   "stepSync": {
-    "message": "Same Google account, Chrome sync on"
+    "message": "Same Google account, sync on"
   },
   "stepInstall": {
     "message": "Install Worktabs there"

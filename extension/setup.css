@@ -9,6 +9,7 @@ meter::-webkit-meter-inner-element, meter::-webkit-meter-bar { height: 3px; bord
 meter::-webkit-meter-optimum-value { border-radius: 2px; background: var(--accent); }
 meter::-webkit-meter-suboptimum-value, meter::-webkit-meter-even-less-good-value { border-radius: 2px; background: var(--dim); }
 .note { margin: 6px 12px 0; color: var(--dim); font-size: 13px; }
+.field > span { display: flex; pointer-events: none; }
 #connect { min-height: 46px; margin-top: 6px; }
 #disconnect, #startOver { justify-self: center; }
 .joining :is(#generate, #length), form:not(.joining) #startOver { display: none; }

@@ -176,3 +176,18 @@ test("same tabs: a closed tab can be brought back", async () => {
   await two.sync();
   assert.ok((await two.tabs()).includes("beta"));
 });
+
+test("disconnecting loads the waiting tabs a few at a time", async () => {
+  const names = Array.from({ length: 9 }, (_, i) => `slow-${i}`);
+  await Promise.all(names.map((name) => one.open(name)));
+  await one.sync();
+  await two.sync();
+  const tabs = await two.tabs();
+  assert.ok(names.every((name) => tabs.includes(name)));
+  web.most = 0;
+  assert.equal((await two.ask({ type: "disconnect" })).error, undefined);
+  assert.ok(web.most > 0 && web.most <= 4, `${web.most} at once`);
+  assert.deepEqual(await two.tabs(), tabs);
+  assert.equal(await two.panel.evaluate(async () =>
+    (await chrome.tabs.query({})).filter((tab) => tab.url.includes("waiting.html")).length), 0);
+});
