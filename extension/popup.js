@@ -9,7 +9,7 @@ const SEARCH_FROM = 8; // fewer tabs than this are seen at a glance
 const $ = (id) => document.getElementById(id);
 
 let account, state, update;
-let chosen = null; // the computer whose tabs are listed
+let chosen = null; // the computer whose tabs are listed, or "here"
 let removing = null; // the computer whose bin was pressed once
 let merging = false; // the chain was pressed, not yet confirmed
 let notesShown = false;
@@ -112,23 +112,31 @@ function mergedCount() {
   return [...most.values()].reduce((sum, n) => sum + n, 0);
 }
 
+// What was closed is still there after leaving the tabs that are shared.
+const closedTabs = () => Object.entries({ ...state.closed, ...state.shared })
+  .filter(([, entry]) => entry.closed && entry.url).sort(([, a], [, b]) => b.t - a.t);
+
+function choose(id) {
+  chosen = chosen === id ? null : id;
+  notesShown = false;
+  removing = null;
+  $("search").value = "";
+  render();
+}
+
 function renderComputers(same) {
   const linked = same || merging;
   $("computers").classList.toggle("linked", linked);
   $("link").setAttribute("aria-checked", linked);
   draw("link", null, [icon(linked ? "link" : "unlink")]);
   $("here").firstChild.textContent = state.tabs.length;
+  $("here").disabled = same || !others().length || !closedTabs().length;
+  $("here").setAttribute("aria-pressed", chosen === "here");
   const { scrollTop } = $("others");
   const readable = others().map(([id, other]) => {
     const button = element("button", {
       type: "button", className: "computer", title: other.name,
-      onclick: () => {
-        chosen = chosen === id ? null : id;
-        notesShown = false;
-        removing = null;
-        $("search").value = "";
-        render();
-      },
+      onclick: () => choose(id),
     }, element("span", { className: "screen", textContent: other.tabs.length }),
     element("span", { className: "name", textContent: other.name }));
     button.setAttribute("aria-pressed", id === chosen);
@@ -190,8 +198,7 @@ function closedRows(closed, reopen) {
 }
 
 function renderList(same) {
-  const closed = Object.entries(state.shared)
-    .filter(([, entry]) => entry.closed && entry.url).sort(([, a], [, b]) => b.t - a.t);
+  const closed = closedTabs();
   const query = $("search").value.trim().toLowerCase();
   const matches = ({ url, title }) => `${title}\n${url}`.toLowerCase().includes(query);
   const reopen = ([id, entry]) => row(entry, ago(entry.t), () => act("reopen", { ids: [id] }));
@@ -204,7 +211,7 @@ function renderList(same) {
       ? [...state.tabs.filter(matches).map((tab) => show(tab)),
         ...closed.filter(([, entry]) => matches(entry)).map(reopen)]
       : others().flatMap(([, other]) => other.tabs.filter(matches).map((tab) => show(tab, other.name)));
-  } else if (chosen) {
+  } else if (chosen && chosen !== "here") {
     heading = computerHeading(chosen);
     // What was looked at there last comes first.
     rows = state.others[chosen].tabs.toSorted((a, b) => (b.used || 0) - (a.used || 0))
@@ -265,7 +272,7 @@ function render() {
   const same = (wanted || state.mode.value) === "same";
   if (same !== wasSame) chosen = null;
   wasSame = same;
-  if (!state.others[chosen]) chosen = null;
+  if (chosen === "here" ? !closedTabs().length : !state.others[chosen]) chosen = null;
   if (!chosen && !same) chosen = others()[0]?.[0] || null;
 
   // Replacing what has the focus would throw a keyboard user back to the top.
@@ -292,7 +299,7 @@ function render() {
 async function load() {
   ({ account, state, update } = await chrome.storage.local.get(["account", "state", "update"]));
   // An older version may have left a state without these.
-  state = { unreadable: [], notes: {}, ...state };
+  state = { unreadable: [], notes: {}, closed: {}, ...state };
   if (state.lastSync > actionError?.at) actionError = null;
   if (account && state.mode) render();
 }
@@ -322,6 +329,7 @@ if (!account) {
     render();
     if (merging) $("mergeYes").focus();
   };
+  $("here").onclick = () => choose("here");
   $("mergeYes").onclick = () => {
     merging = false;
     setMode("same");

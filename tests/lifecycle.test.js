@@ -58,6 +58,9 @@ test("same tabs: tabs closed with their window come back together, everywhere", 
 });
 
 test("going back to separate tabs closes nothing, and tabs stop following", async () => {
+  await one.onTab("zeta", "close");
+  await one.sync();
+  await two.sync();
   const tabs = await two.tabs();
   await one.popup();
   await one.panel.click("#link");
@@ -71,6 +74,15 @@ test("going back to separate tabs closes nothing, and tabs stop following", asyn
   await one.sync();
   await two.sync();
   assert.deepEqual(await two.tabs(), tabs);
+});
+
+test("what was closed while the tabs were the same can still be opened", async () => {
+  await one.popup();
+  await one.panel.click("#here");
+  await one.panel.click("#list .tab:has-text('zeta')");
+  await until(async () => (await one.tabs()).includes("zeta"), "it did not open");
+  await until(async () => !Object.values((await one.state()).closed)
+    .some(({ url }) => url.endsWith("/zeta")), "it is still listed as closed");
 });
 
 test("tabs that were still waiting survive an update of the extension", async () => {
