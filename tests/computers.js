@@ -161,7 +161,8 @@ export function useTwoComputers(prepare) {
 export async function connectBoth(mode, ...names) {
   for (const name of names) await one.open(name);
   assert.equal(await one.connect(), "");
-  assert.equal(await two.connect(), "");
+  const { value: code } = await one.ask({ type: "invite" });
+  assert.equal(await two.connect(PASSPHRASE, code), "");
   await one.sync();
   if (mode === "same") {
     assert.equal((await one.ask({ type: "mode", value: "same" })).error, undefined);

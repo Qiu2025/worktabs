@@ -1,3 +1,4 @@
+import { isCode } from "./crypto.js";
 import { icon } from "./icons.js";
 import { generate, STRONG, strength } from "./passphrase.js";
 import { ask, errorText, label, prepare, t } from "./ui.js";
@@ -31,6 +32,11 @@ async function render() {
   if (account) $("rename").value = account.name;
   $("name").value ||= account?.name || SYSTEMS[(await chrome.runtime.getPlatformInfo()).os] || "";
   askTwice(false);
+  showInvite(false);
+}
+
+function showInvite(copied) {
+  $("invite").replaceChildren(icon(copied ? "check" : "copy"), t(copied ? "copied" : "invite"));
 }
 
 prepare();
@@ -42,6 +48,8 @@ $("passphrase").oninput = () => {
   $("length").value = value;
   $("passphrase").setCustomValidity(value < STRONG ? t("tooWeak") : "");
 };
+// A code brings the token along, and the passphrase exists already.
+$("token").oninput = () => $("form").classList.toggle("joining", isCode($("token").value.trim()));
 function reveal(visible) {
   $("passphrase").type = visible ? "text" : "password";
   $("show").setAttribute("aria-pressed", visible);
@@ -67,6 +75,7 @@ $("form").onsubmit = async (event) => {
     });
     $("form").reset();
     $("passphrase").oninput();
+    $("token").oninput();
     reveal(false);
     await render();
   } catch (error) {
@@ -79,6 +88,15 @@ $("rename").onchange = async () => {
   const name = $("rename").value.trim();
   if (name) await ask("rename", { name });
   await render();
+};
+
+$("invite").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(await ask("invite"));
+    showInvite(true);
+  } catch (error) {
+    showProblem(error.message);
+  }
 };
 
 $("disconnect").onclick = async () => {

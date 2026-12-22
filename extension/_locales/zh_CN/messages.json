@@ -45,7 +45,7 @@
     "message": "设置"
   },
   "token": {
-    "message": "GitHub 令牌"
+    "message": "GitHub 令牌，或其他电脑的连接码"
   },
   "tokenCreate": {
     "message": "创建令牌"
@@ -121,5 +121,11 @@
   },
   "removeNote": {
     "message": "删除"
+  },
+  "invite": {
+    "message": "复制连接码，添加电脑"
+  },
+  "copied": {
+    "message": "已复制，去另一台电脑粘贴"
   }
 }

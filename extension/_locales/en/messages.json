@@ -45,7 +45,7 @@
     "message": "Settings"
   },
   "token": {
-    "message": "GitHub token"
+    "message": "GitHub token, or a code from another computer"
   },
   "tokenCreate": {
     "message": "Create token"
@@ -121,5 +121,11 @@
   },
   "removeNote": {
     "message": "Delete"
+  },
+  "invite": {
+    "message": "Copy code for another computer"
+  },
+  "copied": {
+    "message": "Copied. Paste it on the other computer."
   }
 }
