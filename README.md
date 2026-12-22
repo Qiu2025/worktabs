@@ -22,7 +22,8 @@ GitHub, but few people use it yet.
   first in its list. `Alt+W` opens Worktabs.
 - Keep your data yours: it is stored in a secret gist of your own GitHub account,
   encrypted before it leaves your computer. The project runs no server.
-- Keep one list of notes and tasks, the same on every computer.
+- Keep one list of notes and tasks, the same on every computer. The page you are
+  on can go on it with one press, and opens from there anywhere.
 - Load a synced tab only when you look at it, and list recently closed tabs so
   you can bring them back.
 

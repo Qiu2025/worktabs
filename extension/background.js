@@ -119,7 +119,7 @@ async function reconcile(state, account) {
   for (const other of Object.values(state.others)) {
     if (other.mode.t > state.mode.t) setMode(state, other.mode);
   }
-  mergeNotes(state.notes, Object.values(state.others).map((other) => other.notes), now);
+  mergeNotes(state.notes, Object.values(state.others).map((other) => other.notes), now, isSyncable);
 
   if (state.reopen) {
     state.reopen = false;
@@ -703,8 +703,9 @@ const requests = {
     return sync(true);
   },
 
-  async note({ id, text, done }) {
-    await withState((state) => editNote(state.notes, id, { text, done }, Date.now()));
+  async note({ id, text, url, done }) {
+    if (url !== undefined && !isSyncable(url)) throw new SyncError("internal");
+    await withState((state) => editNote(state.notes, id, { text, url, done }, Date.now()));
     syncSoon();
   },
 
