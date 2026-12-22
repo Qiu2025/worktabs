@@ -108,7 +108,7 @@ test("one that is turned away says so, and may ask again or stop", async () => {
   assert.deepEqual((await one.state()).asking, []);
   await two.exchange();
   await seen("problem");
-  assert.match(await two.panel.textContent("#problem"), /refused/);
+  assert.match(await two.panel.textContent("#problem"), /declined/);
   await shoot(two, "turned-away");
   assert.equal(await two.account(), undefined);
   await two.sync();
@@ -149,7 +149,7 @@ test("the passphrase does instead, when no other computer is at hand", async () 
   await two.panel.fill("#passphrase", "not the same phrase");
   await two.panel.click("#connect");
   await seen("problem");
-  assert.match(await two.panel.textContent("#problem"), /Not the passphrase/);
+  assert.match(await two.panel.textContent("#problem"), /Incorrect passphrase/);
   await two.panel.click("#cancel");
   await seen("waiting");
   await two.panel.click("#usePassphrase");
