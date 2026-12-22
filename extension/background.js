@@ -5,7 +5,7 @@ import { compose, fillIn, parse } from "./files.js";
 import { editNote, mergeNotes } from "./notes.js";
 import { arrange, moves, sorted } from "./order.js";
 import {
-  change, close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember,
+  change, close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember, windowNamed,
 } from "./shared.js";
 import { checkForUpdate, VERSION } from "./update.js";
 import { describeTab, isSyncable, readWaitingUrl, waitingUrl } from "./urls.js";
@@ -34,6 +34,7 @@ const freshState = () => ({
   closed: {}, // from shared sets that were left, to open them again
   notes: {},
   links: {},
+  windows: {}, // the shared names of those here; see shared.js
   previous: [],
   session: null,
   tabs: [], // open here
@@ -83,6 +84,8 @@ async function normalWindows() {
   return chrome.windows.getAll({ windowTypes: ["normal"] });
 }
 
+const allTabs = async () => (await chrome.tabs.query({ windowType: "normal" })).map(describeTab);
+
 // Brings the state, the tabs here and the other computers' data together.
 // Returns whether the tabs here could be read.
 async function reconcile(state) {
@@ -90,6 +93,7 @@ async function reconcile(state) {
   if (state.session !== session.id) {
     state.previous.push(...Object.values(state.links).map(remember));
     state.links = {};
+    state.windows = {};
     state.session = session.id;
     state.reopen = true;
     state.restored = null;
@@ -98,8 +102,7 @@ async function reconcile(state) {
   // Without a window there is nothing to compare with, and nothing may change:
   // these tabs come back with the next window.
   if (!(await normalWindows()).length) return false;
-  const query = async () => (await chrome.tabs.query({ windowType: "normal" })).map(describeTab);
-  let tabs = await query();
+  let tabs = await allTabs();
   const now = Date.now();
   state.restored ??= tabs.map((tab) => tab.id);
   settle(state, tabs, now);
@@ -123,8 +126,9 @@ async function reconcile(state) {
     const { startup } = await chrome.storage.session.get("startup");
     if (!startup && state.mode.value === "separate") {
       const open = new Set(tabs.map((tab) => tab.url));
-      await openWaiting(state.waiting.filter((tab) => !open.has(tab.url)));
-      tabs = await query();
+      const windows = Object.fromEntries(tabs.map(({ windowId }) => [windowId, windowId]));
+      await openWaiting(state.waiting.filter((tab) => !open.has(tab.url)), windows);
+      tabs = await allTabs();
     }
   }
 
@@ -147,7 +151,7 @@ async function reconcile(state) {
     const addresses = state.joined ? [] : tabs.map((tab) => tab.url).filter(Boolean);
     const joinIds = new Map(await Promise.all(addresses.map(async (url) => [url, await shortId(url)])));
     const redundant = observe({
-      shared, links, previous: state.previous, tabs, now,
+      shared, links, previous: state.previous, windows: state.windows, tabs, now,
       // In an old set, a tab closed long ago must not claim one open here.
       joinedAt: state.joined || now - state.mode.t > KEEP_CLOSED_MS ? 0 : state.mode.t,
       newId: () => toShort(crypto.getRandomValues(new Uint8Array(9))),
@@ -164,15 +168,16 @@ async function reconcile(state) {
     if (latest !== state.order) state.order = latest;
     else updateOrder(state, tabs, now);
     await apply(state, redundant, tabs);
-    tabs = await query();
+    tabs = await allTabs();
     await putInOrder(state, tabs);
-    updateOrder(state, tabs = await query(), now);
+    updateOrder(state, tabs = await allTabs(), now);
   }
 
   const syncable = tabs.filter((tab) => tab.url);
-  state.tabs = syncable.map(({ id, url, title, pinned, used }) =>
-    ({ id: state.links[id]?.id, url, title, pinned, used }));
-  state.waiting = syncable.filter((tab) => tab.waiting).map(({ url, title }) => ({ url, title }));
+  state.tabs = syncable.map(({ id, windowId, url, title, pinned, used }) =>
+    ({ id: state.links[id]?.id, url, title, pinned, used, win: windowId }));
+  state.waiting = syncable.filter((tab) => tab.waiting)
+    .map(({ url, title, pinned, windowId }) => ({ url, title, pinned, win: windowId }));
   fillIn(state);
   return true;
 }
@@ -188,7 +193,7 @@ function setMode(state, mode) {
     .sort(([, a], [, b]) => b.t - a.t).slice(0, KEPT_CLOSED));
   Object.assign(state, {
     mode: { value: mode.value, t: mode.t }, joined: false, tombs: {},
-    shared: {}, order: { ids: [], t: 0 }, links: {}, previous: [],
+    shared: {}, order: { ids: [], t: 0 }, links: {}, windows: {}, previous: [],
   });
 }
 
@@ -198,13 +203,32 @@ const attempt = (promise) => promise.catch((error) => {
   return null;
 });
 
-async function openWaiting(entries) {
-  const target = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+// Puts a new tab, or one that is open, into the window with that name. A window
+// that has to be opened for it must not get in the way of what the user does.
+async function putInWindow(win, windows, { tabId, url, pinned }) {
+  const windowId = win ? windowNamed(win, windows, await allTabs())
+    : (await chrome.windows.getLastFocused({ windowTypes: ["normal"] })).id;
+  if (windowId !== null && !tabId) {
+    return attempt(chrome.tabs.create({ windowId, url, pinned, active: false }));
+  }
+  let tab;
+  if (windowId !== null) {
+    tab = await attempt(chrome.tabs.move(tabId, { windowId, index: -1 }));
+  } else {
+    const window = await attempt(chrome.windows.create({ ...(tabId ? { tabId } : { url }), focused: false }));
+    if (window) windows[window.id] = win;
+    tab = window?.tabs[0];
+  }
+  // Changing windows unpins a tab.
+  if (tab && pinned) await attempt(chrome.tabs.update(tab.id, { pinned }));
+  return tab;
+}
+
+async function openWaiting(entries, windows) {
   const opened = [];
   for (const entry of entries) {
-    opened.push(await attempt(chrome.tabs.create({
-      windowId: target.id, url: waitingUrl(entry), pinned: Boolean(entry.pinned), active: false,
-    })));
+    opened.push(await putInWindow(entry.win, windows,
+      { url: waitingUrl(entry), pinned: Boolean(entry.pinned) }));
   }
   return opened;
 }
@@ -265,11 +289,11 @@ async function apply(state, redundant, tabs) {
   }
   const place = new Map(state.order.ids.map((id, i) => [id, i]));
   actions.open.sort((a, b) => (place.get(a.id) ?? 1e9) - (place.get(b.id) ?? 1e9));
-  const opened = await openWaiting(actions.open.map(({ entry }) => entry));
+  const opened = await openWaiting(actions.open.map(({ entry }) => entry), state.windows);
   actions.open.forEach(({ id, entry }, i) => {
     if (opened[i]) {
       state.links[opened[i].id] = {
-        id, url: entry.url, seen: entry.url, pinned: entry.pinned, fresh: true,
+        id, url: entry.url, seen: entry.url, pinned: entry.pinned, win: entry.win, fresh: true,
       };
     }
   });
@@ -298,6 +322,10 @@ async function apply(state, redundant, tabs) {
     if (await attempt(chrome.tabs.update(tabId, { pinned: entry.pinned }))) {
       state.links[tabId].pinned = entry.pinned;
     }
+  }
+  for (const { tabId, entry } of actions.move) {
+    const { pinned } = state.links[tabId];
+    if (await putInWindow(entry.win, state.windows, { tabId, pinned })) state.links[tabId].win = entry.win;
   }
 }
 
@@ -475,6 +503,7 @@ function syncSoon(delay = EVENT_DELAY_MS) {
 chrome.storage.sync.onChanged.addListener(() => syncSoon(ARRIVAL_MS));
 chrome.tabs.onCreated.addListener(() => syncSoon());
 chrome.tabs.onMoved.addListener(() => syncSoon());
+chrome.tabs.onAttached.addListener(() => syncSoon());
 chrome.tabs.onActivated.addListener(({ tabId }) => touched.add(tabId));
 chrome.tabs.onUpdated.addListener((tabId, changed) => {
   if (changed.url || changed.status === "complete" || "pinned" in changed) syncSoon();
@@ -671,7 +700,7 @@ const requests = {
         .filter(([, entry]) => entry?.closed && entry.url);
       const tabs = entries.length === 1
         ? [await chrome.tabs.create({ url: entries[0][1].url })]
-        : await openWaiting(entries.map(([, entry]) => ({ ...entry, pinned: false })));
+        : await openWaiting(entries.map(([, entry]) => ({ ...entry, pinned: false })), state.windows);
       entries.forEach(([id, entry], i) => {
         if (!tabs[i]) return;
         delete state.closed[id];
@@ -679,18 +708,34 @@ const requests = {
         change(entry, { pinned: false }, Date.now());
         delete entry.closed;
         state.links[tabs[i].id] = {
-          id, url: entry.url, seen: entry.url, pinned: false, active: tabs[i].active, fresh: true,
+          id, url: entry.url, seen: entry.url, pinned: false, win: entry.win,
+          active: tabs[i].active, fresh: true,
         };
       });
     });
     syncSoon();
   },
 
-  // Opens every tab of another computer that is not open here yet.
-  openAll: ({ computerId }) => withState(async (state) => {
-    const open = new Set((await chrome.tabs.query({})).map((tab) => describeTab(tab).url));
-    const tabs = state.others[computerId]?.tabs || [];
-    await openWaiting(tabs.filter((tab) => !open.has(tab.url)));
+  // Opens the tabs of another computer that are not open here yet, all or those
+  // of one window. Each window there becomes one here, and the first is shown.
+  openAll: ({ computerId, win }) => withState(async (state) => {
+    const here = await allTabs();
+    const windows = {};
+    let first = null;
+    const groups = Map.groupBy(state.others[computerId]?.tabs || [], (tab) => tab.win);
+    for (const [name, tabs] of groups) {
+      if (win !== undefined && win !== name) continue;
+      const urls = new Set(tabs.map((tab) => tab.url));
+      const [known] = [...Map.groupBy(here.filter((tab) => urls.has(tab.url)), (tab) => tab.windowId)]
+        .sort(([, a], [, b]) => b.length - a.length);
+      // The rest of a window that was opened before joins it.
+      const key = `window ${name}`;
+      if (known && known[1].length * 2 >= tabs.length) windows[known[0]] = key;
+      const missing = tabs.filter((tab) => !here.some(({ url }) => url === tab.url));
+      const [tab] = await openWaiting(missing.map((entry) => ({ ...entry, win: key })), windows);
+      first ??= tab?.windowId ?? known?.[0];
+    }
+    if (first) await attempt(chrome.windows.update(first, { focused: true }));
   }),
 
   async forget({ computerId }) {

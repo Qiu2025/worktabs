@@ -13,7 +13,7 @@ import { SyncError } from "./cloud.js";
 import { asText, change } from "./shared.js";
 import { isSyncable } from "./urls.js";
 
-const FORMAT = 1;
+const FORMAT = 2; // 1 did not say which window a tab is in
 const RECENT = 50; // of so many tabs it is told which were used last
 const MOST_CLOSED = 1_000;
 const TELL_MS = 24 * 60 * 60 * 1000;
@@ -68,7 +68,8 @@ function keepLateJoiners({ shared, tombs }, files, now) {
     if (!done || !entry?.closed || entry.t !== t) continue;
     const open = files.map(({ entries }) => own(entries, id)).find((other) => other && !other.closed);
     if (!open) continue;
-    change(entry, { url: open.url, title: open.title, pinned: open.pinned }, now);
+    const { url, title, pinned, win = entry.win } = open;
+    change(entry, { url, title, pinned, win }, now);
     delete entry.closed;
   }
 }
@@ -109,14 +110,15 @@ export function compose(state, { computerId: me, name }, now) {
 
   const byUse = state.tabs.toSorted((a, b) => (b.used || 0) - (a.used || 0));
   const rank = new Map(byUse.map((tab, i) => [tab, byUse.length - i]));
+  const windows = [...new Set(state.tabs.map((tab) => tab.win))];
   const data = {
     format: FORMAT, name, mode: state.mode, sentAt: at,
     seen: Object.fromEntries(files.map((file) => [file.id, file.sentAt])),
     tabs: same ? [] : state.tabs.map((tab) =>
-      [tab.url, tab.title, rank.get(tab), ...(tab.pinned ? [1] : [])]),
+      [tab.url, tab.title, rank.get(tab), tab.pinned ? 1 : 0, windows.indexOf(tab.win) + 1]),
     recent: same ? byUse.slice(0, RECENT).map((tab) => tab.id).filter(Boolean) : [],
     shared: [
-      ...open.map(([id, { t, url, title, pinned }]) => [id, t, url, title, ...(pinned ? [1] : [])]),
+      ...open.map(([id, { t, url, title, pinned, win }]) => [id, t, url, title, pinned ? 1 : 0, win]),
       ...closed.map(([id, { t }]) => [id, t]),
     ],
     order: same && order.ids.length && keeps(before.order === order.t, ordering, me) ? order : null,
@@ -129,7 +131,7 @@ export function compose(state, { computerId: me, name }, now) {
     ...data, sentAt: 0, seen: 0, recent: 0, mode: state.mode.t, order: data.order && order.t,
     shared: data.shared.slice(0, open.length).toSorted(([a], [b]) => (a < b ? -1 : 1)),
     notes: notes.map(([id, { t }]) => [id, t]),
-    tabs: data.tabs.map(([url, title, , pinned]) => [url, pinned, Boolean(title)]),
+    tabs: data.tabs.map(([url, title, , pinned, win]) => [url, pinned, win, Boolean(title)]),
   });
   const last = byUse[0]?.url;
   const heard = closings(files);
@@ -153,7 +155,7 @@ export function compose(state, { computerId: me, name }, now) {
 // Turns what another computer wrote into what is kept of it in `state.others`.
 export function parse(data) {
   if (data?.format > FORMAT) throw new SyncError("newer");
-  if (data?.format !== FORMAT || !Number.isFinite(data.mode?.t) || !Number.isFinite(data.sentAt) ||
+  if (!(data?.format >= 1) || !Number.isFinite(data.mode?.t) || !Number.isFinite(data.sentAt) ||
       !["same", "separate"].includes(data.mode.value) ||
       ![data.tabs, data.recent, data.shared, data.notes].every(Array.isArray)) {
     throw new SyncError("unreadable");
@@ -163,12 +165,13 @@ export function parse(data) {
     mode: { value: data.mode.value, t: data.mode.t },
     sentAt: data.sentAt,
     seen: Object(data.seen),
-    tabs: data.tabs.filter(([url]) => isSyncable(url)).map(([url, title, used, pinned]) =>
-      ({ url, title: String(title || ""), pinned: Boolean(pinned), used: Number(used) || 0 })),
+    tabs: data.tabs.filter(([url]) => isSyncable(url)).map(([url, title, used, pinned, win]) =>
+      ({ url, title: String(title || ""), pinned: Boolean(pinned), used: Number(used) || 0, win: Number(win) || 0 })),
     recent: data.recent,
-    shared: Object.fromEntries(data.shared.map(([id, t, url, title, pinned]) => [id, url === undefined
+    shared: Object.fromEntries(data.shared.map(([id, t, url, title, pinned, win]) => [id, url === undefined
       ? { url: "", title: "", pinned: false, t, closed: true }
-      : { url, title: String(title || ""), pinned: Boolean(pinned), t }])),
+      : { url, title: String(title || ""), pinned: Boolean(pinned), t,
+        ...(win && typeof win === "string" ? { win } : {}) }])),
     order: Array.isArray(data.order?.ids) && Number.isFinite(data.order.t)
       ? { ids: data.order.ids, t: data.order.t } : { ids: [], t: 0 },
     notes: Object.fromEntries(data.notes),
@@ -186,6 +189,6 @@ export function fillIn(state) {
       .filter(({ mode }) => mode.t === other.mode.t).map(({ shared }) => shared));
     const ids = new Set([...other.recent.filter((id) => own(entries, id)), ...Object.keys(entries)]);
     other.tabs = [...ids].map((id) => entries[id]).filter((entry) => !entry.closed && isSyncable(entry.url))
-      .map(({ url, title, pinned }, i, { length }) => ({ url, title, pinned, used: length - i }));
+      .map(({ url, title, pinned, win }, i, { length }) => ({ url, title, pinned, win, used: length - i }));
   }
 }

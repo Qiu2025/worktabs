@@ -11,6 +11,7 @@ const $ = (id) => document.getElementById(id);
 let account, state, update;
 let page = null; // the one being looked at, if it can be synced
 let chosen = null; // the computer whose tabs are listed, or "here"
+let folded = {}; // by name of a window there: whether its tabs are hidden
 let removing = null; // the computer whose bin was pressed once
 let merging = false; // the chain was pressed, not yet confirmed
 let notesShown = false;
@@ -118,6 +119,7 @@ function choose(id) {
   chosen = chosen === id ? null : id;
   notesShown = false;
   removing = null;
+  folded = {};
   $("search").value = "";
   render();
 }
@@ -195,6 +197,34 @@ function closedRows(closed, reopen) {
   });
 }
 
+// The tabs of another computer, what was looked at last first. They are easier
+// to find by window, unless there is only one.
+function computerRows(id, same, show) {
+  const tabs = state.others[id].tabs.toSorted((a, b) => (b.used || 0) - (a.used || 0));
+  const windows = [...Map.groupBy(tabs, (tab) => tab.win)];
+  if (windows.length < 2) return tabs.map((tab) => show(tab));
+  return windows.flatMap(([win, inside], i) => {
+    if (inside.length === 1) return [show(inside[0])];
+    const hidden = folded[win] ?? i > 0;
+    const button = element("button", {
+      type: "button", className: "tab window", title: inside[0].title || inside[0].url,
+      onclick: () => {
+        folded[win] = !hidden;
+        render();
+      },
+    }, element("span", { className: "frame", textContent: inside.length }),
+    element("span", { textContent: inside[0].title || inside[0].url }));
+    button.setAttribute("aria-expanded", !hidden);
+    const heading = element("li", { className: "windowRow" }, button);
+    if (!same) {
+      heading.append(iconButton("openAll", t("openAll"), () => act("openAll", { computerId: id, win })));
+    }
+    const rows = hidden ? [] : inside.map((tab) => show(tab));
+    for (const row of rows) row.className = "together";
+    return [heading, ...rows];
+  });
+}
+
 function renderList(same) {
   const closed = closedTabs();
   const query = $("search").value.trim().toLowerCase();
@@ -211,9 +241,7 @@ function renderList(same) {
       : others().flatMap(([, other]) => other.tabs.filter(matches).map((tab) => show(tab, other.name)));
   } else if (chosen && chosen !== "here") {
     heading = computerHeading(chosen);
-    // What was looked at there last comes first.
-    rows = state.others[chosen].tabs.toSorted((a, b) => (b.used || 0) - (a.used || 0))
-      .map((tab) => show(tab));
+    rows = computerRows(chosen, same, show);
   } else if (closed.length) {
     heading = [icon("clock"), element("span", { textContent: t("recentlyClosed") })];
     rows = closedRows(closed.slice(0, CLOSED_SHOWN), reopen);
@@ -225,7 +253,7 @@ function renderList(same) {
   $("heading").hidden = !heading.length;
   draw("heading", [chosen, removing], heading);
   const { scrollTop } = $("list");
-  draw("list", closed.map(([id]) => id), rows);
+  draw("list", [closed.map(([id]) => id), chosen], rows);
   $("list").scrollTop = scrollTop;
 }
 
@@ -371,7 +399,7 @@ if (!account) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step) return;
     event.preventDefault();
-    const buttons = [...$("list").querySelectorAll("button")];
+    const buttons = [...$("list").querySelectorAll(".tab")];
     const next = buttons.indexOf(document.activeElement) + step;
     (next < 0 && !$("find").hidden ? $("search") : buttons[next])?.focus();
   };

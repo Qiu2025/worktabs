@@ -1,6 +1,6 @@
 // The order of shared tabs: one list of entry ids for all computers, and the
-// latest change wins. Every computer may spread the tabs over windows its own
-// way, so only the order inside each window is compared with the list.
+// latest change wins. It says nothing about windows, so only the order inside
+// each window is compared with the list.
 //
 // A window is a list of { id, pinned } from left to right. Pinned tabs always
 // come first in a browser, so they are ordered among themselves.

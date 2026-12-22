@@ -117,6 +117,21 @@ export class Computer {
       .map((tab) => decodeURIComponent(tab.pendingUrl || tab.url).match(/\/page\/([\w-]+)/)?.[1])
       .filter(Boolean).sort());
   }
+  // The same by window.
+  windows() {
+    return this.panel.evaluate(async () => (await chrome.windows.getAll({ populate: true }))
+      .map(({ tabs }) => tabs.map((tab) =>
+        decodeURIComponent(tab.pendingUrl || tab.url).match(/\/page\/([\w-]+)/)?.[1]).filter(Boolean).sort().join(" "))
+      .filter(Boolean).sort());
+  }
+  openWindow(...names) {
+    return this.panel.evaluate(async (urls) => {
+      const window = await chrome.windows.create({ url: urls, focused: false });
+      while ((await chrome.tabs.query({ windowId: window.id })).some((tab) => tab.status !== "complete")) {
+        await new Promise((done) => setTimeout(done, 50));
+      }
+    }, names.map((name) => `${web.origin}/page/${name}`));
+  }
   // As a person would: the browser, not a script on a page, does it.
   open(name) {
     return this.panel.evaluate(async (url) => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember, REOPENABLE,
+  close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember, REOPENABLE, windowNamed,
 } from "../extension/shared.js";
 
 const isSyncable = (url) => /^https?:/.test(url);
@@ -14,7 +14,7 @@ const tab = (id, url, more = {}) =>
 
 // One computer. `tabs` are what its browser shows.
 function computer(tabs = []) {
-  const self = { shared: {}, links: {}, previous: [], tabs, joined: false };
+  const self = { shared: {}, links: {}, windows: {}, previous: [], tabs, joined: false };
   let nextTab = 100;
   self.round = (...others) => {
     clock += 10;
@@ -252,4 +252,37 @@ test("of many closed tabs only the latest keep their address, and all stay close
     assert.equal(shared.old0.url, "");
   }
   assert.deepEqual(two.urls(), [A, B, C]);
+});
+
+test("a copy from before windows had names does not take them away, and gets them", () => {
+  const url = "https://example.com/";
+  const named = { url, title: "A", pinned: false, t: 5, win: "w" };
+  const { win, ...old } = named;
+  for (const [mine, theirs] of [[named, old], [old, named]]) {
+    const shared = { a: { ...mine } };
+    merge(shared, [{ a: { ...theirs } }], 10, isSyncable);
+    assert.deepEqual(shared.a, named);
+  }
+});
+
+test("a browser that starts empty gives its window to the first one that comes", () => {
+  const blank = [{ id: 1, windowId: 7, url: null }];
+  const windows = {};
+  assert.equal(windowNamed("a", windows, blank), 7);
+  assert.equal(windowNamed("a", windows, blank), 7);
+  assert.equal(windowNamed("b", windows, blank), null);
+  assert.equal(windowNamed("b", {}, [{ id: 1, windowId: 7, url: "https://example.com/" }]), null);
+});
+
+test("one page in common does not make two windows one when a computer joins", () => {
+  const page = (id, windowId, name) => tab(id, `https://example.com/${name}`, { windowId });
+  const one = computer([page(1, 1, "mail"), page(2, 1, "report"), page(3, 1, "budget")]);
+  one.round();
+  const two = computer([page(1, 5, "mail"), page(2, 5, "hotel"), page(3, 5, "train"), page(4, 6, "report"), page(5, 6, "budget")]);
+  const actions = two.round(one);
+  const name = Object.values(one.shared)[0].win;
+  assert.equal(two.windows[6], name);
+  assert.notEqual(two.windows[5], name);
+  assert.deepEqual(actions.move.map(({ tabId, entry }) => [tabId, entry.win]), [[1, name]]);
+  assert.deepEqual(one.round(two).move, []);
 });

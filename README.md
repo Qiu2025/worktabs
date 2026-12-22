@@ -18,6 +18,8 @@ Chrome sync, but few people use it yet.
     others.
   - **Separate tabs:** each computer keeps its own, and you can see and open the
     tabs of the others.
+- Keep windows apart. If each of your windows is for one thing, they stay so on
+  the other computers, and a whole window opens with one press.
 - Pick up where you left off: what you last looked at on another computer comes
   first in its list. `Alt+W` opens Worktabs.
 - Keep your data yours: Chrome's own sync carries it between your computers,
