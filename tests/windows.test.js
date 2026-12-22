@@ -145,7 +145,7 @@ test("same tabs: a window closed and brought back is a window again", async () =
   await both(one, two);
   assert.ok(!(await two.tabs()).includes("hotel"));
   await two.popup();
-  await two.panel.click(".tab.all");
+  await two.panel.locator(".windowRow .bare").first().click();
   await until(async () => (await two.tabs()).includes("hotel"), "nothing came back");
   await both(two, one);
   assert.deepEqual(await two.windows(), windows);

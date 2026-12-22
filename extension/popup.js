@@ -7,6 +7,7 @@ import { isNewer } from "./update.js";
 import { describeTab, faviconUrl } from "./urls.js";
 
 const CLOSED_SHOWN = 50;
+const LOST_MS = 60 * 60 * 1000;
 const SEARCH_FROM = 8; // fewer tabs than this are seen at a glance
 const $ = (id) => document.getElementById(id);
 
@@ -115,7 +116,12 @@ function mergedCount() {
 
 // What was closed is still there after leaving the tabs that are shared.
 const closedTabs = () => Object.entries({ ...state.closed, ...state.shared })
-  .filter(([, entry]) => entry.closed && entry.url).sort(([, a], [, b]) => b.t - a.t);
+  .filter(([, entry]) => entry.closed && entry.url)
+  .sort(([, a], [, b]) => b.t - a.t || (b.used || 0) - (a.used || 0));
+
+// Whether windows are missing since the browser started, so they come first.
+const justLost = () => Date.now() - state.lost < LOST_MS &&
+  Object.values(state.closed).some((entry) => entry.t === state.lost);
 
 function choose(id) {
   // With separate tabs there is always one to look at.
@@ -222,19 +228,43 @@ function computerHeading(id) {
   return [...parts, binButton(id, t("remove"), () => forget(id))];
 }
 
-// Tabs closed together, with their window, can come back together.
+// A window as one line, with its tabs below once it is unfolded.
+function windowRows(key, inside, note, show, onOpenAll) {
+  const open = unfolded.has(key);
+  const text = inside[0].title || inside[0].url;
+  const button = element("button", {
+    type: "button", className: "tab window", title: text,
+    onclick: () => {
+      if (!unfolded.delete(key)) unfolded.add(key);
+      render();
+    },
+  }, element("span", { className: "frame", textContent: inside.length }),
+  element("span", { textContent: text }));
+  if (note) button.append(element("small", { textContent: note }));
+  button.setAttribute("aria-expanded", open);
+  const heading = element("li", { className: "windowRow" }, button);
+  if (onOpenAll) heading.append(iconButton("openAll", t("openAll"), onOpenAll));
+  const rows = open ? inside.map(show) : [];
+  for (const row of rows) row.className = "together";
+  return [heading, ...rows];
+}
+
+// Tabs closed together, with their window, can come back together, and so can
+// all windows that went at once, as in a shutdown.
 function closedRows(closed, reopen) {
-  return closed.flatMap(([id, entry], i) => {
-    const single = reopen([id, entry]);
-    const ids = closed.filter(([, other]) => other.t === entry.t).map(([other]) => other);
-    if (ids.length === 1) return [single];
-    single.className = "together";
-    if (closed[i - 1]?.[1].t === entry.t) return [single];
+  const windows = [...Map.groupBy(closed, ([, { t, win }]) => `${t} ${win}`)].slice(0, CLOSED_SHOWN);
+  const ids = (items) => items.map(([id]) => id);
+  return windows.flatMap(([key, items], i) => {
+    const [, { t: at }] = items[0];
+    const rows = items.length === 1 ? [reopen(items[0])] : windowRows(key,
+      items.map(([id, entry]) => ({ ...entry, id })), ago(at), (entry) => reopen([entry.id, entry]),
+      () => act("reopen", { ids: ids(items) }));
+    const atOnce = closed.filter(([, entry]) => entry.t === at);
+    if (atOnce.length === items.length || windows[i - 1]?.[1][0][1].t === at) return rows;
     const all = element("button", {
-      type: "button", className: "tab all", onclick: () => act("reopen", { ids }),
-    }, icon("openAll"), element("span", { textContent: ids.length }));
-    label(all, t("openAll"));
-    return [element("li", {}, all), single];
+      type: "button", className: "tab all", onclick: () => act("reopen", { ids: ids(atOnce) }),
+    }, icon("openAll"), element("span", { textContent: t("reopenAll", atOnce.length) }));
+    return [element("li", {}, all), ...rows];
   });
 }
 
@@ -244,26 +274,9 @@ function computerRows(id, same, show) {
   const tabs = state.others[id].tabs.toSorted((a, b) => (b.used || 0) - (a.used || 0));
   const windows = [...Map.groupBy(tabs, (tab) => tab.win)];
   if (windows.length < 2) return tabs.map((tab) => show(tab));
-  return windows.flatMap(([win, inside]) => {
-    if (inside.length === 1) return [show(inside[0])];
-    const open = unfolded.has(win);
-    const button = element("button", {
-      type: "button", className: "tab window", title: inside[0].title || inside[0].url,
-      onclick: () => {
-        if (!unfolded.delete(win)) unfolded.add(win);
-        render();
-      },
-    }, element("span", { className: "frame", textContent: inside.length }),
-    element("span", { textContent: inside[0].title || inside[0].url }));
-    button.setAttribute("aria-expanded", open);
-    const heading = element("li", { className: "windowRow" }, button);
-    if (!same) {
-      heading.append(iconButton("openAll", t("openAll"), () => act("openAll", { computerId: id, win })));
-    }
-    const rows = open ? inside.map((tab) => show(tab)) : [];
-    for (const row of rows) row.className = "together";
-    return [heading, ...rows];
-  });
+  return windows.flatMap(([win, inside]) => (inside.length === 1 ? [show(inside[0])]
+    : windowRows(win, inside, "", (tab) => show(tab),
+      !same && (() => act("openAll", { computerId: id, win })))));
 }
 
 function renderList(same) {
@@ -286,7 +299,7 @@ function renderList(same) {
     rows = computerRows(chosen, same, show);
   } else if (closed.length) {
     heading = [icon("clock"), element("span", { textContent: t("recentlyClosed") })];
-    rows = closedRows(closed.slice(0, CLOSED_SHOWN), reopen);
+    rows = closedRows(closed, reopen);
   }
 
   const total = (same ? [] : others()).reduce((sum, [, other]) => sum + other.tabs.length,
@@ -337,8 +350,11 @@ function renderNotes() {
   const open = notes.filter(([, note]) => !note.done).length;
   draw("showNotes", null, [icon("list"), ...(open ? [String(open)] : [])]);
   const known = !page || notes.some(([, note]) => note.url === page.url && !note.done);
-  draw("addPage", page, known ? [] : [pageButton(page, t("addPage"), () =>
-    editNote(crypto.randomUUID(), { text: page.title || page.url, url: page.url }))]);
+  // One that was ticked is wanted again.
+  const [ticked] = notes.find(([, note]) => note.url === page?.url) || [];
+  draw("addPage", [page, ticked], known ? [] : [pageButton(page, t("addPage"), () =>
+    (ticked ? editNote(ticked, { done: false })
+      : editNote(crypto.randomUUID(), { text: page.title || page.url, url: page.url })))]);
   // Do not pull a line away from under someone who is writing in it.
   if (document.activeElement.matches("#noteList input[type=text]")) return;
   const { scrollTop } = $("noteList");
@@ -393,7 +409,7 @@ function render() {
   if (same !== wasSame) chosen = null;
   wasSame = same;
   if (chosen === "here" ? !closedTabs().length : !state.others[chosen]) chosen = null;
-  if (!chosen && !same) chosen = others()[0]?.[0] || null;
+  if (!chosen && !same) chosen = justLost() ? "here" : others()[0]?.[0] || null;
   if (same || !others().length) explaining = false;
   const waiting = state.error === "passphrase" && joining?.code;
 

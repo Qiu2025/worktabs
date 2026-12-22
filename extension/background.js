@@ -1,3 +1,4 @@
+import { keepClosed, windowOf } from "./closed.js";
 import * as cloud from "./cloud.js";
 import { SyncError } from "./cloud.js";
 import { checkProof, decrypt, deriveKey, encrypt, makeProof, newSalt, padding } from "./crypto.js";
@@ -21,7 +22,7 @@ const CLOSE_WAIT_MS = 2_000; // for a page that asks the user before it closes
 const LOADS_AT_ONCE = 4;
 const LOAD_WAIT_MS = 5_000; // for one of them
 const AWAY_SECONDS = 60; // without a key or the mouse, nobody is there
-const KEPT_CLOSED = 50;
+const KEPT_CLOSED = 500;
 const KEPT_GONE = 20; // removed computers that have not read so yet
 
 // Kept in chrome.storage.local:
@@ -32,7 +33,8 @@ const freshState = () => ({
   joined: false, // whether this computer's tabs are in the shared set yet
   shared: {},
   order: { ids: [], t: 0 }, // of the shared tabs
-  closed: {}, // from shared sets that were left, to open them again
+  closed: {}, // here or in shared sets that were left, to open them again
+  lost: null, // when windows were found missing after a restart
   notes: {},
   links: {},
   windows: {}, // the shared names of those here; see shared.js
@@ -125,6 +127,7 @@ async function reconcile(state) {
   }
   mergeNotes(state.notes, Object.values(state.others).map((other) => other.notes), now, isSyncable);
 
+  const restarted = state.reopen;
   if (state.reopen) {
     state.reopen = false;
     await mendWaiting(tabs);
@@ -181,8 +184,15 @@ async function reconcile(state) {
   }
 
   const syncable = tabs.filter((tab) => tab.url);
+  if (state.mode.value === "separate") {
+    const { closed, lost } = keepClosed(state.closed, {
+      before: state.tabs, tabs: syncable, session: session.id, restarted, now, newId: () => crypto.randomUUID(),
+    });
+    state.closed = closed;
+    if (lost) state.lost = now;
+  }
   state.tabs = syncable.map(({ id, windowId, url, title, pinned, used }) =>
-    ({ id: state.links[id]?.id, url, title, pinned, used, win: windowId }));
+    ({ id: state.links[id]?.id, tab: id, url, title, pinned, used, win: windowId }));
   state.waiting = syncable.filter((tab) => tab.waiting)
     .map(({ url, title, pinned, windowId }) => ({ url, title, pinned, win: windowId }));
   fillIn(state);
@@ -738,9 +748,15 @@ const requests = {
     await withState(async (state) => {
       const entries = ids.map((id) => [id, state.shared[id] || state.closed[id]])
         .filter(([, entry]) => entry?.closed && entry.url);
+      const same = state.mode.value === "same";
+      const windows = same ? state.windows : Object.fromEntries((await allTabs()).filter((tab) => tab.url)
+        .map(({ windowId }) => [windowId, windowOf(state.session, windowId)]));
       const tabs = entries.length === 1
         ? [await chrome.tabs.create({ url: entries[0][1].url })]
-        : await openWaiting(entries.map(([, entry]) => ({ ...entry, pinned: false })), state.windows);
+        : await openWaiting(entries.map(([, entry]) => ({ ...entry, pinned: !same && entry.pinned })), windows);
+      if (entries.length > 1 && tabs[0]) {
+        await attempt(chrome.windows.update(tabs[0].windowId, { focused: true }));
+      }
       entries.forEach(([id, entry], i) => {
         if (!tabs[i]) return;
         delete state.closed[id];
