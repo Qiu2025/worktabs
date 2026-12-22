@@ -11,9 +11,9 @@ test("every text exists in every language, and every one is used", () => {
   const code = readdirSync(root).filter((name) => /\.(js|html|json)$/.test(name))
     .map(read).join("\n");
   const used = new Set([
-    ...[...code.matchAll(/data-t="(\w+)"|__MSG_(\w+)__/g)].map((m) => m[1] || m[2]),
-    ...[...code.matchAll(/\bt\(([^)]*)/g)]
-      .flatMap((m) => [...m[1].matchAll(/"(\w+)"/g)].map((s) => s[1])),
+    ...[...code.matchAll(/data-(?:t|label)="(\w+)"|__MSG_(\w+)__/g)].map((m) => m[1] || m[2]),
+    ...[...code.matchAll(/\bt\(([^;]*)/g)]
+      .flatMap((m) => (m[1].match(/^(?:"\w+"|\w+ \? "\w+" : "\w+")/)?.[0].match(/\w+(?=")/g) || [])),
     ...[...code.matchAll(/SyncError\("(\w+)"/g)].map((m) => `error_${m[1]}`),
     "error_internal",
   ]);

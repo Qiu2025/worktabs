@@ -40,7 +40,10 @@ class Computer {
     await settings.close();
     // An extension page to work from. It is not synced.
     this.panel = await this.context.newPage();
-    await this.panel.goto(`chrome-extension://${this.id}/popup.html`);
+    await this.panel.goto(`chrome-extension://${this.id}/setup.html`);
+  }
+  popup() {
+    return this.panel.goto(`chrome-extension://${this.id}/popup.html`);
   }
   stop() {
     return this.context.close();
@@ -53,9 +56,9 @@ class Computer {
     await page.fill("#name", this.name);
     await page.click("#connect");
     await page.waitForFunction(() =>
-      !document.querySelector("#connected").hidden || document.querySelector("#error").textContent,
+      !document.querySelector("#connected").hidden || document.querySelector("#problem").textContent,
     null, { timeout: 30_000 });
-    const error = await page.textContent("#error");
+    const error = await page.textContent("#problem");
     if (shots) await page.screenshot({ path: join(shots, `setup-${this.name}.png`) });
     await page.close();
     return error;
@@ -98,7 +101,7 @@ class Computer {
     if (!shots) return;
     await this.panel.emulateMedia({ colorScheme: scheme });
     await this.panel.setViewportSize({ width: 360, height: 420 });
-    await this.panel.reload();
+    await this.popup();
     await this.panel.waitForTimeout(700);
     await this.panel.screenshot({ path: join(shots, `${name}.png`) });
   }
@@ -137,10 +140,10 @@ test("each computer connects, but not with a wrong token or passphrase", async (
   await one.open("both");
   await two.open("both");
   await two.open("beta");
-  assert.match(await one.connect(PASSPHRASE, "expired"), /did not accept the token/);
+  assert.match(await one.connect(PASSPHRASE, "expired"), /rejected the token/);
   assert.equal(github.gists.size, 0);
   assert.equal(await one.connect(), "");
-  assert.match(await two.connect("not the same phrase"), /not the passphrase/);
+  assert.match(await two.connect("not the same phrase"), /Not the passphrase/);
   assert.equal(await two.connect(), "");
   assert.equal(github.gists.size, 1);
 });
@@ -173,13 +176,13 @@ test("nothing is written while nothing changes", async () => {
 
 test("same tabs: both end up with all of them, not loaded until looked at", async () => {
   github.visits.length = 0;
-  await one.panel.reload();
-  await one.panel.click("text=Same tabs");
+  await one.popup();
+  await one.panel.click("#link");
   if (shots) {
     await one.panel.waitForTimeout(500);
-    await one.panel.screenshot({ path: join(shots, "confirm.png") });
+    await one.panel.screenshot({ path: join(shots, "merge.png") });
   }
-  await one.panel.click("#confirmYes");
+  await one.panel.click("#mergeYes");
   await until(async () => (await one.state()).mode.value === "same", "mode did not change");
   await one.sync();
   await two.sync();
@@ -245,7 +248,7 @@ test("same tabs: a damaged file is reported and closes nothing", async () => {
 });
 
 test("same tabs: a closed tab can be brought back", async () => {
-  await one.panel.reload();
+  await one.popup();
   await one.panel.click(".tab:has-text('beta')");
   await until(async () => (await one.tabs()).includes("beta"), "did not reopen");
   await one.sync();
@@ -296,8 +299,8 @@ test("same tabs: closing a window closes its tabs elsewhere, but not at once", a
 
 test("going back to separate tabs closes nothing, and tabs stop following", async () => {
   const tabs = await two.tabs();
-  await one.panel.reload();
-  await one.panel.click("text=Separate tabs");
+  await one.popup();
+  await one.panel.click("#link");
   await until(async () => (await one.state()).mode.value === "separate", "mode did not change");
   await until(async () => {
     await two.sync();

@@ -1,31 +1,42 @@
-body { width: 360px; }
-main { padding: 14px; }
-#welcome { display: grid; gap: 10px; justify-items: start; padding: 20px; }
-h1 { font-size: 17px; }
-.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body { width: 340px; }
 
-#modes { display: flex; margin: 0; padding: 3px; border: 0; border-radius: 10px; background: var(--soft); }
-#modes label { flex: 1; cursor: pointer; }
-#modes input { position: absolute; opacity: 0; }
-#modes span { display: block; padding: 6px; border-radius: 8px; color: var(--dim); text-align: center; }
-#modes :checked + span { background: var(--raised); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
-#modes :focus-visible + span { outline: 2px solid var(--accent); }
-#explain { margin: 8px 2px 0; font-size: 13px; }
+#computers { display: flex; align-items: flex-start; padding: 18px 16px 12px; }
+.computer { flex: none; display: grid; gap: 10px; justify-items: center; width: 76px; padding: 0; border: 0; background: none; color: var(--dim); font-size: 12px; }
+.screen { position: relative; display: grid; place-items: center; width: 60px; height: 40px; border: 2px solid currentColor; border-radius: 8px; color: var(--dim); font-size: 16px; font-weight: 600; }
+.screen::after { position: absolute; bottom: -8px; width: 22px; height: 4px; border-radius: 2px; background: currentColor; content: ""; }
+.name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#here .screen, .linked .screen { color: var(--accent); }
+button.computer:hover .screen, .computer[aria-pressed=true] .screen { background: var(--soft); color: var(--text); }
+.computer[aria-pressed=true] .name { color: var(--text); font-weight: 600; }
+.linked button.computer:hover .screen { color: var(--accent); }
 
-#confirm { display: grid; gap: 10px; margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
-#problem { margin: 12px 2px 0; }
+/* The chain between the screens is the switch. */
+#link { position: relative; flex: 1; display: grid; place-items: center; min-width: 64px; height: 40px; padding: 0; border: 0; background: none; color: var(--dim); }
+#link::before { position: absolute; inset: 19px 0 auto; border-top: 2px dashed var(--line); content: ""; }
+#link .icon { position: relative; width: 38px; height: 38px; padding: 8px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px var(--line); transition: background .15s; }
+#link:hover .icon { background: var(--soft); color: var(--text); }
+#link[aria-checked=true]::before { border-top: 2px solid var(--accent); }
+#link[aria-checked=true] .icon { background: var(--accent); box-shadow: none; color: var(--on-accent); }
+#others { display: flex; max-width: 156px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+#others .computer:only-child { margin: 0; }
+.screen .icon { width: 18px; height: 18px; }
+.missing .screen { border-style: dashed; }
+a.computer { text-decoration: none; }
 
-#lists { max-height: 380px; margin: 0 -14px -14px; padding: 0 14px 10px; overflow-y: auto; }
-#lists section { margin-top: 14px; }
-.heading { display: flex; gap: 4px; align-items: center; min-height: 30px; }
-.heading h2 { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.heading .dim { flex: 1; margin-left: 4px; font-size: 12px; white-space: nowrap; }
-.heading .quiet { flex: none; font-size: 13px; }
-#lists ul { margin: 0 -8px; list-style: none; }
-.tab { display: flex; gap: 10px; align-items: center; width: 100%; padding: 6px 8px; border: 0; background: none; text-align: left; }
+#merge { display: flex; gap: 6px; align-items: center; justify-content: center; padding: 0 16px 14px; }
+#problem { display: flex; gap: 8px; align-items: center; margin: 0 16px 12px; }
+#problem span { flex: 1; }
+#problem .bare { color: inherit; }
+
+#find { margin: 0 12px 6px; }
+#heading { display: flex; align-items: center; min-height: 32px; padding: 0 8px 0 16px; color: var(--dim); font-size: 12px; }
+#heading > .icon { width: 16px; height: 16px; margin-right: 6px; }
+#heading span { flex: 1; }
+#list { max-height: 340px; padding: 0 8px 8px; overflow-y: auto; }
+.tab { display: flex; gap: 10px; align-items: center; width: 100%; height: 34px; padding: 0 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
+.tab:hover, .tab:focus-visible { background: var(--soft); }
 .tab img { flex: none; width: 16px; height: 16px; }
-.tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.empty { padding: 24px 12px 20px; text-align: center; }
+.tab span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab small { flex: none; max-width: 80px; overflow: hidden; color: var(--dim); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 
-footer { display: flex; align-items: center; padding: 6px 8px 6px 16px; border-top: 1px solid var(--line); font-size: 13px; }
-#status { flex: 1; }
+footer { display: flex; justify-content: space-between; padding: 4px 8px; border-top: 1px solid var(--soft); font-size: 12px; }

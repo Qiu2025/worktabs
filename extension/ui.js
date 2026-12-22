@@ -1,10 +1,32 @@
+import { icon } from "./icons.js";
+
 export const t = (key, ...values) => chrome.i18n.getMessage(key, values.map(String));
 
-export function translate(root = document) {
+// data-t is visible text, data-label a name for what shows only a picture, and
+// data-icon the picture.
+export function prepare() {
   document.documentElement.lang = chrome.i18n.getUILanguage();
-  for (const element of root.querySelectorAll("[data-t]")) {
-    element.textContent = t(element.dataset.t);
-  }
+  for (const node of document.querySelectorAll("[data-t]")) node.textContent = t(node.dataset.t);
+  for (const node of document.querySelectorAll("[data-label]")) label(node, t(node.dataset.label));
+  for (const node of document.querySelectorAll("[data-icon]")) node.prepend(icon(node.dataset.icon));
+}
+
+export function label(node, text) {
+  node.title = text;
+  if (node.localName === "input") node.placeholder = text;
+  node.setAttribute("aria-label", text);
+}
+
+export function element(tag, properties = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), properties);
+  node.append(...children);
+  return node;
+}
+
+export function iconButton(name, text, onclick) {
+  const button = element("button", { type: "button", className: "bare", onclick }, icon(name));
+  label(button, text);
+  return button;
 }
 
 // Asks the background to do something. Throws an error whose message can be
@@ -19,7 +41,7 @@ export const errorText = (code) => t(`error_${code}`) || t("error_internal");
 export function ago(time) {
   const seconds = Math.round((time - Date.now()) / 1000);
   if (seconds > -60) return t("justNow");
-  const format = new Intl.RelativeTimeFormat(chrome.i18n.getUILanguage());
+  const format = new Intl.RelativeTimeFormat(chrome.i18n.getUILanguage(), { style: "narrow" });
   if (seconds > -3600) return format.format(Math.round(seconds / 60), "minute");
   if (seconds > -86400) return format.format(Math.round(seconds / 3600), "hour");
   return format.format(Math.round(seconds / 86400), "day");

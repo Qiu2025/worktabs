@@ -1,143 +1,222 @@
-import { ago, ask, errorText, t, translate } from "./ui.js";
-import { faviconUrl } from "./urls.js";
+import { icon } from "./icons.js";
+import { ago, ask, element, errorText, iconButton, label, prepare, t } from "./ui.js";
+import { describeTab, faviconUrl } from "./urls.js";
 
-const CLOSED_SHOWN = 30;
+const CLOSED_SHOWN = 50;
+const SEARCH_FROM = 8; // fewer tabs than this are seen at a glance
 const $ = (id) => document.getElementById(id);
-let actionError = null;
+
+let account, state;
+let chosen = null; // the computer whose tabs are listed
+let removing = null; // the computer whose bin was pressed once
+let merging = false; // the chain was pressed, not yet confirmed
 let busy = false;
-
-function element(tag, properties = {}, ...children) {
-  const result = Object.assign(document.createElement(tag), properties);
-  result.append(...children);
-  return result;
-}
-
-function tabRow({ url, title }, open) {
-  return element("li", {}, element("button", {
-    className: "tab", title: `${title}\n${url}`.trim(), onclick: open,
-  }, element("img", { src: faviconUrl(url), alt: "" }), element("span", { textContent: title || url })));
-}
-
-function section(title, detail, buttons, rows) {
-  return element("section", {},
-    element("div", { className: "heading" },
-      element("h2", { textContent: title, title }),
-      element("span", { className: "dim", textContent: detail }),
-      ...buttons),
-    element("ul", {}, ...rows));
-}
-
-const quiet = (label, onclick) =>
-  element("button", { className: "quiet", textContent: label, onclick });
-
-function removeButton(computerId) {
-  const button = quiet(t("remove"), () => {
-    if (button.dataset.sure) return act("forget", { computerId });
-    button.dataset.sure = "yes";
-    button.textContent = t("removeSure");
-    button.classList.add("bad");
-  });
-  return button;
-}
-
-function computers(state) {
-  return Object.entries(state.others)
-    .sort(([, a], [, b]) => b.sentAt - a.sentAt)
-    .map(([computerId, other]) => section(
-      other.name, t("computerDetail", other.tabs.length, ago(other.sentAt)),
-      [
-        ...(other.tabs.length ? [quiet(t("openAll"), () => act("openAll", { computerId }))] : []),
-        removeButton(computerId),
-      ],
-      other.tabs.map((tab) => tabRow(tab, () => chrome.tabs.create({ url: tab.url })))));
-}
-
-function sameTabs(state) {
-  const sections = [];
-  const others = Object.entries(state.others);
-  if (others.length) {
-    sections.push(element("section", {}, ...others.map(([computerId, other]) =>
-      element("div", { className: "heading" },
-        element("h2", { textContent: other.name }),
-        element("span", { className: "dim", textContent: ago(other.sentAt) }),
-        removeButton(computerId)))));
-  }
-  const closed = Object.entries(state.shared)
-    .filter(([, entry]) => entry.closed)
-    .sort(([, a], [, b]) => b.t - a.t)
-    .slice(0, CLOSED_SHOWN);
-  if (closed.length) {
-    sections.push(section(t("recentlyClosed"), "", [],
-      closed.map(([id, entry]) => tabRow(entry, () => act("reopen", { id })))));
-  }
-  return sections;
-}
-
-async function render() {
-  const { account, state } = await chrome.storage.local.get(["account", "state"]);
-  $("welcome").hidden = Boolean(account);
-  $("main").hidden = $("footer").hidden = !account;
-  if (!account) return;
-
-  const same = state.mode.value === "same";
-  if ($("confirm").hidden) {
-    document.querySelector(`[name=mode][value=${state.mode.value}]`).checked = true;
-    $("explain").textContent = t(same ? "explainSame" : "explainSeparate");
-  }
-  const problem = actionError || (state.error && errorText(state.error));
-  $("problem").hidden = !problem;
-  $("problem").textContent = problem || "";
-  $("status").textContent = busy ? t("syncing")
-    : state.lastSync ? t("synced", ago(state.lastSync)) : t("notSynced");
-  $("syncNow").disabled = busy;
-
-  const lists = same ? sameTabs(state) : computers(state);
-  if (!Object.keys(state.others).length) {
-    lists.unshift(element("p", { className: "empty dim", textContent: t("noComputers") }));
-  }
-  const { scrollTop } = $("lists");
-  $("lists").replaceChildren(...lists);
-  $("lists").scrollTop = scrollTop;
-}
+let actionError = null;
 
 async function act(type, values) {
   busy = true;
   actionError = null;
-  await render();
+  render();
   try {
     await ask(type, values);
   } catch (error) {
     actionError = error.message;
   }
   busy = false;
-  await render();
+  await load();
 }
 
-translate();
-$("setup").onclick = $("settings").onclick = () => chrome.runtime.openOptionsPage();
-$("syncNow").onclick = () => act("sync");
-$("modes").onchange = ({ target }) => {
-  if (target.value === "same") {
-    $("explain").textContent = t("explainSame");
-    $("confirm").hidden = false;
-    $("confirmYes").focus();
-  } else {
-    // Going back before confirming changes nothing.
-    const pending = !$("confirm").hidden;
-    $("confirm").hidden = true;
-    if (pending) render();
-    else act("mode", { value: "separate" });
-  }
-};
-$("confirmYes").onclick = () => {
-  $("confirm").hidden = true;
-  act("mode", { value: "same" });
-};
-$("confirmNo").onclick = () => {
-  $("confirm").hidden = true;
-  render();
-};
+// Goes to the tab if it is open here already.
+async function open(url, background) {
+  const here = (await chrome.tabs.query({})).find((tab) => describeTab(tab).url === url);
+  if (!here) return chrome.tabs.create({ url, active: !background });
+  await chrome.tabs.update(here.id, { active: true });
+  await chrome.windows.update(here.windowId, { focused: true });
+  window.close();
+}
 
-await render();
-const { account } = await chrome.storage.local.get("account");
-if (account) act("sync");
+function row({ url, title }, note, onOpen) {
+  const button = element("button", { type: "button", className: "tab", title: url },
+    element("img", { src: faviconUrl(url), alt: "" }),
+    element("span", { textContent: title || url }));
+  if (note) button.append(element("small", { textContent: note }));
+  button.onclick = (event) => onOpen(event.ctrlKey || event.metaKey);
+  button.onauxclick = (event) => event.button === 1 && onOpen(true);
+  return element("li", {}, button);
+}
+
+const others = () =>
+  Object.entries(state.others).sort(([, a], [, b]) => b.sentAt - a.sentAt);
+
+// How many tabs there will be once every computer's are put together.
+function mergedCount() {
+  const most = new Map();
+  for (const tabs of [state.tabs, ...others().map(([, other]) => other.tabs)]) {
+    const count = new Map();
+    for (const { url } of tabs) count.set(url, (count.get(url) || 0) + 1);
+    for (const [url, n] of count) most.set(url, Math.max(n, most.get(url) || 0));
+  }
+  return [...most.values()].reduce((sum, n) => sum + n, 0);
+}
+
+function renderComputers(same) {
+  const linked = same || merging;
+  $("computers").classList.toggle("linked", linked);
+  $("link").setAttribute("aria-checked", linked);
+  $("link").replaceChildren(icon(linked ? "link" : "unlink"));
+  $("here").firstChild.textContent = state.tabs.length;
+  const { scrollLeft } = $("others");
+  $("others").replaceChildren(...others().map(([id, other]) => {
+    const button = element("button", {
+      type: "button", className: "computer", title: other.name,
+      onclick: () => {
+        chosen = id;
+        removing = null;
+        $("search").value = "";
+        render();
+      },
+    }, element("span", { className: "screen", textContent: other.tabs.length }),
+    element("span", { className: "name", textContent: other.name }));
+    button.setAttribute("aria-pressed", id === chosen);
+    return button;
+  }));
+  if (!others().length) {
+    const screen = element("span", { className: "screen" }, icon("plus"));
+    $("others").append(element("a", {
+      className: "computer missing", href: "https://github.com/Qiu2025/worktabs#install",
+      target: "_blank", rel: "noreferrer", title: t("addComputer"),
+    }, screen, element("span", { className: "name", textContent: t("addComputer") })));
+  }
+  $("others").scrollLeft = scrollLeft;
+  $("merge").hidden = !merging;
+  $("mergeYes").replaceChildren(icon("link"), t("merge", mergedCount()));
+}
+
+function computerHeading(id) {
+  const other = state.others[id];
+  const sure = removing === id;
+  const bin = iconButton(sure ? "check" : "trash", t(sure ? "removeSure" : "remove"), () => {
+    if (sure) act("forget", { computerId: id });
+    removing = sure ? null : id;
+    render();
+  });
+  bin.classList.toggle("bad", sure);
+  const parts = [icon("clock"), element("span", { textContent: ago(other.sentAt) })];
+  if (other.tabs.length && state.mode.value === "separate") {
+    parts.push(iconButton("openAll", t("openAll"), () => act("openAll", { computerId: id })));
+  }
+  return [...parts, bin];
+}
+
+function renderList(same) {
+  const closed = Object.entries(state.shared)
+    .filter(([, entry]) => entry.closed).sort(([, a], [, b]) => b.t - a.t);
+  const query = $("search").value.trim().toLowerCase();
+  const matches = ({ url, title }) => `${title}\n${url}`.toLowerCase().includes(query);
+  const reopen = ([id, entry]) => row(entry, ago(entry.t), () => act("reopen", { id }));
+  const show = (tab, note) => row(tab, note, (background) => open(tab.url, background));
+
+  let heading = [];
+  let rows = [];
+  if (query) {
+    rows = same
+      ? [...state.tabs.filter(matches).map((tab) => show(tab)),
+        ...closed.filter(([, entry]) => matches(entry)).map(reopen)]
+      : others().flatMap(([, other]) => other.tabs.filter(matches).map((tab) => show(tab, other.name)));
+  } else if (chosen) {
+    heading = computerHeading(chosen);
+    if (!same) rows = state.others[chosen].tabs.map((tab) => show(tab));
+  } else if (closed.length) {
+    heading = [icon("clock"), element("span", { textContent: t("recentlyClosed") })];
+    rows = closed.slice(0, CLOSED_SHOWN).map(reopen);
+  }
+
+  const total = same ? state.tabs.length + closed.length
+    : others().reduce((sum, [, other]) => sum + other.tabs.length, 0);
+  $("find").hidden = total < SEARCH_FROM && !query;
+  $("heading").hidden = !heading.length;
+  $("heading").replaceChildren(...heading);
+  const { scrollTop } = $("list");
+  $("list").replaceChildren(...rows);
+  $("list").scrollTop = scrollTop;
+}
+
+function render() {
+  const same = state.mode.value === "same";
+  if (!state.others[chosen]) chosen = null;
+  if (!chosen && !same) chosen = others()[0]?.[0] || null;
+
+  // Replacing what has the focus would throw a keyboard user back to the top.
+  const focused = document.activeElement;
+  const place = ["others", "heading", "list"].map((id) =>
+    [id, [...$(id).querySelectorAll("button")].indexOf(focused)]).find(([, i]) => i >= 0);
+
+  renderComputers(same);
+  renderList(same);
+  if (place) $(place[0]).querySelectorAll("button")[place[1]]?.focus();
+
+  const problem = actionError || (state.error && errorText(state.error));
+  $("problem").hidden = !problem;
+  $("problem").querySelector("span").textContent = problem || "";
+  $("reconnect").hidden = !["token", "missing"].includes(state.error);
+  $("syncNow").replaceChildren(icon(busy ? "sync" : state.error ? "alert" : "check"),
+    state.lastSync ? ago(state.lastSync) : "");
+  $("syncNow").classList.toggle("busy", busy);
+  $("syncNow").classList.toggle("bad", Boolean(state.error) && !busy);
+}
+
+async function load() {
+  ({ account, state } = await chrome.storage.local.get(["account", "state"]));
+  if (account && state) render();
+}
+
+await load();
+if (!account) {
+  // There is nothing to see yet, so go straight to setting up.
+  await chrome.runtime.openOptionsPage();
+  window.close();
+} else {
+  prepare();
+  $("main").hidden = $("footer").hidden = false;
+  render();
+  $("settings").onclick = $("reconnect").onclick = () => chrome.runtime.openOptionsPage();
+  $("syncNow").onclick = () => !busy && act("sync");
+  $("link").onclick = () => {
+    if (state.mode.value === "same") {
+      act("mode", { value: "separate" });
+    } else if (merging || !others().length) {
+      merging = false;
+      if (!others().length) act("mode", { value: "same" });
+    } else {
+      merging = true;
+    }
+    render();
+    if (merging) $("mergeYes").focus();
+  };
+  $("mergeYes").onclick = () => {
+    merging = false;
+    chosen = null;
+    act("mode", { value: "same" });
+  };
+  $("mergeNo").onclick = () => {
+    merging = false;
+    render();
+    $("link").focus();
+  };
+  $("search").oninput = render;
+  $("search").onkeydown = (event) => {
+    if (event.key === "Enter") $("list").querySelector("button")?.click();
+    if (event.key === "ArrowDown") $("list").querySelector("button")?.focus();
+  };
+  $("list").onkeydown = (event) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const buttons = [...$("list").querySelectorAll("button")];
+    const next = buttons.indexOf(document.activeElement) + step;
+    (next < 0 && !$("find").hidden ? $("search") : buttons[next])?.focus();
+  };
+  if (!$("find").hidden) $("search").focus();
+  chrome.storage.onChanged.addListener(load);
+  act("sync");
+}

@@ -406,6 +406,15 @@ const requests = {
     await sync(true);
   },
 
+  async rename({ name }) {
+    queue = queue.then(async () => {
+      const { account } = await chrome.storage.local.get("account");
+      if (account) await chrome.storage.local.set({ account: { ...account, name } });
+    });
+    await queue;
+    await sync(true);
+  },
+
   async disconnect() {
     // Waiting tabs are pages of this extension; make them ordinary ones.
     for (const tab of await chrome.tabs.query({})) {
