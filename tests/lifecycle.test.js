@@ -51,7 +51,7 @@ test("same tabs: closing a window closes its tabs elsewhere, but not at once", a
 test("same tabs: tabs closed with their window come back together, everywhere", async () => {
   const before = await two.tabs();
   await one.popup();
-  await one.panel.click(".tab.all");
+  await one.panel.locator(".windowRow .bare").first().click();
   await until(async () => (await one.tabs()).includes("zeta"), "nothing came back");
   await one.sync();
   await two.sync();

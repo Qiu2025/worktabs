@@ -29,6 +29,9 @@ Chrome sync, but few people use it yet.
   on can go on it with one press, and opens from there anywhere.
 - Load a synced tab only when you look at it, and list recently closed tabs so
   you can bring them back.
+- Lose nothing by accident. Windows you closed, and those that did not come back
+  after a shutdown, open again with one press for 30 days. So to save memory, just
+  close a window.
 
 A change reaches the other computers within about a minute. If Google cannot be
 reached, your tabs stay as they are and sync later. Tab groups, incognito
@@ -58,7 +61,8 @@ settings: that turns tabs that have not loaded yet into ordinary ones.
 - Google stores encrypted data and can see its size and when it changes.
   Worktabs never gives it addresses, titles, notes, computer names or your
   passphrase.
-- Only the current state is stored, so no history of your tabs builds up.
+- Only the current state is synced, so no history of your tabs builds up. Tabs you
+  closed are kept on your own computer only, for 30 days at most.
 - The encryption is as strong as your passphrase. The one Worktabs makes up
   cannot be guessed.
 - In Chrome sync, only **Extensions** has to be on. If history or open tabs are on

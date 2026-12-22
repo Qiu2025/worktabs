@@ -20,6 +20,9 @@
   "openAll": {
     "message": "Open all"
   },
+  "reopenAll": {
+    "message": "Bring back all $1 tabs"
+  },
   "remove": {
     "message": "Remove this computer"
   },
@@ -192,7 +195,7 @@
     "message": "How do I get a closed tab back?"
   },
   "answerBack": {
-    "message": "In Mirrored, open Worktabs and press the tab under “Recently closed”. It stays there for up to 30 days. In Separate, use Chrome's own history."
+    "message": "Open Worktabs and look under Recently closed; with separate tabs, press “Here” first. One press brings back a tab or a whole window. Windows that did not come back after a shutdown are there too. All of it is kept for 30 days."
   },
   "askTime": {
     "message": "How fast do changes arrive, and what if a computer is off?"
