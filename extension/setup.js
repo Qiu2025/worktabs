@@ -41,7 +41,7 @@ async function render() {
   showProblem(broken && errorText(state.error));
   if (account) $("rename").value = account.name;
   $("name").value ||= account?.name || SYSTEMS[(await chrome.runtime.getPlatformInfo()).os] || "";
-  $("alone").hidden = Object.keys(state?.others || {}).length > 0;
+  $("more").open = !Object.keys(state?.others || {}).length;
 }
 
 // Once a computer is set up, the others need the same passphrase, not a new one.
@@ -116,7 +116,10 @@ askTwice($("startOver"), t("startOver"), t("startOverSure"), async () => {
 
 chrome.storage.sync.onChanged.addListener(renderHint);
 chrome.storage.local.onChanged.addListener(({ state }) => {
-  if (state?.newValue) $("alone").hidden = Object.keys(state.newValue.others).length > 0;
+  if (!state?.newValue) return;
+  const count = (value) => Object.keys(value?.others || {}).length;
+  if (count(state.newValue) !== count(state.oldValue)) $("more").open = !count(state.newValue);
+  if (state.newValue.error !== state.oldValue?.error && !$("connect").disabled) render();
 });
 await renderHint();
 await render();

@@ -35,14 +35,14 @@
       <label class="field" data-icon="computer">
         <input id="rename" required maxlength="40" autocomplete="off" data-label="name">
       </label>
-      <div id="alone" hidden>
-        <h2 data-t="addComputer"></h2>
+      <details id="more">
+        <summary data-t="addComputer"></summary>
         <ol>
           <li><span data-t="stepSync"></span><button id="syncSettings" type="button" class="bare" data-icon="external" data-label="syncSettings"></button></li>
           <li data-t="stepInstall"></li>
           <li data-t="stepPassphrase"></li>
         </ol>
-      </div>
+      </details>
     </section>
     <button id="disconnect" type="button" class="bare" data-icon="unlink" hidden><span></span></button>
   </main>

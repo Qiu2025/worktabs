@@ -66,7 +66,7 @@
     "message": "再按一次断开"
   },
   "error_passphrase": {
-    "message": "与其他电脑的密码短语不一致"
+    "message": "需要重新输入密码短语"
   },
   "error_unreadable": {
     "message": "有一台电脑的数据无法读取"
@@ -124,5 +124,8 @@
   },
   "stepPassphrase": {
     "message": "输入同一个密码短语"
+  },
+  "error_wrong": {
+    "message": "与其他电脑的密码短语不一致"
   }
 }
