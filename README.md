@@ -37,9 +37,10 @@ windows and pages that are not on the web are not synced.
 4. Install it on your other computers too. There, paste the code that the
    settings of the first one give you, and enter the same passphrase.
 
-To update, replace the contents of the folder and press the reload button of
-Worktabs in `chrome://extensions`. Before removing the extension, disconnect it
-in its settings: that turns tabs that have not loaded yet into ordinary ones.
+A new version shows as a download arrow in Worktabs. To update, replace the
+contents of the folder and press the reload button of Worktabs in
+`chrome://extensions`. Before removing the extension, disconnect it in its
+settings: that turns tabs that have not loaded yet into ordinary ones.
 
 ## Privacy
 
@@ -49,6 +50,8 @@ in its settings: that turns tabs that have not loaded yet into ordinary ones.
   no history of your tabs builds up.
 - A name and password inside an address are never synced. Other parts of an
   address are, as is a page's title.
+- Once a day the extension asks GitHub for the latest version, and sends nothing
+  about you with it.
 - **Lost a computer?** Remove it from another one: it disconnects the next time
   it syncs. If someone else may have it, also delete the token on GitHub,
   disconnect your computers and set them up with a new passphrase.

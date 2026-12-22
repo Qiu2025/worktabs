@@ -1,13 +1,14 @@
 import { icon } from "./icons.js";
 import { listNotes } from "./notes.js";
 import { ago, ask, element, errorText, iconButton, label, prepare, t } from "./ui.js";
+import { isNewer } from "./update.js";
 import { describeTab, faviconUrl } from "./urls.js";
 
 const CLOSED_SHOWN = 50;
 const SEARCH_FROM = 8; // fewer tabs than this are seen at a glance
 const $ = (id) => document.getElementById(id);
 
-let account, state;
+let account, state, update;
 let chosen = null; // the computer whose tabs are listed
 let removing = null; // the computer whose bin was pressed once
 let merging = false; // the chain was pressed, not yet confirmed
@@ -208,6 +209,7 @@ function render() {
   renderNotes();
   if (place) $(place[0]).querySelectorAll("button")[place[1]]?.focus();
 
+  $("update").hidden = !isNewer(update?.version, chrome.runtime.getManifest().version);
   const problem = actionError || (state.error && errorText(state.error));
   $("problem").hidden = !problem;
   $("problem").querySelector("span").textContent = problem || "";
@@ -219,7 +221,7 @@ function render() {
 }
 
 async function load() {
-  ({ account, state } = await chrome.storage.local.get(["account", "state"]));
+  ({ account, state, update } = await chrome.storage.local.get(["account", "state", "update"]));
   // An older version may have left a state without these.
   state = { unreadable: [], notes: {}, ...state };
   if (account && state.mode) render();

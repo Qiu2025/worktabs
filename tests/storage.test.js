@@ -116,3 +116,12 @@ test("the settings copy a code for another computer", async () => {
   await one.panel.waitForFunction(() => document.querySelector("#invite").textContent.startsWith("Copied"));
   assert.match(await one.panel.evaluate(() => navigator.clipboard.readText()), /^worktabs-/);
 });
+
+test("a new version is shown, and asked for without the token", async () => {
+  await until(() => github.askedForVersion.length > 0, "nobody asked for the version");
+  await one.popup();
+  await one.panel.waitForSelector("#update:visible");
+  await one.sync();
+  assert.ok(github.askedForVersion.every((token) => token === undefined));
+  assert.ok(github.askedForVersion.length <= 4); // at most once for each time it connected
+});
