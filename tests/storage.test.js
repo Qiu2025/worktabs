@@ -2,10 +2,22 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { encrypt } from "../extension/crypto.js";
+import { decrypt, deriveKey, encrypt, makeProof, newSalt } from "../extension/crypto.js";
 import { cloud, connectBoth, one, shots, two, until, useTwoComputers, web } from "./computers.js";
 
 useTwoComputers(() => connectBoth("separate", "alpha"));
+
+const NOBODY = "00000000-0000-4000-8000-000000000000";
+const account = (computer) =>
+  computer.panel.evaluate(async () => (await chrome.storage.local.get("account")).account);
+
+test("what is written is padded, which the others do not keep", async () => {
+  const { key, computerId } = await account(one);
+  const [, , text] = cloud.items[`pc-${computerId}-0`].split(" ");
+  assert.equal(typeof (await decrypt(key, `computer-${computerId}`, text)).pad, "string");
+  await two.sync();
+  assert.ok(!Object.hasOwn((await two.state()).others[computerId], "pad"));
+});
 
 test("the list is shared: adding, ticking, rewriting and deleting", async () => {
   await one.popup();
@@ -59,6 +71,8 @@ test("too much for Chrome sync is said, and goes by itself when there is room", 
       if (left > 0) await sync.set({ [name]: "x".repeat(Math.min(left, 8_000)) });
     }
   }, names);
+  // More than what a file may shrink by because its padding happens to be shorter.
+  await one.open(`much?${Array.from({ length: 30 }, () => crypto.randomUUID())}`);
   await one.open("eta");
   await one.ask({ type: "sync" });
   assert.equal((await one.state()).error, "large");
@@ -133,7 +147,7 @@ test("a removed computer disconnects itself, keeps its tabs and stays away", asy
 });
 
 test("what is left from an earlier setup goes by itself", async () => {
-  const id = "00000000-0000-4000-8000-000000000000";
+  const id = NOBODY;
   Object.assign(cloud.items, { "pc-constructor-0": "a 1 AAAA", [`pc-${id}-0`]: "a 1 AAAA" });
   await one.sync();
   const { error, unreadable } = await one.state();
@@ -143,7 +157,7 @@ test("what is left from an earlier setup goes by itself", async () => {
 });
 
 test("a computer with a newer Worktabs is shown, kept, and can be removed", async () => {
-  const id = "00000000-0000-4000-8000-000000000000";
+  const id = NOBODY;
   const key = await one.panel.evaluate(async () => (await chrome.storage.local.get("account")).account.key);
   cloud.items[`pc-${id}-0`] = `a 1 ${await encrypt(key, `computer-${id}`, { format: 99 })}`;
   await one.sync();
@@ -157,12 +171,16 @@ test("a computer with a newer Worktabs is shown, kept, and can be removed", asyn
   await until(async () => (await one.state()).error === null, "still unreadable");
 });
 
+// The computer removed above never was there to read it. The word to it stays, as
+// a lost computer has to read it even if all others disconnected meanwhile.
+const LEFT = [`gone-${NOBODY}`];
+
 test("disconnecting takes the data out of Chrome sync, the last computer all of it", async () => {
   assert.equal((await two.ask({ type: "disconnect" })).error, undefined);
   await one.sync();
   assert.deepEqual((await one.state()).others, {});
   assert.equal((await one.ask({ type: "disconnect" })).error, undefined);
-  assert.deepEqual(cloud.items, {});
+  assert.deepEqual(Object.keys(cloud.items), LEFT);
 });
 
 test("two computers set up apart from each other: one is asked for the passphrase", async () => {
@@ -185,7 +203,7 @@ test("two computers set up apart with the same passphrase find together", async 
   await one.sync();
   await one.ask({ type: "disconnect" });
   await two.exchange();
-  assert.deepEqual(cloud.items, {});
+  assert.deepEqual(Object.keys(cloud.items), LEFT);
   cloud.down = true;
   assert.equal(await one.connect(), "");
   assert.equal(await two.connect(), "");
@@ -217,7 +235,12 @@ test("a forgotten passphrase is no dead end, and costs no tabs", async () => {
   await one.ask({ type: "sync" });
   assert.equal((await one.state()).error, "passphrase");
   await two.exchange();
-  assert.deepEqual(cloud.items, { index: "" });
+  assert.equal(cloud.items.index, "");
+  assert.deepEqual(Object.keys(cloud.items).sort(), [...LEFT, "index"]);
+  // A strong one is there to be used, and can be read.
+  assert.match(await two.panel.inputValue("#passphrase"), /^(\w{5}-){3}\w{5}$/);
+  assert.equal(await two.panel.getAttribute("#passphrase", "type"), "text");
+  assert.ok(await two.panel.evaluate(() => document.querySelector("#form").checkValidity()));
   if (shots) await two.panel.screenshot({ path: join(shots, "setup-new.png") });
   assert.equal(await two.connect("a new and longer phrase"), "");
   await one.sync();
@@ -258,4 +281,88 @@ test("a new version is shown, and asked for without saying who asks", async () =
   await one.sync();
   assert.ok(web.askedForVersion.every((said) => said === undefined));
   assert.ok(web.askedForVersion.length <= 10); // at most once for each time it connected
+});
+
+for (const way of ["disconnecting", "starting over"]) {
+  test(`a lost computer disconnects itself even after the others were set up anew by ${way}`, async () => {
+    const tabs = await two.tabs();
+    const phrase = `a new phrase after ${way}`;
+    // It is away until all of this is done.
+    await one.ask({ type: "forget", computerId: await two.computerId() });
+    await one.ask({ type: "disconnect" });
+    if (way === "starting over") await one.ask({ type: "startOver" });
+    assert.equal(await one.connect(phrase), "");
+    const { index } = cloud.items;
+    await two.sync();
+    assert.deepEqual(await two.panel.evaluate(() => chrome.storage.local.get()), {});
+    await until(async () => (await two.tabs()).length === tabs.length, "tabs were lost");
+    assert.equal(cloud.items.index, index);
+    await one.sync();
+    const { error, others } = await one.state();
+    assert.deepEqual([error, others], [null, {}]);
+    assert.deepEqual(Object.keys(cloud.items).filter((name) => name.startsWith("gone-")), LEFT);
+    assert.equal(await two.connect(phrase), "");
+    await one.sync();
+    assert.equal(Object.keys((await one.state()).others).length, 1);
+  });
+}
+
+test("words to removed computers of another passphrase do no harm and do not pile up", async () => {
+  const other = await deriveKey("another passphrase", newSalt());
+  const ids = [await one.computerId(), await two.computerId(), ...Array.from({ length: 40 }, () => crypto.randomUUID())];
+  for (const id of ids) cloud.items[`gone-${id}`] = await encrypt(other, `gone-${id}`, { removed: true });
+  for (const computer of [one, two, one]) {
+    await computer.sync();
+    const { error, others } = await computer.state();
+    assert.deepEqual([error, Object.keys(others).length], [null, 1]);
+  }
+  const latest = [];
+  for (let i = 0; i < 3; i++) {
+    latest.push(crypto.randomUUID());
+    assert.equal((await one.ask({ type: "forget", computerId: latest[i] })).error, undefined);
+  }
+  const names = Object.keys(cloud.items).filter((name) => name.startsWith("gone-"));
+  assert.equal(names.length, 20);
+  for (const id of latest) assert.ok(names.includes(`gone-${id}`));
+  for (const name of names) delete cloud.items[name];
+  cloud.items[LEFT[0]] = "AAAA";
+  for (const computer of [one, two]) await computer.sync();
+});
+
+test("a passphrase that was made up goes if the others have one, one that was typed does not", async () => {
+  const page = two.panel;
+  await two.ask({ type: "disconnect" });
+  await one.sync();
+  await one.ask({ type: "disconnect" });
+  await two.exchange();
+  await page.goto(`chrome-extension://${two.id}/setup.html`);
+  await page.waitForSelector("#form:not(.joining)");
+  const made = await page.inputValue("#passphrase");
+  // Typing replaces it.
+  await page.click("#passphrase");
+  await page.keyboard.type("my own");
+  assert.equal(await page.inputValue("#passphrase"), "my own");
+  await page.reload();
+  await page.waitForSelector("#form:not(.joining)");
+  assert.notEqual(await page.inputValue("#passphrase"), made);
+
+  // One from before weak passphrases were refused still has to be accepted.
+  const salt = newSalt();
+  const weak = "passwordpassword";
+  const index = JSON.stringify({ salt, proof: await makeProof(await deriveKey(weak, salt)) });
+  const set = (value) => page.evaluate((v) =>
+    (v ? chrome.storage.sync.set({ index: v }) : chrome.storage.sync.remove("index")), value);
+  await set(index);
+  await page.waitForSelector("#form.joining");
+  assert.equal(await page.inputValue("#passphrase"), "");
+  await set(null);
+  await page.waitForSelector("#form:not(.joining)");
+  await page.fill("#passphrase", weak);
+  assert.equal(await page.evaluate(() => document.querySelector("#form").checkValidity()), false);
+  await set(index);
+  await page.waitForSelector("#form.joining");
+  assert.equal(await page.inputValue("#passphrase"), weak);
+  await page.click("#connect");
+  await page.waitForSelector("#connected:not([hidden])");
+  assert.equal((await account(two)).index, index);
 });

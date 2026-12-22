@@ -59,13 +59,25 @@ settings: that turns tabs that have not loaded yet into ordinary ones.
   Worktabs never gives it addresses, titles, notes, computer names or your
   passphrase.
 - Only the current state is stored, so no history of your tabs builds up.
+- The encryption is as strong as your passphrase. The one Worktabs makes up
+  cannot be guessed.
+- In Chrome sync, only **Extensions** has to be on. If history or open tabs are on
+  too, Chrome itself sends those to Google, and Worktabs does not encrypt them.
+- On your own computer, the key, the tabs and the notes are in the browser profile,
+  not encrypted. Turn on disk encryption if others could get at the disk.
 - A name and password inside an address are never synced. Other parts of an
   address are, as is a page's title.
 - Once a day the extension asks GitHub for the latest version, and sends nothing
   about you with it.
 - **Lost a computer?** Remove it from another one: it disconnects the next time
-  it syncs. If someone else may have it, also sign it out of your Google account,
-  disconnect your computers and set them up with a new passphrase.
+  it syncs. If someone else may have it:
+  1. Remove it.
+  2. Disconnect one of your computers, start over there with a new passphrase, and
+     enter that on the others when they ask.
+  3. Sign the lost one out of your Google account last, as after that it no longer
+     hears that it was removed.
+
+  Until it has synced, whoever has it can read what was on it.
 - **Forgot the passphrase?** Start over on the page that asks for it, and choose
   a new one. Your open tabs are not affected.
 

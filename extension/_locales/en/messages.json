@@ -45,7 +45,7 @@
     "message": "Passphrase"
   },
   "passphraseNote": {
-    "message": "Same on every computer. Cannot be recovered."
+    "message": "Write it down. Your other computers need it."
   },
   "show": {
     "message": "Show"

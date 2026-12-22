@@ -1,11 +1,11 @@
 import * as cloud from "./cloud.js";
 import { SyncError } from "./cloud.js";
-import { checkProof, decrypt, deriveKey, encrypt, makeProof, newSalt } from "./crypto.js";
+import { checkProof, decrypt, deriveKey, encrypt, makeProof, newSalt, padding } from "./crypto.js";
 import { compose, fillIn, parse } from "./files.js";
 import { editNote, mergeNotes } from "./notes.js";
 import { arrange, moves, sorted } from "./order.js";
 import {
-  change, close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember, windowNamed,
+  change, close, KEEP_CLOSED_MS, mendTimes, merge, observe, plan, relink, relinkByPlace, remember, windowNamed,
 } from "./shared.js";
 import { checkForUpdate, VERSION } from "./update.js";
 import { describeTab, isSyncable, readWaitingUrl, waitingUrl } from "./urls.js";
@@ -22,6 +22,7 @@ const LOADS_AT_ONCE = 4;
 const LOAD_WAIT_MS = 5_000; // for one of them
 const AWAY_SECONDS = 60; // without a key or the mouse, nobody is there
 const KEPT_CLOSED = 50;
+const KEPT_GONE = 20; // removed computers that have not read so yet
 
 // Kept in chrome.storage.local:
 //   account  { key, index, computerId, name }
@@ -117,6 +118,7 @@ async function reconcile(state) {
     return false;
   }
 
+  mendTimes(state, now);
   for (const other of Object.values(state.others)) {
     if (other.mode.t > state.mode.t) setMode(state, other.mode);
   }
@@ -365,6 +367,16 @@ async function readFile(key, id, text) {
 const isGone = async (key, id, text) => text !== undefined &&
   Boolean(await decrypt(key, goneName(id), text).catch(() => false));
 
+// A computer that never comes back never takes its word away, so there is a
+// limit. Those of an earlier passphrase go first, then the oldest.
+async function limitGone(key, id) {
+  const { gone } = await cloud.read();
+  delete gone[id];
+  const removed = await Promise.all(Object.entries(gone).map(async ([other, text]) =>
+    [other, Number((await decrypt(key, goneName(other), text).catch(() => null))?.removed) || 0]));
+  await cloud.forgetGone(removed.sort(([, a], [, b]) => b - a).slice(KEPT_GONE - 1).map(([other]) => other));
+}
+
 // Returns the key, or null if it is another passphrase.
 async function unlock(index, passphrase) {
   try {
@@ -396,12 +408,13 @@ const round = (force) => withState(async (state, account) => {
   if (!(await reconcile(state))) return false;
   const { key, computerId } = account;
   const { index, files, gone } = await cloud.read();
+  // Before anything else: the others may have been set up anew since.
+  if (await isGone(key, computerId, gone[computerId])) return true;
   if (index === undefined) await cloud.writeIndex(account.index);
   else if (index !== account.index) {
     await follow(index, state, account);
     return false;
   }
-  if (await isGone(key, computerId, gone[computerId])) return true;
 
   const mine = files[computerId];
   if (state.sent && mine?.rev !== state.sent.rev || !mine?.text) {
@@ -465,7 +478,7 @@ const round = (force) => withState(async (state, account) => {
     if (state.error === "large") problem ??= new SyncError("large");
   } else if (outgoing) {
     const rev = crypto.randomUUID().slice(0, 8);
-    const text = await encrypt(key, fileName(computerId), outgoing.data);
+    const text = await encrypt(key, fileName(computerId), { ...outgoing.data, pad: padding() });
     const before = state.sent;
     // Known before it is written, or it would look like that of a copy.
     state.sent = { ...outgoing.sent, rev };
@@ -672,7 +685,7 @@ const requests = {
     await sync(true);
   },
 
-  // The last computer takes everything with it.
+  // The last computer takes everything with it but the word to those removed.
   async disconnect() {
     await settled();
     await sync(true); // brings back what the browser has not
@@ -765,9 +778,10 @@ const requests = {
   async forget({ computerId }) {
     await withState(async (state, account) => {
       if (computerId === account.computerId) return;
+      await limitGone(account.key, computerId);
       // It disconnects itself when it reads this.
       await cloud.markGone(computerId,
-        await encrypt(account.key, goneName(computerId), { removed: true }));
+        await encrypt(account.key, goneName(computerId), { removed: Date.now() }));
       await cloud.remove(computerId);
     });
     await sync(true);

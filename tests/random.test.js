@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { Cloud } from "./cloud.js";
 import "./chrome.js";
 import { arrange, moves, sorted } from "../extension/order.js";
-import { close, KEEP_CLOSED_MS, merge, observe, plan, relink, remember, windowNamed } from "../extension/shared.js";
+import { close, KEEP_CLOSED_MS, mendTimes, merge, observe, plan, relink, remember, windowNamed } from "../extension/shared.js";
 
 const { compose, fillIn, parse } = await import("../extension/files.js");
 
@@ -88,6 +88,7 @@ function world(count, skews) {
         if (state.mode.value === "same") relink({ ...state, tabs: view() });
         return false;
       }
+      mendTimes(state, c.now());
       for (const other of Object.values(state.others)) {
         if (other.mode.t > state.mode.t) c.setMode(other.mode);
       }

@@ -10,7 +10,7 @@
 // at least, as one that is not known yet may have read of the open tab. Each
 // file says in `seen` which version of the others it knows.
 import { SyncError } from "./cloud.js";
-import { asText, change } from "./shared.js";
+import { asText, change, isTime } from "./shared.js";
 import { isSyncable } from "./urls.js";
 
 const FORMAT = 2; // 1 did not say which window a tab is in
@@ -153,9 +153,9 @@ export function compose(state, { computerId: me, name }, now) {
 }
 
 // Turns what another computer wrote into what is kept of it in `state.others`.
-export function parse(data) {
+export function parse(data, now = Date.now()) {
   if (data?.format > FORMAT) throw new SyncError("newer");
-  if (!(data?.format >= 1) || !Number.isFinite(data.mode?.t) || !Number.isFinite(data.sentAt) ||
+  if (!(data?.format >= 1) || !isTime(data.mode?.t, now) || !Number.isFinite(data.sentAt) ||
       !["same", "separate"].includes(data.mode.value) ||
       ![data.tabs, data.recent, data.shared, data.notes].every(Array.isArray)) {
     throw new SyncError("unreadable");
@@ -168,11 +168,11 @@ export function parse(data) {
     tabs: data.tabs.filter(([url]) => isSyncable(url)).map(([url, title, used, pinned, win]) =>
       ({ url, title: String(title || ""), pinned: Boolean(pinned), used: Number(used) || 0, win: Number(win) || 0 })),
     recent: data.recent,
-    shared: Object.fromEntries(data.shared.map(([id, t, url, title, pinned, win]) => [id, url === undefined
+    shared: Object.fromEntries(data.shared.filter(([, , url]) => url === undefined || isSyncable(url)).map(([id, t, url, title, pinned, win]) => [id, url === undefined
       ? { url: "", title: "", pinned: false, t, closed: true }
       : { url, title: String(title || ""), pinned: Boolean(pinned), t,
         ...(win && typeof win === "string" ? { win } : {}) }])),
-    order: Array.isArray(data.order?.ids) && Number.isFinite(data.order.t)
+    order: Array.isArray(data.order?.ids) && isTime(data.order.t, now)
       ? { ids: data.order.ids, t: data.order.t } : { ids: [], t: 0 },
     notes: Object.fromEntries(data.notes),
   };

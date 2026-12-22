@@ -3,6 +3,7 @@ import { generate, STRONG, strength } from "./passphrase.js";
 import { ask, errorText, isArmed, label, matchVersions, prepare, pressTwice, t } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
+let suggested = null; // the passphrase made up for a first computer
 const SYSTEMS = { win: "Windows", mac: "Mac", linux: "Linux", cros: "ChromeOS" };
 
 function showProblem(text) {
@@ -56,18 +57,31 @@ async function renderHint() {
   $("hint").textContent = t(index ? "passphraseJoin" : "passphraseNote");
   // A new one is typed only once, so let a slip be seen.
   reveal(!index);
+  if (!index && suggested === null && !$("passphrase").value) suggest();
+  else if (index && !$("connect").disabled) {
+    // It is of no use where the others have one already.
+    if ($("passphrase").value === suggested) $("passphrase").value = "";
+    suggested = null;
+  }
+  $("passphrase").oninput();
+}
+
+function suggest() {
+  $("passphrase").value = suggested = generate();
 }
 
 await matchVersions();
 prepare();
 setBusy(false);
-$("passphrase").setCustomValidity(t("tooWeak"));
 
 $("passphrase").oninput = () => {
   const value = strength($("passphrase").value);
   $("length").value = value;
-  $("passphrase").setCustomValidity(value < STRONG ? t("tooWeak") : "");
+  // One that is in use already has to be accepted as it is.
+  const joining = $("form").classList.contains("joining");
+  $("passphrase").setCustomValidity(value < STRONG && !joining ? t("tooWeak") : "");
 };
+$("passphrase").onfocus = () => $("passphrase").value === suggested && $("passphrase").select();
 function reveal(visible) {
   $("passphrase").type = visible ? "text" : "password";
   $("show").setAttribute("aria-pressed", visible);
@@ -75,7 +89,7 @@ function reveal(visible) {
 }
 $("show").onclick = () => reveal($("passphrase").type === "password");
 $("generate").onclick = () => {
-  $("passphrase").value = generate();
+  suggest();
   $("passphrase").oninput();
   reveal(true);
   $("passphrase").select();
@@ -91,7 +105,7 @@ $("form").onsubmit = async (event) => {
       name: $("name").value.trim(),
     });
     $("form").reset();
-    $("passphrase").oninput();
+    suggested = null;
     await renderHint();
     await render();
   } catch (error) {
