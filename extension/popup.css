@@ -8,7 +8,7 @@ h1 { font-size: 17px; }
 #modes label { flex: 1; cursor: pointer; }
 #modes input { position: absolute; opacity: 0; }
 #modes span { display: block; padding: 6px; border-radius: 8px; color: var(--dim); text-align: center; }
-#modes :checked + span { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
+#modes :checked + span { background: var(--raised); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
 #modes :focus-visible + span { outline: 2px solid var(--accent); }
 #explain { margin: 8px 2px 0; font-size: 13px; }
 

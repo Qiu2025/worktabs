@@ -42,7 +42,7 @@
     "message": "No other computers yet. Install Worktabs on another one and use the same GitHub account and passphrase."
   },
   "computerDetail": {
-    "message": "$1 tabs, $2"
+    "message": "$1 open, $2"
   },
   "openAll": {
     "message": "Open all"

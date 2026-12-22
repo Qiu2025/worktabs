@@ -106,8 +106,13 @@ trailer and a link to the session.
 Always run; CI runs the same on every pull request:
 
 ```bash
-scripts/check.sh   # whitespace, JavaScript syntax, valid JSON
+npm ci --prefix tests   # once
+scripts/check.sh        # syntax, sync rules, encryption, texts, two browsers
 ```
+
+The browser test runs two profiles against a small imitation of GitHub. It does
+not prove that syncing works with the real one. `SCREENSHOTS=<folder>` makes it
+save pictures of the interface.
 
 A new behaviour gets its check in the same change, run by that script. Test
 syncing with at least two separate browser profiles in a real Chromium,

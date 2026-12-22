@@ -32,6 +32,12 @@ class Computer {
     this.worker = this.context.serviceWorkers()[0] ||
       await this.context.waitForEvent("serviceworker");
     this.id = new URL(this.worker.url()).host;
+    // As for anyone who installs from a ZIP; without it a reload disables it.
+    const settings = await this.context.newPage();
+    await settings.goto("chrome://extensions");
+    await settings.evaluate(() =>
+      chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }));
+    await settings.close();
     // An extension page to work from. It is not synced.
     this.panel = await this.context.newPage();
     await this.panel.goto(`chrome-extension://${this.id}/popup.html`);
@@ -249,7 +255,14 @@ test("same tabs: a closed tab can be brought back", async () => {
 
 for (const restore of [false, true]) {
   test(`same tabs: quitting closes nothing elsewhere (restored by the browser: ${restore})`, async () => {
+    await two.panel.evaluate(async (url) => {
+      await chrome.windows.create({ url, focused: false });
+      await new Promise((done) => setTimeout(done, 1_000));
+    }, `${github.origin}/page/window-${restore}`);
+    await two.sync();
+    await one.sync();
     const tabs = await one.tabs();
+    assert.ok(tabs.includes(`window-${restore}`));
     await two.stop();
     await two.start({ restore });
     await until(async () => (await two.tabs()).length >= tabs.length, "tabs did not come back");

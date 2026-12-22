@@ -2,6 +2,7 @@
   color-scheme: light dark;
   --bg: light-dark(#ffffff, #1d1e22);
   --soft: light-dark(#f2f3f5, #2a2b31);
+  --raised: light-dark(#ffffff, #464952);
   --line: light-dark(#e0e2e7, #3a3c44);
   --text: light-dark(#1b1c1f, #ececf0);
   --dim: light-dark(#5d616b, #a5a8b3);

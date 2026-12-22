@@ -69,7 +69,11 @@ async function normalWindows() {
 // Returns whether the tabs here could be read.
 async function reconcile(state, account) {
   const session = await currentSession();
-  if (Date.now() < session.readyAt) return false;
+  const wait = session.readyAt - Date.now();
+  if (wait > 0) {
+    syncSoon(wait);
+    return false;
+  }
   if (state.session !== session.id) {
     state.previous = Object.values(state.links).map(({ id, seen }) => ({ id, seen }));
     state.links = {};
@@ -211,7 +215,12 @@ async function exchange(force) {
   const now = Date.now();
   const start = await withState(async (state, account) => {
     await reconcile(state, account);
-    if (state.retryAt > now || (!force && now - state.lastTry < MIN_INTERVAL_MS)) return null;
+    if (state.retryAt > now) return null;
+    const wait = state.lastTry + MIN_INTERVAL_MS - now;
+    if (!force && wait > 0) {
+      syncSoon(Math.min(wait, MIN_INTERVAL_MS));
+      return null;
+    }
     state.lastTry = now;
     return { account, etag: state.etag, others: state.others };
   });
@@ -342,12 +351,12 @@ chrome.tabs.onReplaced.addListener((added, removed) => withState((state) => {
 
 chrome.alarms.onAlarm.addListener(() => sync());
 
-chrome.runtime.onStartup.addListener(() => syncSoon(START_DELAY_MS + 500));
+chrome.runtime.onStartup.addListener(() => syncSoon());
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if (reason === "install") await chrome.runtime.openOptionsPage();
   if (reason === "update") await withState((state) => { state.reopen = true; });
-  syncSoon(START_DELAY_MS + 500);
+  syncSoon();
 });
 
 (async () => {

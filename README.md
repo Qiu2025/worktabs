@@ -5,9 +5,9 @@
 An open-source Chrome extension that keeps your open tabs in sync across your
 computers, with nothing to organise by hand.
 
-**Status:** just started. There is nothing to install yet.
+**Status:** a first version, so expect rough edges.
 
-## What it will do
+## What it does
 
 - Sync every open tab automatically. No projects to create, no bookmarks.
 - Let you switch between two ways of working:
@@ -15,8 +15,27 @@ computers, with nothing to organise by hand.
     others.
   - **Separate tabs:** each computer keeps its own, and you can see and open the
     tabs of the others.
-- Keep your data yours: it is stored in an account you own, encrypted before it
-  leaves your computer. The project runs no server.
+- Keep your data yours: it is stored in a secret gist of your own GitHub account,
+  encrypted before it leaves your computer. The project runs no server.
+- Load a synced tab only when you look at it, and list recently closed tabs so
+  you can bring them back.
+
+A change reaches the other computers within about a minute. If GitHub cannot be
+reached, your tabs stay as they are and sync later. The order of tabs, tab
+groups, incognito windows and pages that are not on the web are not synced.
+
+## Install
+
+1. Download the ZIP of the [latest release](https://github.com/Qiu2025/worktabs/releases/latest)
+   and unpack it into a folder you will keep.
+2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load
+   unpacked** and pick the folder.
+3. Follow the page that opens. You need a GitHub account and a passphrase.
+4. Do the same on your other computers, with the same account and passphrase.
+
+To update, replace the contents of the folder and press the reload button of
+Worktabs in `chrome://extensions`. Before removing the extension, disconnect it
+in its settings: that turns tabs that have not loaded yet into ordinary ones.
 
 ## Contributing
 
