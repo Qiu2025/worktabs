@@ -45,7 +45,7 @@
     "message": "Settings"
   },
   "token": {
-    "message": "GitHub token, or a code from another computer"
+    "message": "GitHub token or code"
   },
   "tokenCreate": {
     "message": "Create token"

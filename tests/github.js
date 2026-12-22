@@ -6,7 +6,7 @@ export const TOKEN = "test-token";
 
 export async function startServer() {
   const gists = new Map();
-  const self = { gists, down: false, writes: 0, created: 0, visits: [], redirects: {}, askedForVersion: [],
+  const self = { gists, down: false, delay: 0, writes: 0, created: 0, visits: [], redirects: {}, askedForVersion: [],
     token: TOKEN, refused: 0 };
   const etag = (gist) => `W/"${createHash("sha256").update(JSON.stringify(gist)).digest("hex")}"`;
 
@@ -75,6 +75,7 @@ export async function startServer() {
     if (request.method === "OPTIONS") return response.writeHead(204, cors).end();
     let text = "";
     for await (const chunk of request) text += chunk;
+    if (self.delay) await new Promise((done) => setTimeout(done, self.delay));
     const [status, data, headers] = api(request, pathname, text && JSON.parse(text));
     response.writeHead(status, { ...cors, ...headers, "Content-Type": "application/json" });
     response.end(data && JSON.stringify(data));
