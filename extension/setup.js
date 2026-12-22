@@ -1,15 +1,10 @@
+import { findDoor } from "./door.js";
 import { icon } from "./icons.js";
-import { generate, STRONG, strength } from "./passphrase.js";
 import { ask, errorText, isArmed, label, matchVersions, prepare, pressTwice, t } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
-let suggested = null; // the passphrase made up for a first computer
-const SYSTEMS = { win: "Windows", mac: "Mac", linux: "Linux", cros: "ChromeOS" };
-
-function showProblem(text) {
-  $("problem").hidden = !text;
-  $("problem").textContent = text || "";
-}
+let byPassphrase = false; // chosen instead of waiting to be let in
+let problem = null; // of what was pressed last
 
 function setBusy(busy) {
   $("connect").disabled = busy;
@@ -26,126 +21,99 @@ function askTwice(button, text, textSure, act) {
   button.onclick = (event) => pressTwice(event, button, show, async () => {
     button.disabled = true;
     button.classList.add("busy");
-    let worked = true;
-    await act().catch((error) => {
-      worked = false;
-      showProblem(error.message);
-    });
+    const worked = await attempt(act);
     button.classList.remove("busy");
     button.disabled = false;
     return worked;
   });
 }
 
-async function render() {
-  const { account, state } = await chrome.storage.local.get(["account", "state"]);
-  // Other computers were set up anew with another passphrase.
-  const broken = account && state?.error === "passphrase";
-  $("connected").hidden = !account || broken;
-  $("disconnect").hidden = !account;
-  $("form").hidden = Boolean(account) && !broken;
-  showProblem(broken && errorText(state.error));
-  if (account) $("rename").value = account.name;
-  $("name").value ||= account?.name || SYSTEMS[(await chrome.runtime.getPlatformInfo()).os] || "";
-  $("more").open = !Object.keys(state?.others || {}).length;
+// Returns whether it worked, and shows how things are now.
+async function attempt(act) {
+  problem = null;
+  await act().catch((error) => { problem = error.message; });
+  const worked = !problem;
+  await render();
+  return worked;
 }
 
-// Once a computer is set up, the others need the same passphrase, not a new one.
-async function renderHint() {
-  const { index } = await chrome.storage.sync.get("index");
-  $("form").classList.toggle("joining", Boolean(index));
-  $("hint").textContent = t(index ? "passphraseJoin" : "passphraseNote");
-  // A new one is typed only once, so let a slip be seen.
-  reveal(!index);
-  if (!index && suggested === null && !$("passphrase").value) suggest();
-  else if (index && !$("connect").disabled) {
-    // It is of no use where the others have one already.
-    if ($("passphrase").value === suggested) $("passphrase").value = "";
-    suggested = null;
-  }
-  $("passphrase").oninput();
+async function draw() {
+  const { account, joining, refused, state } =
+    await chrome.storage.local.get(["account", "joining", "refused", "state"]);
+  const { index, door } = await chrome.storage.sync.get(["index", "door"]);
+  // The others have a key that this computer does not know.
+  const broken = Boolean(account) && state?.error === "passphrase";
+  const connected = Boolean(account) && !broken;
+  // Those with an older version cannot let anyone in.
+  const canWait = Boolean(index) && Boolean(await findDoor(door));
+  if (!index || connected) byPassphrase = false;
+  const secret = Boolean(index) && (byPassphrase || !canWait || Boolean($("passphrase").value));
+  const waiting = Boolean(joining) && !connected && !secret;
+
+  $("connected").hidden = !connected;
+  $("waiting").hidden = !waiting;
+  $("form").hidden = connected || waiting;
+  $("secret").hidden = $("startOver").hidden = !secret;
+  $("passphrase").required = secret;
+  // One that has been connected before asks again by itself.
+  $("cancel").hidden = connected || !(waiting ? !account : byPassphrase);
+  if (connected) $("self").querySelector("span").textContent = account.name;
+  if (joining) $("code").textContent = joining.code.replace(/(?=...$)/, "\u2009");
+  $("name").value ||= joining?.name || account?.name || "";
+
+  const text = problem || (!connected && !waiting && (index && refused === index ? t("turnedAway")
+    : broken && errorText(state.error)));
+  $("problem").hidden = !text;
+  $("problem").textContent = text || "";
 }
 
-function suggest() {
-  $("passphrase").value = suggested = generate();
-}
+let drawing = Promise.resolve();
+const render = () => (drawing = drawing.then(draw, draw));
 
-await matchVersions();
-prepare();
-setBusy(false);
-
-$("passphrase").oninput = () => {
-  const value = strength($("passphrase").value);
-  $("length").value = value;
-  // One that is in use already has to be accepted as it is.
-  const joining = $("form").classList.contains("joining");
-  $("passphrase").setCustomValidity(value < STRONG && !joining ? t("tooWeak") : "");
-};
-$("passphrase").onfocus = () => $("passphrase").value === suggested && $("passphrase").select();
 function reveal(visible) {
   $("passphrase").type = visible ? "text" : "password";
   $("show").setAttribute("aria-pressed", visible);
   label($("show"), t(visible ? "hide" : "show"));
 }
+
+await matchVersions();
+prepare();
+$("name").placeholder = t("nameHint");
+setBusy(false);
+
 $("show").onclick = () => reveal($("passphrase").type === "password");
-$("generate").onclick = () => {
-  suggest();
-  $("passphrase").oninput();
-  reveal(true);
-  $("passphrase").select();
-};
 
 $("form").onsubmit = async (event) => {
   event.preventDefault();
-  showProblem("");
+  const name = $("name").value = $("name").value.trim();
+  if (!$("form").reportValidity()) return;
+  const passphrase = $("secret").hidden ? null : $("passphrase").value;
   setBusy(true);
-  try {
-    await ask("connect", {
-      passphrase: $("passphrase").value,
-      name: $("name").value.trim(),
-    });
-    $("form").reset();
-    suggested = null;
-    await renderHint();
-    await render();
-  } catch (error) {
-    showProblem(error.message);
-  }
+  const worked = await attempt(async () => {
+    await (passphrase ? ask("connect", { name, passphrase }) : ask("askIn", { name }));
+    $("passphrase").value = "";
+  });
+  if (worked) reveal(false);
   setBusy(false);
 };
 
-$("rename").onkeydown = (event) => {
-  if (event.key === "Enter") $("rename").blur();
-};
-$("rename").onchange = async () => {
-  const name = $("rename").value.trim();
-  if (name) await ask("rename", { name });
+$("usePassphrase").onclick = async () => {
+  byPassphrase = true;
   await render();
-  const sign = $("rename").nextElementSibling;
-  sign.replaceChildren(icon("check"));
-  setTimeout(() => sign.replaceChildren(icon("edit")), 1_500);
+  $("passphrase").focus();
 };
-for (const id of ["name", "rename"]) $(id).onfocus = () => $(id).select();
-
+$("cancel").onclick = () => {
+  $("passphrase").value = "";
+  const back = byPassphrase;
+  byPassphrase = false;
+  return attempt(async () => { if (!back) await ask("stopAsking"); });
+};
 $("syncSettings").onclick = () => chrome.tabs.create({ url: "chrome://settings/syncSetup" });
-
-askTwice($("disconnect"), t("disconnect"), t("disconnectSure"), async () => {
-  await ask("disconnect");
-  await renderHint();
-  await render();
-});
 askTwice($("startOver"), t("startOver"), t("startOverSure"), async () => {
   await ask("startOver");
-  showProblem("");
-  await renderHint();
+  $("passphrase").value = "";
 });
 
-chrome.storage.sync.onChanged.addListener(renderHint);
-chrome.storage.local.onChanged.addListener(({ state }) => {
-  if (!state?.newValue) return;
-  const count = (value) => Object.keys(value?.others || {}).length;
-  if (count(state.newValue) !== count(state.oldValue)) $("more").open = !count(state.newValue);
-  if (state.newValue.error !== state.oldValue?.error && !$("connect").disabled) render();
-});
-await renderHint();
+chrome.storage.onChanged.addListener(render);
 await render();
+if (!$("form").hidden) $("name").focus();

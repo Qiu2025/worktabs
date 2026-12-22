@@ -41,9 +41,6 @@
   "passphrase": {
     "message": "密码短语"
   },
-  "passphraseNote": {
-    "message": "请记下来，其他电脑也要用它"
-  },
   "show": {
     "message": "显示"
   },
@@ -63,7 +60,7 @@
     "message": "再按一次断开"
   },
   "error_passphrase": {
-    "message": "需要重新输入密码短语"
+    "message": "这台电脑还没和其他电脑连上"
   },
   "error_unreadable": {
     "message": "有一台电脑的数据无法读取"
@@ -76,12 +73,6 @@
   },
   "error_internal": {
     "message": "出错了，最近的更改可能没有同步"
-  },
-  "generate": {
-    "message": "随机生成"
-  },
-  "tooWeak": {
-    "message": "太容易被猜到"
   },
   "notes": {
     "message": "清单"
@@ -119,9 +110,6 @@
   "stepInstall": {
     "message": "在那台电脑上安装 Worktabs"
   },
-  "stepPassphrase": {
-    "message": "输入同一个密码短语"
-  },
   "error_wrong": {
     "message": "与其他电脑的密码短语不一致"
   },
@@ -150,16 +138,13 @@
     "message": "“$1”想要加入"
   },
   "compareCode": {
-    "message": "确认那台电脑上是同一组数字，再接受"
+    "message": "确认那台电脑显示的是同一个号码，再允许"
   },
   "accept": {
-    "message": "接受"
+    "message": "允许"
   },
   "refuse": {
     "message": "拒绝"
-  },
-  "waitingIn": {
-    "message": "请在另一台电脑上核对数字，然后接受这台"
   },
   "usePassphrase": {
     "message": "改用密码短语"
@@ -213,7 +198,7 @@
     "message": "怎么添加一台电脑？"
   },
   "answerAdd": {
-    "message": "在那台电脑上安装 Worktabs，Chrome 登录同一个 Google 账号，并开启扩展程序的同步。它会显示一组数字；在已经用着的电脑上打开 Worktabs，核对数字后点接受。"
+    "message": "在那台电脑上安装 Worktabs，Chrome 登录同一个 Google 账号，并开启扩展程序的同步。它会显示一个号码；在已经用着的电脑上打开 Worktabs，核对号码后点允许。"
   },
   "askPassphrase": {
     "message": "密码短语有什么用？忘了怎么办？"
@@ -247,5 +232,17 @@
   },
   "projectPage": {
     "message": "项目主页"
+  },
+  "nameHint": {
+    "message": "名称，例如：办公室笔记本"
+  },
+  "waitingToBeLetIn": {
+    "message": "在另一台电脑上打开 Worktabs，允许显示这个号码的电脑加入。"
+  },
+  "stepLetIn": {
+    "message": "在这里打开 Worktabs，允许它加入"
+  },
+  "turnedAway": {
+    "message": "另一台电脑没有允许这台加入"
   }
 }

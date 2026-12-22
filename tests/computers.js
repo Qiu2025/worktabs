@@ -10,7 +10,6 @@ import { chromium } from "playwright";
 import { Cloud } from "./cloud.js";
 import { startServer } from "./web.js";
 
-export const PASSPHRASE = "correct horse battery";
 const work = mkdtempSync(join(tmpdir(), "worktabs-"));
 export const extension = join(work, "extension");
 export const shots = process.env.SCREENSHOTS; // a folder, to look at the interface
@@ -58,21 +57,50 @@ export class Computer {
   stop() {
     return this.context.close();
   }
-  async connect(passphrase = PASSPHRASE) {
+  openSetup() {
+    return this.panel.goto(`chrome-extension://${this.id}/setup.html`);
+  }
+  // Through the setup page. Those that are connected already let this one in,
+  // unless it is to enter the passphrase. Returns the error shown.
+  async connect(passphrase) {
     await this.exchange();
     const page = await this.context.newPage();
     await page.goto(`chrome-extension://${this.id}/setup.html`);
-    await page.fill("#passphrase", passphrase);
-    await page.fill("#name", this.name);
-    await page.click("#connect");
-    await page.waitForFunction(() =>
-      !document.querySelector("#connected").hidden || document.querySelector("#problem").textContent,
-    null, { timeout: 30_000 });
+    await page.waitForSelector(":is(#form, #waiting):not([hidden])");
+    const submit = async () => {
+      if (await page.isVisible("#secret")) await page.fill("#passphrase", passphrase);
+      await page.click("#connect");
+      await page.waitForSelector("#connect:not(:disabled)", { state: "attached" });
+    };
+    if (await page.isVisible("#form")) {
+      await page.fill("#name", this.name);
+      await submit();
+    }
+    if (await page.isVisible("#waiting")) {
+      if (passphrase) {
+        await page.click("#usePassphrase");
+        await submit();
+      } else {
+        await this.exchange();
+        await (this === one ? two : one).answer("letIn");
+        await this.exchange();
+        await page.waitForSelector("#connected:not([hidden])");
+        await until(async () => (await this.state()).sent, "nothing was sent");
+      }
+    }
     const error = await page.textContent("#problem");
     if (shots) await page.screenshot({ path: join(shots, `setup-${this.name}.png`) });
     await page.close();
     await this.exchange();
     return error;
+  }
+  // Lets the one computer in that asks for it, or turns it away.
+  async answer(type) {
+    await this.sync();
+    const { asking } = await this.state();
+    assert.equal(asking.length, 1);
+    assert.equal((await this.ask({ type, id: asking[0].id })).error, undefined);
+    return asking[0];
   }
   // Test browsers have no Chrome sync, so what it would carry is carried here.
   async exchange() {
@@ -105,8 +133,11 @@ export class Computer {
   state() {
     return this.panel.evaluate(async () => (await chrome.storage.local.get("state")).state);
   }
-  computerId() {
-    return this.panel.evaluate(async () => (await chrome.storage.local.get("account")).account.computerId);
+  account() {
+    return this.panel.evaluate(async () => (await chrome.storage.local.get("account")).account);
+  }
+  async computerId() {
+    return (await this.account()).computerId;
   }
   badge() {
     return this.panel.evaluate(() => chrome.action.getBadgeText({}));

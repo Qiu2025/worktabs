@@ -1,11 +1,13 @@
 import { keepClosed, windowOf } from "./closed.js";
 import * as cloud from "./cloud.js";
 import { SyncError } from "./cloud.js";
-import { checkProof, decrypt, deriveKey, encrypt, makeProof, newSalt, padding } from "./crypto.js";
+import { checkProof, decrypt, deriveKey, encrypt, makeProof, newPair, newSalt, padding } from "./crypto.js";
+import { codeOf, findDoor, makeAsk, makeDoor, makeLet, openDoor, readAsk, readLet } from "./door.js";
 import { compose, fillIn, parse } from "./files.js";
 import { editNote, mergeNotes } from "./notes.js";
 import { arrange, moves, sorted } from "./order.js";
 import { spacing, spend } from "./pace.js";
+import { generate, isGenerated } from "./passphrase.js";
 import {
   change, close, KEEP_CLOSED_MS, mendTimes, merge, observe, plan, relink, relinkByPlace, remember, windowNamed,
 } from "./shared.js";
@@ -24,10 +26,16 @@ const LOAD_WAIT_MS = 5_000; // for one of them
 const AWAY_SECONDS = 60; // without a key or the mouse, nobody is there
 const KEPT_CLOSED = 500;
 const KEPT_GONE = 20; // removed computers that have not read so yet
+const ASK_MS = 24 * 60 * 60 * 1000; // who has not been let in by then has given up
+const MOST_ASKING = 5;
 
 // Kept in chrome.storage.local:
-//   account  { key, index, computerId, name }
+//   account  { key, index, computerId, name, passphrase }, the latter only if it
+//            was made up here
 //   state    as below
+//   joining  while this computer waits to be let in: { id, name, code, at } and
+//            the keys it does that with; see door.js
+//   refused  the index of those who turned it away, until it asks again
 const freshState = () => ({
   mode: { value: "separate", t: 0 }, // "separate" or "same"; the latest choice wins
   joined: false, // whether this computer's tabs are in the shared set yet
@@ -49,6 +57,8 @@ const freshState = () => ({
   restored: null, // ids of the tabs there when the browser had just started
   loading: {}, // by tab id: { url, since }
   sent: null, // about this computer's file; see files.js. `rev` is its revision
+  asking: [], // who wants to be let in: { id, name, code } and the keys for it
+  letters: {}, // when each ask- and let- was first seen here, by its name
   error: null,
   budget: null, // of writes; see pace.js
 });
@@ -388,10 +398,18 @@ async function limitGone(key, id) {
   await cloud.forgetGone(removed.sort(([, a], [, b]) => b - a).slice(KEPT_GONE - 1).map(([other]) => other));
 }
 
+function parseIndex(index) {
+  try {
+    return Object(JSON.parse(index));
+  } catch {
+    return {};
+  }
+}
+
 // Returns the key, or null if it is another passphrase.
 async function unlock(index, passphrase) {
+  const { salt, proof } = parseIndex(index);
   try {
-    const { salt, proof } = JSON.parse(index);
     const key = await deriveKey(passphrase, salt);
     return (await checkProof(key, proof)) ? key : null;
   } catch {
@@ -399,16 +417,42 @@ async function unlock(index, passphrase) {
   }
 }
 
-// Two computers that are set up before they hear of each other end up with
-// different keys, and only one of them lasts. With the same passphrase the other
-// can follow. Until then it is kept in memory, never on the disk.
-async function follow(index, state, account) {
-  const { passphrase } = await chrome.storage.session.get("passphrase");
-  const key = index && passphrase && await unlock(index, passphrase);
-  if (!key) throw new SyncError("passphrase");
-  await chrome.storage.local.set({ account: { ...account, key, index } });
-  Object.assign(state, { others: {}, unreadable: [], sent: null });
-  syncSoon(0);
+// Looks after the door, and who asks there. See door.js.
+async function answerDoor(state, { key }, { door: text, letters }) {
+  let door = await openDoor(key, text);
+  if (!door) {
+    const made = await makeDoor(key);
+    await cloud.writeDoor(made);
+    door = await openDoor(key, made);
+  }
+  // Their age counts from here on, as the clock of another computer may be wrong.
+  const now = Date.now();
+  state.letters = Object.fromEntries(Object.keys(letters)
+    .map((name) => [name, Math.min(state.letters[name] ?? now, now)]));
+  const old = Object.keys(letters).filter((name) => now - state.letters[name] > ASK_MS);
+  if (old.length) await cloud.removeLetters(old);
+  for (const name of old) delete state.letters[name];
+
+  const asking = [];
+  const names = Object.keys(state.letters).sort((a, b) => state.letters[b] - state.letters[a]);
+  for (const name of names) {
+    const id = name.slice(4);
+    if (!name.startsWith("ask-") || letters[`let-${id}`] !== undefined) continue;
+    if (asking.length === MOST_ASKING) break;
+    const ask = await readAsk(door, id, letters[name]);
+    if (!ask) continue;
+    const known = state.asking.find((one) => one.id === id && one.pub === ask.pub && one.door === door.pub);
+    asking.push(known || { ...ask, id, code: await codeOf(door.pub, ask.pub), door: door.pub });
+  }
+  state.asking = asking;
+}
+
+// No two computers show the same name.
+async function nameApart(state, account) {
+  const taken = new Set(Object.values(state.others).map((other) => other.name));
+  const { name } = account;
+  for (let n = 2; taken.has(account.name); n++) account.name = `${name} ${n}`;
+  if (account.name !== name) await chrome.storage.local.set({ account });
 }
 
 // Takes in what is new, changes the tabs here and writes what is new here.
@@ -418,14 +462,16 @@ const round = (force) => withState(async (state, account) => {
   // another computer's change of mode takes them out of the shared set.
   if (!(await reconcile(state))) return false;
   const { key, computerId } = account;
-  const { index, files, gone } = await cloud.read();
+  const stored = await cloud.read();
+  const { index, files, gone } = stored;
   // Before anything else: the others may have been set up anew since.
   if (await isGone(key, computerId, gone[computerId])) return true;
   if (index === undefined) await cloud.writeIndex(account.index);
   else if (index !== account.index) {
-    await follow(index, state, account);
+    Object.assign(state, { asking: [], error: "passphrase" }); // see goOnJoining
     return false;
   }
+  await answerDoor(state, account, stored).catch(console.warn);
 
   const mine = files[computerId];
   if (state.sent && mine?.rev !== state.sent.rev || !mine?.text) {
@@ -477,9 +523,9 @@ const round = (force) => withState(async (state, account) => {
     }
   }
   Object.assign(state, { others, unreadable });
-  if (Object.keys(others).length) await chrome.storage.session.remove("passphrase");
 
   if (!(await reconcile(state))) return false;
+  if (!state.sent) await nameApart(state, account);
   const now = Date.now();
   const outgoing = compose(state, account, now);
   const space = outgoing && spacing(state.budget, outgoing.urgent, now);
@@ -509,8 +555,9 @@ const round = (force) => withState(async (state, account) => {
 });
 
 async function sync(force = false) {
+  const entered = await goOnJoining().catch(console.warn);
   try {
-    if (await round(force)) {
+    if (await round(force || entered)) {
       const { account } = await chrome.storage.local.get("account");
       await forgetAccount();
       await cloud.remove(account.computerId, true);
@@ -526,8 +573,9 @@ async function sync(force = false) {
 
 async function showBadge() {
   const { account, state } = await chrome.storage.local.get(["account", "state"]);
-  await chrome.action.setBadgeBackgroundColor({ color: "#b3261e" });
-  await chrome.action.setBadgeText({ text: account && state?.error ? "!" : "" });
+  const asking = account && state?.asking?.length;
+  await chrome.action.setBadgeBackgroundColor({ color: asking ? "#0b6b57" : "#b3261e" });
+  await chrome.action.setBadgeText({ text: asking ? String(asking) : account && state?.error ? "!" : "" });
 }
 
 let timer = null;
@@ -541,6 +589,102 @@ function syncSoon(delay = EVENT_DELAY_MS) {
     timer = null;
     sync();
   }, delay);
+}
+
+// ---- Asking to be let in ----
+
+// One at a time as well. What runs here may wait for `queue`, but nothing in that
+// may wait for this.
+let joins = Promise.resolve();
+function whileJoining(work) {
+  const result = joins.then(work);
+  joins = result.catch(() => {});
+  return result;
+}
+
+const writeAsk = async (joining) => cloud.writeLetter(`ask-${joining.id}`, await makeAsk(joining));
+
+async function startAsking(name, door) {
+  const pair = await newPair();
+  const code = await codeOf(door, pair.pub);
+  const joining = { id: crypto.randomUUID(), name, code, at: Date.now(), door, ...pair };
+  await chrome.storage.local.remove("refused");
+  await chrome.storage.local.set({ joining });
+  await writeAsk(joining);
+}
+
+async function stopAsking() {
+  const { joining } = await chrome.storage.local.get("joining");
+  if (!joining) return;
+  await chrome.storage.local.remove("joining");
+  await cloud.removeLetters([`ask-${joining.id}`, `let-${joining.id}`]);
+}
+
+// Goes on from wherever it was, as days may pass between asking and the answer.
+// Two computers that are set up before they hear of each other end up with
+// different keys, and only one of them lasts: the other asks by itself. Returns
+// whether this computer was let in.
+const goOnJoining = () => whileJoining(async () => {
+  const { account, joining, refused } = await chrome.storage.local.get(["account", "joining", "refused"]);
+  if (!account && !joining) return false;
+  const { index, door: text, letters, gone } = await cloud.read();
+  if (!index || account?.index === index ||
+      (account && await isGone(account.key, account.computerId, gone[account.computerId]))) {
+    await stopAsking();
+    return false;
+  }
+  const door = await findDoor(text);
+  if (!joining) {
+    if (door && refused !== index) await startAsking(account.name, door);
+    return false;
+  }
+  if (!account && Math.abs(Date.now() - joining.at) > ASK_MS) {
+    await stopAsking();
+    return false;
+  }
+  const [ask, reply] = [`ask-${joining.id}`, `let-${joining.id}`];
+  if (letters[reply] !== undefined) {
+    const answer = await readLet(joining, letters[reply]);
+    if (!answer) {
+      await cloud.removeLetters([reply]); // so that they can answer again
+    } else if (!answer.key) {
+      await chrome.storage.local.set({ refused: index });
+      await stopAsking();
+      return false;
+    } else if (await checkProof(answer.key, parseIndex(index).proof)) {
+      await enter({ ...answer, index, name: joining.name });
+      return true;
+    }
+  }
+  if (door && door !== joining.door) {
+    await stopAsking();
+    await startAsking(joining.name, door);
+  } else if (letters[ask] === undefined) {
+    await writeAsk(joining);
+  }
+  return false;
+});
+
+// Connects this computer to those who have that key.
+async function enter({ key, index, name, passphrase }) {
+  const { account } = await chrome.storage.local.get("account");
+  const { gone } = await cloud.read();
+  let computerId = account?.computerId;
+  if (!computerId || gone[computerId]) computerId = crypto.randomUUID();
+  // What it wrote before may be under another passphrase.
+  await cloud.remove(computerId);
+  queue = queue.then(async () => {
+    const { state } = await chrome.storage.local.get("state");
+    await chrome.storage.local.set({
+      account: { key, name, index, computerId, ...(isGenerated(passphrase) && { passphrase }) },
+      state: {
+        ...freshState(), ...state, others: {}, unreadable: [], asking: [], letters: {}, sent: null, error: null,
+      },
+    });
+  });
+  await queue;
+  await chrome.storage.local.remove("refused");
+  await stopAsking();
 }
 
 // ---- Browser events ----
@@ -639,9 +783,11 @@ async function forgetAccount() {
       if (await attempt(chrome.tabs.update(tab.id, { url: tab.page.url }))) await loaded(tab.id);
     }
   }));
-  await chrome.storage.session.remove("passphrase");
-  queue = queue.then(() => chrome.storage.local.clear());
-  await queue;
+  await whileJoining(async () => {
+    await stopAsking();
+    queue = queue.then(() => chrome.storage.local.clear());
+    await queue;
+  });
   await showBadge();
 }
 
@@ -651,43 +797,55 @@ async function settled() {
   if (wait > 0 && wait <= START_DELAY_MS) await new Promise((done) => setTimeout(done, wait));
 }
 
+async function answerAsk(id, answer) {
+  await withState(async (state, account) => {
+    const ask = state.asking.find((one) => one.id === id);
+    const door = await openDoor(account.key, (await cloud.read()).door);
+    if (!ask || door?.pub !== ask.door) return;
+    await cloud.writeLetter(`let-${id}`, await makeLet(door, ask, answer(account)));
+    state.asking = state.asking.filter((one) => one !== ask);
+  });
+  await sync();
+}
+
 const requests = {
+  // The first computer makes up a passphrase, the others may enter it.
   async connect({ passphrase, name }) {
-    const stored = await chrome.storage.local.get("account");
-    const { index: found, gone } = await cloud.read();
-    let index = found;
-    let key;
-    if (found) {
-      key = await unlock(found, passphrase);
-      if (!key) throw new SyncError("wrong");
-    } else {
+    await whileJoining(async () => {
+      const { index: found } = await cloud.read();
+      if (found) {
+        const key = await unlock(found, passphrase);
+        if (!key) throw new SyncError("wrong");
+        return enter({ key, index: found, name, passphrase });
+      }
+      const made = generate();
       const salt = newSalt();
-      key = await deriveKey(passphrase, salt);
-      index = JSON.stringify({ salt, proof: await makeProof(key) });
-      await cloud.writeIndex(index);
-      await chrome.storage.session.set({ passphrase });
-    }
-    let computerId = stored.account?.computerId;
-    if (!computerId || gone[computerId]) computerId = crypto.randomUUID();
-    // What it wrote before may be under another passphrase.
-    await cloud.remove(computerId);
-    queue = queue.then(async () => {
-      const { state } = await chrome.storage.local.get("state");
-      await chrome.storage.local.set({
-        account: { key, name, index, computerId },
-        state: { ...freshState(), ...state, others: {}, unreadable: [], sent: null, error: null },
-      });
+      const key = await deriveKey(made, salt);
+      const index = JSON.stringify({ salt, proof: await makeProof(key) });
+      await cloud.writeIndex(index, await makeDoor(key));
+      return enter({ key, index, name, passphrase: made });
     });
-    await queue;
     await settled();
     await sync(true);
-    // Every computer suggests its system as the name, so two may have the same.
-    const { state } = await chrome.storage.local.get("state");
-    const taken = new Set(Object.values(state?.others || {}).map((other) => other.name));
-    let free = name;
-    for (let n = 2; taken.has(free); n++) free = `${name} ${n}`;
-    if (free !== name) await requests.rename({ name: free });
   },
+
+  async askIn({ name }) {
+    if (!(await cloud.read()).index) return requests.connect({ name });
+    await whileJoining(async () => {
+      await stopAsking();
+      const door = await findDoor((await cloud.read()).door);
+      if (!door) throw new SyncError("internal");
+      await startAsking(name, door).catch(async (error) => {
+        await stopAsking();
+        throw error;
+      });
+    });
+  },
+
+  stopAsking: () => whileJoining(stopAsking),
+
+  letIn: ({ id }) => answerAsk(id, ({ key, passphrase }) => ({ key, passphrase })),
+  turnAway: ({ id }) => answerAsk(id, () => ({})),
 
   async rename({ name }) {
     queue = queue.then(async () => {
@@ -712,8 +870,11 @@ const requests = {
     if (!left.some(Boolean)) await cloud.clear();
   },
 
-  // For a forgotten passphrase. The other computers are then asked for the new one.
-  startOver: () => cloud.startOver(),
+  // For a forgotten passphrase. The other computers then have to be let in again.
+  startOver: () => whileJoining(async () => {
+    await cloud.startOver();
+    await stopAsking();
+  }),
 
   async version() {
     return VERSION;
