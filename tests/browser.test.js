@@ -32,6 +32,12 @@ class Computer {
     this.worker = this.context.serviceWorkers()[0] ||
       await this.context.waitForEvent("serviceworker");
     this.id = new URL(this.worker.url()).host;
+    // The setup page opens by itself the first time, in place of a blank tab.
+    if (!this.started) {
+      await until(() => this.context.pages().some((page) => page.url().endsWith("/setup.html")),
+        "the setup page did not open");
+    }
+    this.started = true;
     // As for anyone who installs from a ZIP; without it a reload disables it.
     const settings = await this.context.newPage();
     await settings.goto("chrome://extensions");

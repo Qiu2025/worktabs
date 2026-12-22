@@ -412,7 +412,8 @@ chrome.alarms.onAlarm.addListener(() => sync());
 chrome.runtime.onStartup.addListener(() => syncSoon());
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
-  if (reason === "install") await chrome.runtime.openOptionsPage();
+  const { account } = await chrome.storage.local.get("account");
+  if (reason === "install" && !account) await chrome.runtime.openOptionsPage();
   if (reason === "update") await withState((state) => { state.reopen = true; });
   syncSoon();
 });
