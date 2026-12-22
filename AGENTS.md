@@ -16,6 +16,8 @@ carried out.
   separate tabs with the other computers' tabs visible and openable.
 - The project runs no server for its users. Each user brings their own storage,
   and a free plan must be enough.
+- One list of notes and tasks is the same on every computer.
+- It works on Windows, macOS and Linux.
 - Any one host may be blocked on a user's network, for hours or for good. Tabs
   keep working offline and catch up later.
 
@@ -52,6 +54,30 @@ carried out.
   code.
 - Everything that ships is in `extension/`, and nothing else is.
 
+## Design
+
+The style is minimal: the interface explains itself by what it looks like, not
+by text.
+
+- Show meaning with shape, position, colour and state before using words. Text is
+  for names, page titles, and what a picture cannot say, such as an error, in one
+  short sentence without technical terms.
+- If something needs an explanation, change the design, not the text.
+- Show only what is of use right now. An empty section, a second way to do the
+  same, or a status nobody acts on goes.
+- Before adding a control, look for one that can be removed or can do both. A new
+  setting is the last resort; choose a good default.
+- One main action per view. A symbol without text has a label for its tooltip and
+  for screen readers.
+- What removes something asks for a second press in place, not in a dialog. What
+  can be undone does not ask.
+- Use the colours in `style.css`, the line icons in `icons.js` and the system
+  font. The accent colour marks what is active or the main action, red only a
+  problem or a removal. No gradients, decoration or emoji.
+- It works by keyboard, in light and dark, in every language there, with reduced
+  motion, and with no computer, one, or many, and hundreds of tabs.
+- When the look changes, renew the pictures in `.github/images`.
+
 ## Safety of tabs and data
 
 - Never lose tabs. Syncing must not close a tab because data is missing, stale,
@@ -61,8 +87,11 @@ carried out.
 - Never read or sync incognito windows.
 - Encrypt tabs on the device before upload. Whoever hosts the storage must not
   be able to read them.
-- Keep the passphrase and keys on the device: never in synced data, logs or errors.
-- Send nothing anywhere except to the storage the user chose. No analytics.
+- Keep the passphrase and keys on the device: never in synced data, logs or
+  errors.
+- Send nothing anywhere except to the user's own storage. The one other request
+  asks GitHub for the latest version and says nothing about the user. No
+  analytics.
 - Ask for the narrowest browser permission that works.
 - Treat page titles, addresses and synced data as untrusted: insert them as
   text, never as HTML. Ship all code in the extension, none loaded remotely.
@@ -114,8 +143,9 @@ scripts/check.sh        # syntax, sync rules, encryption, texts, two browsers
 ```
 
 The browser test runs two profiles against a small imitation of Chrome sync. It
-does not prove that syncing works with the real one. `SCREENSHOTS=<folder>` makes it
-save pictures of the interface. The files run side by side; keep them independent.
+does not prove that syncing works with the real one. `SCREENSHOTS=<folder>` makes
+it save pictures of the interface. The files run side by side; keep them
+independent.
 
 A new behaviour gets its check in the same change, run by that script. Test
 syncing with at least two separate browser profiles in a real Chromium,
