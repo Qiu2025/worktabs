@@ -11,7 +11,7 @@ import { startServer, TOKEN } from "./github.js";
 
 export const PASSPHRASE = "correct horse battery";
 const work = mkdtempSync(join(tmpdir(), "worktabs-"));
-const extension = join(work, "extension");
+export const extension = join(work, "extension");
 export const shots = process.env.SCREENSHOTS; // a folder, to look at the interface
 
 export let github, one, two;

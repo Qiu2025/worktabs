@@ -1,7 +1,7 @@
 import { isCode } from "./crypto.js";
 import { icon } from "./icons.js";
 import { generate, STRONG, strength } from "./passphrase.js";
-import { ask, errorText, label, prepare, t } from "./ui.js";
+import { ask, errorText, label, matchVersions, prepare, t } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const SYSTEMS = { win: "Windows", mac: "Mac", linux: "Linux", cros: "ChromeOS" };
@@ -40,6 +40,7 @@ function showInvite(copied) {
   $("invite").replaceChildren(icon(copied ? "check" : "copy"), t(copied ? "copied" : "invite"));
 }
 
+await matchVersions();
 prepare();
 setBusy(false);
 $("passphrase").setCustomValidity(t("tooWeak"));

@@ -8,7 +8,7 @@ import { arrange, moves, sorted } from "./order.js";
 import {
   change, close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember,
 } from "./shared.js";
-import { checkForUpdate } from "./update.js";
+import { checkForUpdate, VERSION } from "./update.js";
 import { describeTab, isSyncable, readWaitingUrl, waitingUrl } from "./urls.js";
 
 const FORMAT = 1;
@@ -692,6 +692,10 @@ const requests = {
     } catch {
       return true;
     }
+  },
+
+  async version() {
+    return VERSION;
   },
 
   sync() {

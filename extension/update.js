@@ -1,6 +1,9 @@
 // Installed from a ZIP, the extension is not updated by the browser. It asks
 // GitHub once a day for the latest version, without the token or anything else.
 const LATEST = "https://api.github.com/repos/Qiu2025/worktabs/releases/latest";
+// As in the manifest. The browser may go on running the old background after
+// the files were replaced, while telling it the new manifest's version.
+export const VERSION = "0.2.1";
 const EVERY_MS = 24 * 60 * 60 * 1000;
 
 export const isNewer = (version, than) =>
