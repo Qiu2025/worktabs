@@ -274,8 +274,9 @@ test("a browser that starts empty gives its window to the first one that comes",
   assert.equal(windowNamed("b", {}, [{ id: 1, windowId: 7, url: "https://example.com/" }]), null);
 });
 
+const page = (id, windowId, name) => tab(id, `https://example.com/${name}`, { windowId });
+
 test("one page in common does not make two windows one when a computer joins", () => {
-  const page = (id, windowId, name) => tab(id, `https://example.com/${name}`, { windowId });
   const one = computer([page(1, 1, "mail"), page(2, 1, "report"), page(3, 1, "budget")]);
   one.round();
   const two = computer([page(1, 5, "mail"), page(2, 5, "hotel"), page(3, 5, "train"), page(4, 6, "report"), page(5, 6, "budget")]);
@@ -285,4 +286,31 @@ test("one page in common does not make two windows one when a computer joins", (
   assert.notEqual(two.windows[5], name);
   assert.deepEqual(actions.move.map(({ tabId, entry }) => [tabId, entry.win]), [[1, name]]);
   assert.deepEqual(one.round(two).move, []);
+});
+
+test("windows keep apart when computers that had not named them meet", () => {
+  for (let run = 0; run < 200; run++) {
+    const names = ["a1", "a2", "b1", "b2", "c1", "c2"];
+    const keys = names.map(() => Math.random().toString(36).slice(2));
+    const make = (windowOf) => {
+      const self = computer(names.map((name, i) => page(i + 1, windowOf(name), name)));
+      self.joined = true;
+      names.forEach((name, i) => {
+        const url = `https://example.com/${name}`;
+        self.shared[keys[i]] = { url, title: url, pinned: false, t: 5 };
+        self.links[i + 1] = { id: keys[i], url, seen: url, pinned: false };
+      });
+      return self;
+    };
+    const several = make((name) => name.charCodeAt(0));
+    const heap = make(() => 1);
+    for (const self of [several, heap]) self.round();
+    several.round(heap);
+    heap.round(several);
+    assert.deepEqual(several.round(heap).move, []);
+    const windows = Object.values(heap.shared).map(({ win }) => win);
+    assert.equal(new Set(windows).size, 3);
+    assert.deepEqual([windows[0], windows[2], windows[4]], [windows[1], windows[3], windows[5]]);
+    assert.deepEqual(Object.values(several.shared).map(({ win }) => win), windows);
+  }
 });

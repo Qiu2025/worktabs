@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { cloud, connectBoth, one, shots, two, until, useTwoComputers } from "./computers.js";
+import { cloud, connectBoth, one, shots, two, until, useTwoComputers, web } from "./computers.js";
 
 useTwoComputers(() => connectBoth("separate", "mail"));
 
@@ -70,6 +70,44 @@ test("same tabs: a tab taken to another window follows, and stays pinned", async
   const { writes } = cloud;
   await both(one, two, one, two);
   assert.equal(cloud.writes, writes);
+});
+
+test("same tabs: windows that open or empty by syncing visit no site", async () => {
+  const names = ["p1", "p2", "p3", "p4"];
+  await one.openWindow(...names);
+  web.visits.length = 0;
+  await both(one, two);
+  assert.ok((await two.windows()).includes(names.join(" ")));
+  await one.panel.evaluate(async () => {
+    const tabs = await chrome.tabs.query({});
+    const to = tabs.find(({ url }) => url.endsWith("/page/mail")).windowId;
+    const ids = tabs.filter(({ url }) => /\/p\d$/.test(url)).map(({ id }) => id);
+    await chrome.tabs.move(ids, { windowId: to, index: -1 });
+  });
+  await both(one, two);
+  await two.panel.waitForTimeout(1_000);
+  assert.deepEqual(await two.windows(), await one.windows());
+  assert.deepEqual(web.visits, []);
+});
+
+test("same tabs: a page that moves on in a window nobody looks at stays that computer's business", async () => {
+  await one.openWindow("office");
+  await both(one, two, two);
+  await two.panel.evaluate(async (url) => {
+    const tab = (await chrome.tabs.query({})).find((t) => decodeURIComponent(t.url).includes("/page/office"));
+    await chrome.tabs.update(tab.id, { url });
+  }, `${web.origin}/page/office`);
+  await two.panel.waitForTimeout(500);
+  await both(two, two);
+  const page = two.context.pages().find((p) => p.url().includes("/page/office"));
+  await page.evaluate((url) => { location.href = url; }, `${web.origin}/page/signed-out`);
+  await two.panel.waitForTimeout(500);
+  await both(two, one);
+  assert.ok((await two.tabs()).includes("signed-out"));
+  assert.ok((await one.tabs()).includes("office"));
+  await one.onTab("office", "close");
+  await both(one, two);
+  assert.deepEqual(await two.windows(), await one.windows());
 });
 
 for (const restore of [true, false]) {

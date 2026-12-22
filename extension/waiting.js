@@ -8,10 +8,16 @@ if (page) {
   icon.href = faviconUrl(page.url);
   document.head.append(icon);
 
-  const load = () => location.replace(page.url);
+  // A window opened by syncing shows a tab too, and so does a computer nobody is
+  // at. Neither may visit a site.
   const { id } = await chrome.tabs.getCurrent();
-  chrome.tabs.onActivated.addListener(({ tabId }) => {
-    if (tabId === id) load();
-  });
-  if ((await chrome.tabs.get(id)).active) load();
+  const look = async () => {
+    const { active, windowId } = await chrome.tabs.get(id);
+    if (active && (await chrome.windows.get(windowId)).focused &&
+        await chrome.idle.queryState(60) === "active") location.replace(page.url);
+  };
+  chrome.tabs.onActivated.addListener(({ tabId }) => tabId === id && look());
+  chrome.windows.onFocusChanged.addListener(look);
+  chrome.idle.onStateChanged.addListener(look);
+  await look();
 }

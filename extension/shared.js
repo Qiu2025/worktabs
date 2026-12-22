@@ -15,7 +15,7 @@
 //   pinned   as `url`, for pinning
 //   win      as `url`, for the window
 //   fresh    the tab has not shown yet where its page leads
-//   active   it was the tab being looked at in its window
+//   active   it was the tab being looked at
 //   closing  when its window was closed; it may be the browser quitting
 //   gone     the tab was missing once, with no word yet that it was closed
 //   kept     closed elsewhere, but its page asked the user before leaving
@@ -143,7 +143,7 @@ export const remember = ({ id, seen, place }) => ({ id, seen, place });
 
 // Names the windows here. One that is new gets the name most of its tabs have,
 // such as after a restart, or else a new one.
-function nameWindows({ shared, links, tabs, windows, joining, newId, joinId }) {
+function nameWindows({ shared, links, tabs, windows, joining, newId }) {
   const inside = Map.groupBy(tabs.filter((tab) => tab.url || links[tab.id]), (tab) => String(tab.windowId));
   const entryOf = (tab) => shared[links[tab.id]?.id];
   for (const id of Object.keys(windows)) {
@@ -166,10 +166,13 @@ function nameWindows({ shared, links, tabs, windows, joining, newId, joinId }) {
   for (const { win } of Object.values(shared)) taken.add(win);
   for (const [id, own] of inside) {
     if (windows[id] || !own.some(entryOf)) continue;
-    // Windows that are alike get the same name on computers that join together.
-    const alike = joining && own.filter((tab) => tab.url).map((tab) => joinId(tab.url)).sort()
-      .find((name) => !taken.has(name));
-    windows[id] = alike || newId();
+    // Computers may name their windows apart, after an update or when joining at
+    // the same time. Named after the lowest of its entries, windows that are alike
+    // get the same name, and where one computer has several windows for what is in
+    // one on another, the higher names win, and those are of the several.
+    const first = own.map((tab) => links[tab.id]?.id).filter((key) => key && !shared[key].win).sort()
+      .find((key) => !taken.has(key));
+    windows[id] = first || newId();
     taken.add(windows[id]);
   }
 }
@@ -282,7 +285,7 @@ export function observe({
     linkTo(tab, id);
   }
 
-  nameWindows({ shared, links, tabs, windows, joining: Boolean(joinedAt), newId, joinId });
+  nameWindows({ shared, links, tabs, windows, joining: Boolean(joinedAt), newId });
   for (const tab of tabs) {
     const link = links[tab.id];
     const win = windows[tab.windowId];

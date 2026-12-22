@@ -103,6 +103,9 @@ async function reconcile(state) {
   // these tabs come back with the next window.
   if (!(await normalWindows()).length) return false;
   let tabs = await allTabs();
+  // Every window has an active tab, but only one of them is being looked at.
+  const { id: front } = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+  for (const tab of tabs) tab.active &&= tab.windowId === front;
   const now = Date.now();
   state.restored ??= tabs.map((tab) => tab.id);
   settle(state, tabs, now);
@@ -323,6 +326,9 @@ async function apply(state, redundant, tabs) {
       state.links[tabId].pinned = entry.pinned;
     }
   }
+  // Taking away the active tab shows the one next to it, which then loads.
+  const active = new Set(tabs.filter((tab) => tab.active).map((tab) => tab.id));
+  actions.move.sort((a, b) => active.has(a.tabId) - active.has(b.tabId));
   for (const { tabId, entry } of actions.move) {
     const { pinned } = state.links[tabId];
     if (await putInWindow(entry.win, state.windows, { tabId, pinned })) state.links[tabId].win = entry.win;
@@ -505,6 +511,11 @@ chrome.tabs.onCreated.addListener(() => syncSoon());
 chrome.tabs.onMoved.addListener(() => syncSoon());
 chrome.tabs.onAttached.addListener(() => syncSoon());
 chrome.tabs.onActivated.addListener(({ tabId }) => touched.add(tabId));
+chrome.windows.onFocusChanged.addListener(async (windowId) => {
+  if (windowId === chrome.windows.WINDOW_ID_NONE) return;
+  const [tab] = await chrome.tabs.query({ windowId, active: true });
+  if (tab) touched.add(tab.id);
+});
 chrome.tabs.onUpdated.addListener((tabId, changed) => {
   if (changed.url || changed.status === "complete" || "pinned" in changed) syncSoon();
 });
