@@ -16,7 +16,7 @@ export const shots = process.env.SCREENSHOTS; // a folder, to look at the interf
 
 export let github, one, two;
 
-class Computer {
+export class Computer {
   constructor(name) {
     this.name = name;
     this.profile = join(work, name);
@@ -76,6 +76,13 @@ class Computer {
   async sync() {
     assert.equal((await this.ask({ type: "sync" })).error, undefined);
   }
+  // Changes what is stored, such as the times after the clock was set back.
+  patch(area, key, values) {
+    return this.panel.evaluate(async ([a, k, v]) => {
+      const stored = (await chrome.storage[a].get(k))[k];
+      await chrome.storage[a].set({ [k]: { ...stored, ...v } });
+    }, [area, key, values]);
+  }
   state() {
     return this.panel.evaluate(async () => (await chrome.storage.local.get("state")).state);
   }
@@ -100,9 +107,12 @@ class Computer {
         .find((t) => decodeURIComponent(t.pendingUrl || t.url).includes(part));
       if (act === "close") return chrome.tabs.remove(tab.id);
       if (act === "move") return void await chrome.tabs.move(tab.id, v);
-      await chrome.tabs.update(tab.id, v);
-      do await new Promise((done) => setTimeout(done, 100));
-      while ((await chrome.tabs.get(tab.id)).status !== "complete");
+      // Nobody types an address into a tab without looking at it.
+      for (const step of v.url ? [{ active: true }, v] : [v]) {
+        await chrome.tabs.update(tab.id, step);
+        do await new Promise((done) => setTimeout(done, 100));
+        while ((await chrome.tabs.get(tab.id)).status !== "complete");
+      }
     }, [`/page/${name}`, action, values]);
   }
   async shot(name, scheme = "light") {

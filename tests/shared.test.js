@@ -8,7 +8,7 @@ let clock = 5000;
 let ids = 0;
 
 const tab = (id, url, more = {}) =>
-  ({ id, url, title: url, pinned: false, loading: false, waiting: false, ...more });
+  ({ id, url, title: url, pinned: false, loading: false, waiting: false, active: true, ...more });
 
 // One computer. `tabs` are what its browser shows.
 function computer(tabs = []) {
@@ -29,7 +29,7 @@ function computer(tabs = []) {
       const opened = tab(nextTab++, entry.url, { waiting: true, pinned: entry.pinned });
       self.tabs.push(opened);
       self.links[opened.id] = {
-        id, url: entry.url, seen: entry.url, pinned: entry.pinned, waiting: true,
+        id, url: entry.url, seen: entry.url, pinned: entry.pinned, fresh: true,
       };
     }
     for (const id of actions.close) {
@@ -38,7 +38,7 @@ function computer(tabs = []) {
     }
     for (const { tabId, entry } of actions.navigate) {
       Object.assign(self.tabs.find((t) => t.id === tabId), { url: entry.url, waiting: true });
-      Object.assign(self.links[tabId], { url: entry.url, seen: entry.url, waiting: true });
+      Object.assign(self.links[tabId], { url: entry.url, seen: entry.url, fresh: true });
     }
     for (const { tabId, entry } of actions.pin) {
       self.tabs.find((t) => t.id === tabId).pinned = entry.pinned;

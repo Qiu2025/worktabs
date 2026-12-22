@@ -46,6 +46,7 @@ export function describeTab(tab) {
     url: waiting ? waiting.url : isSyncable(address) ? withoutLogin(address) : null,
     title: ((waiting ? waiting.title : tab.title) || "").slice(0, 300),
     pinned: Boolean(tab.pinned),
+    active: Boolean(tab.active),
     loading: tab.status === "loading",
     waiting: Boolean(waiting),
   };
