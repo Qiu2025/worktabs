@@ -101,11 +101,8 @@
   "update": {
     "message": "有新版本"
   },
-  "alone": {
-    "message": "在其他电脑上，用同一个账号登录 Chrome 并开启同步，再安装 Worktabs，输入同一个密码短语。"
-  },
   "syncSettings": {
-    "message": "Chrome 同步设置"
+    "message": "本机的 Chrome 同步设置"
   },
   "passphraseJoin": {
     "message": "输入其他电脑正在用的那个"
@@ -118,5 +115,14 @@
   },
   "startOverSure": {
     "message": "再按一次，删除已同步的数据"
+  },
+  "stepSync": {
+    "message": "Chrome 登录同一账号，开启同步"
+  },
+  "stepInstall": {
+    "message": "在那台电脑上安装 Worktabs"
+  },
+  "stepPassphrase": {
+    "message": "输入同一个密码短语"
   }
 }

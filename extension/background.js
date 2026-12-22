@@ -304,10 +304,15 @@ async function apply(state, redundant, tabs) {
 const fileName = (id) => `computer-${id}`;
 const goneName = (id) => `gone-${id}`;
 
-const readFile = (key, id, text) =>
-  decrypt(key, fileName(id), text).then(parse).catch((error) => {
+// Returns null if the file was not written with this key.
+async function readFile(key, id, text) {
+  const data = await decrypt(key, fileName(id), text).catch(() => null);
+  try {
+    return data && parse(data);
+  } catch (error) {
     throw error instanceof SyncError ? error : new SyncError("unreadable");
-  });
+  }
+}
 
 // Anyone could leave a word without the key; it counts only with it.
 const isGone = async (key, id, text) => text !== undefined &&
@@ -353,9 +358,20 @@ const round = (force) => withState(async (state, account) => {
       others[id] = before;
       continue;
     }
+    if (text === null) continue; // the rest is on its way
     try {
-      if (text === null) throw null; // the rest is on its way
-      others[id] = { ...await readFile(key, id, text), rev };
+      const other = await readFile(key, id, text);
+      if (other) {
+        others[id] = { ...other, rev };
+        continue;
+      }
+      // Left from before the computers were set up anew. If its computer is
+      // still around, it writes the file again once it has the passphrase.
+      if (!before) {
+        await cloud.remove(id);
+        continue;
+      }
+      throw new SyncError("unreadable");
     } catch (error) {
       // One bad file must not stop the others. What it last said still holds.
       problem ??= error;
@@ -536,7 +552,7 @@ const requests = {
       const { state } = await chrome.storage.local.get("state");
       await chrome.storage.local.set({
         account: { key, name, index, computerId },
-        state: { ...freshState(), ...state, sent: null, error: null },
+        state: { ...freshState(), ...state, others: {}, unreadable: [], sent: null, error: null },
       });
     });
     await queue;
