@@ -15,6 +15,8 @@ computers, with nothing to organise by hand.
     others.
   - **Separate tabs:** each computer keeps its own, and you can see and open the
     tabs of the others.
+- Pick up where you left off: what you last looked at on another computer comes
+  first in its list. `Alt+W` opens Worktabs.
 - Keep your data yours: it is stored in a secret gist of your own GitHub account,
   encrypted before it leaves your computer. The project runs no server.
 - Keep one list of notes and tasks, the same on every computer.
