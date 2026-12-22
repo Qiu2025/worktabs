@@ -2,6 +2,7 @@ import * as gist from "./gist.js";
 import { SyncError } from "./gist.js";
 import { checkProof, decrypt, deriveKey, encrypt, makeProof, newSalt } from "./crypto.js";
 import { editNote, mergeNotes } from "./notes.js";
+import { arrange, moves, sorted } from "./order.js";
 import { change, close, merge, observe, plan } from "./shared.js";
 import { describeTab, isSyncable, readWaitingUrl, waitingUrl } from "./urls.js";
 
@@ -18,6 +19,7 @@ const freshState = () => ({
   mode: { value: "separate", t: 0 }, // "separate" or "same"; the latest choice wins
   joined: false, // whether this computer's tabs are in the shared set yet
   shared: {},
+  order: { ids: [], t: 0 }, // of the shared tabs
   notes: {},
   links: {},
   previous: [],
@@ -111,9 +113,9 @@ async function reconcile(state, account) {
         delete links[tabId];
       }
     }
-    merge(shared, Object.values(state.others)
-      .filter((other) => other.mode.value === "same" && other.mode.t === state.mode.t)
-      .map((other) => other.shared), now, isSyncable);
+    const joined = Object.values(state.others)
+      .filter((other) => other.mode.value === "same" && other.mode.t === state.mode.t);
+    merge(shared, joined.map((other) => other.shared), now, isSyncable);
     const redundant = observe({
       shared, links, previous: state.previous, tabs, now,
       joinedAt: state.joined ? 0 : state.mode.t,
@@ -121,8 +123,15 @@ async function reconcile(state, account) {
     });
     state.joined = true;
     state.previous = [];
+    // What was moved here counts, unless another computer moved something later.
+    const latest = joined.map((other) => other.order)
+      .reduce((a, b) => (b.t > a.t ? b : a), state.order);
+    if (latest !== state.order) state.order = latest;
+    else updateOrder(state, tabs, now);
     await apply(state, redundant, tabs);
     tabs = await query();
+    await putInOrder(state, tabs);
+    updateOrder(state, tabs = await query(), now);
   }
 
   const syncable = tabs.filter((tab) => tab.url);
@@ -133,7 +142,8 @@ async function reconcile(state, account) {
 
 function setMode(state, mode) {
   Object.assign(state, {
-    mode: { value: mode.value, t: mode.t }, joined: false, shared: {}, links: {}, previous: [],
+    mode: { value: mode.value, t: mode.t }, joined: false,
+    shared: {}, order: { ids: [], t: 0 }, links: {}, previous: [],
   });
 }
 
@@ -154,8 +164,43 @@ async function openWaiting(entries) {
   return opened;
 }
 
+// The shared tabs of each window, from left to right.
+function sharedWindows(state, tabs) {
+  const windows = new Map();
+  for (const tab of [...tabs].sort((a, b) => a.index - b.index)) {
+    const link = state.links[tab.id];
+    if (!link) continue;
+    if (!windows.has(tab.windowId)) windows.set(tab.windowId, []);
+    windows.get(tab.windowId).push({ id: link.id, pinned: tab.pinned, tabId: tab.id });
+  }
+  return windows;
+}
+
+function updateOrder(state, tabs, now) {
+  const ids = arrange(state.order.ids, [...sharedWindows(state, tabs).values()],
+    (id) => state.shared[id] && !state.shared[id].closed);
+  if (ids.join("\n") !== state.order.ids.join("\n")) {
+    state.order = { ids, t: Math.max(now, state.order.t + 1) };
+  }
+}
+
+// Shared tabs trade places among themselves; others stay where they are.
+async function putInOrder(state, tabs) {
+  for (const [windowId, window] of sharedWindows(state, tabs)) {
+    const tabOf = new Map(window.map((tab) => [tab.id, tab.tabId]));
+    const wanted = sorted(state.order.ids, window).map((id) => tabOf.get(id));
+    const all = tabs.filter((tab) => tab.windowId === windowId)
+      .sort((a, b) => a.index - b.index).map((tab) => tab.id);
+    for (const [tabId, index] of moves(all, wanted)) {
+      if (!(await attempt(chrome.tabs.move(tabId, { index })))) return;
+    }
+  }
+}
+
 async function apply(state, redundant, tabs) {
   const actions = plan(state);
+  const place = new Map(state.order.ids.map((id, i) => [id, i]));
+  actions.open.sort((a, b) => (place.get(a.id) ?? 1e9) - (place.get(b.id) ?? 1e9));
   const opened = await openWaiting(actions.open.map(({ entry }) => entry));
   actions.open.forEach(({ id, entry }, i) => {
     if (opened[i]) {
@@ -195,6 +240,7 @@ const payload = (state, account) => ({
   mode: state.mode,
   tabs: state.tabs,
   shared: state.mode.value === "same" ? state.shared : {},
+  order: state.order,
   notes: state.notes,
 });
 
@@ -216,6 +262,8 @@ function checkPayload(data) {
     mode: data.mode,
     tabs: data.tabs.filter((tab) => isSyncable(tab?.url)),
     shared: data.shared || {},
+    order: Array.isArray(data.order?.ids) && Number.isFinite(data.order.t)
+      ? data.order : { ids: [], t: 0 },
     notes: data.notes || {},
     sentAt: Number(data.sentAt) || 0,
   };
@@ -378,6 +426,7 @@ function syncSoon(delay = EVENT_DELAY_MS) {
 // ---- Browser events ----
 
 chrome.tabs.onCreated.addListener(() => syncSoon());
+chrome.tabs.onMoved.addListener(() => syncSoon());
 chrome.tabs.onUpdated.addListener((tabId, changed) => {
   if (changed.url || changed.status === "complete" || "pinned" in changed) syncSoon();
 });

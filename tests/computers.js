@@ -99,6 +99,7 @@ class Computer {
       const tab = (await chrome.tabs.query({}))
         .find((t) => decodeURIComponent(t.pendingUrl || t.url).includes(part));
       if (act === "close") return chrome.tabs.remove(tab.id);
+      if (act === "move") return void await chrome.tabs.move(tab.id, v);
       await chrome.tabs.update(tab.id, v);
       do await new Promise((done) => setTimeout(done, 100));
       while ((await chrome.tabs.get(tab.id)).status !== "complete");
