@@ -170,9 +170,9 @@ test("everything fits into a popup, however much there is", async () => {
   await one.patch("local", "state", { others });
   await one.popup();
   await one.panel.waitForSelector("#problem:not([hidden])");
-  for (const merging of [false, true]) {
-    if (merging) await one.panel.click("#link");
-    await look(`many-${merging}`);
+  for (const explaining of [false, true]) {
+    if (explaining) await one.panel.click("#mirrored");
+    await look(`many-${explaining}`);
     const { height, hidden } = await one.panel.evaluate(() => ({
       height: document.body.getBoundingClientRect().height,
       hidden: [...document.querySelectorAll("#others button")].filter((button) =>
@@ -182,7 +182,7 @@ test("everything fits into a popup, however much there is", async () => {
     assert.equal(hidden, 0);
   }
   assert.equal(await one.panel.isVisible("#list"), false);
-  await one.panel.click("#mergeNo");
+  await one.panel.click("#mirrorNo");
   await one.worker.evaluate(() => globalThis.mend());
   await until(async () => {
     await one.sync();
@@ -190,13 +190,31 @@ test("everything fits into a popup, however much there is", async () => {
   }, "the old problem is still shown");
 });
 
-test("the chain stays as chosen, and the way back is one press", async () => {
+test("mirroring is explained before it starts, and leaving that changes nothing", async () => {
   await one.popup();
-  await one.panel.click("#link");
-  await one.panel.click("#mergeYes");
+  const explained = () => one.panel.isVisible("#explain");
+  await one.panel.click("#mirrored");
+  assert.ok(await explained());
+  await look("explain");
+  const all = new Set([...(await one.state()).tabs, ...Object.values((await one.state()).others)
+    .flatMap(({ tabs }) => tabs)].map(({ url }) => url));
+  assert.ok((await one.panel.textContent("#mirrorNow")).includes(` ${all.size}.`));
+  assert.equal(await one.panel.getAttribute("#mirrored", "aria-pressed"), "false");
+  for (const leave of ["#mirrorNo", "#separate", "#others button", "#showNotes"]) {
+    if (!await explained()) await one.panel.click("#mirrored");
+    await one.panel.click(leave);
+    assert.equal(await explained(), false, leave);
+  }
+  assert.equal((await one.state()).mode.value, "separate");
+});
+
+test("the switch stays as chosen while that is stored", async () => {
+  await one.popup();
+  await one.panel.click("#mirrored");
+  await one.panel.keyboard.press("Enter"); // on the main button
   const seen = new Set();
   await until(async () => {
-    seen.add(await one.panel.getAttribute("#link", "aria-checked"));
+    seen.add(await one.panel.getAttribute("#mirrored", "aria-pressed"));
     return (await one.state()).mode.value === "same";
   }, "mode did not change");
   assert.deepEqual([...seen], ["true"]);
@@ -207,22 +225,133 @@ test("the chain stays as chosen, and the way back is one press", async () => {
   assert.equal(await one.panel.locator("#others [aria-pressed=true]").count(), 0);
 });
 
-test("the computer is renamed with the keyboard, which can also leave the field", async () => {
+// A popup that finds `values` in the storage too, as another part of the
+// extension would leave them, and notes in `asked` what it asks for.
+async function popupWith(values) {
   const page = await one.context.newPage();
-  await page.goto(`chrome-extension://${one.id}/setup.html`);
+  await page.addInitScript((extra) => {
+    if (!globalThis.chrome?.storage) return;
+    globalThis.extra = extra;
+    globalThis.asked = [];
+    const get = chrome.storage.local.get.bind(chrome.storage.local);
+    chrome.storage.local.get = async (keys) => {
+      const stored = await get(keys);
+      for (const [key, value] of Object.entries(globalThis.extra)) {
+        stored[key] = typeof value === "object" ? { ...stored[key], ...value } : value;
+      }
+      return stored;
+    };
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = async (message) => {
+      if (!["letIn", "turnAway"].includes(message.type)) return send(message);
+      asked.push(message);
+      if (globalThis.broken) return { error: "internal" };
+      extra.state.asking = extra.state.asking.filter(({ id }) => id !== message.id);
+      return { value: null };
+    };
+  }, values);
+  if (shots) await page.setViewportSize({ width: 340, height: 600 });
+  await page.goto(`chrome-extension://${one.id}/popup.html`);
+  await page.waitForSelector("#main:not([hidden])");
+  return page;
+}
+
+test("a computer that wants in is shown in every view, and let in or turned away", async () => {
+  const page = await popupWith({ state: { asking: [
+    { id: "x", name: "<b>New</b>", code: "482913" }, { id: "y", name: "Other", code: "000042" },
+  ] } });
+  const codes = () => page.locator("#asking strong").allTextContents();
+  assert.deepEqual(await codes(), ["482 913", "000 042"]);
+  assert.match(await page.locator("#asking p").first().textContent(), /<b>New<\/b>/);
+  if (shots) await page.screenshot({ path: join(shots, "popup-asking.png") });
+  for (const view of ["#showNotes", "#settings"]) {
+    await page.click(view);
+    assert.ok(await page.isVisible("#asking strong"));
+  }
+  await page.evaluate(() => { globalThis.broken = true; });
+  await page.locator("#asking .primary").first().click();
+  await page.waitForSelector("#problem.bad:not([hidden])");
+  assert.equal((await codes()).length, 2);
+  await page.evaluate(() => { globalThis.broken = false; });
+  await page.locator("#asking .primary").first().click();
+  await until(async () => (await codes()).join() === "000 042", "still asking");
+  await page.locator("#asking .bare").click();
+  await until(async () => !(await codes()).length, "still asking");
+  assert.deepEqual(await page.evaluate(() => globalThis.asked), [
+    { type: "letIn", id: "x" }, { type: "letIn", id: "x" }, { type: "turnAway", id: "y" }]);
+  await page.close();
+});
+
+test("a computer that waits to be let in shows its code, not a problem", async () => {
+  const page = await popupWith({ state: { error: "passphrase" }, joining: { name: "Study", code: "031007" } });
+  assert.equal(await page.textContent("#asking strong"), "031 007");
+  assert.equal(await page.isVisible("#problem"), false);
+  if (shots) await page.screenshot({ path: join(shots, "popup-waiting.png") });
+  await page.close();
+});
+
+test("the passphrase is hidden until asked for, can be copied, and may be missing", async () => {
+  const without = await popupWith({ account: { passphrase: null } });
+  await without.click("#settings");
+  assert.equal(await without.isVisible("#passphrase"), false);
+  await without.close();
+
+  const page = await popupWith({ account: { passphrase: "secret words here" } });
+  const type = () => page.getAttribute("#passphrase", "type");
+  await page.click("#settings");
+  assert.equal(await type(), "password");
+  await page.click("#show");
+  assert.equal(await type(), "text");
+  if (shots) await page.screenshot({ path: join(shots, "popup-settings.png") });
+  await page.click("#settings");
+  await page.click("#settings");
+  assert.equal(await type(), "password");
+  await page.click("#copy");
+  await page.waitForSelector("#copy .check");
+  await page.click("#showNotes");
+  await page.keyboard.press("ControlOrMeta+V");
+  assert.equal(await page.inputValue("#newNote"), "secret words here");
+  await page.close();
+});
+
+test("the help has an answer to every question, and works by keyboard", async () => {
+  await one.popup();
+  const [page] = await Promise.all([
+    one.context.waitForEvent("page"), one.panel.click("footer a[href='help.html']")]);
+  await page.waitForFunction(() => document.querySelector("summary")?.textContent);
+  const texts = await page.locator("summary, details p").allTextContents();
+  assert.equal(texts.length % 2, 0);
+  assert.ok(texts.every((text) => text.length > 10));
+  const second = page.locator("details").nth(1);
+  await second.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  assert.ok(await second.locator("p").isVisible());
+  if (shots) await page.screenshot({ path: join(shots, "help.png"), fullPage: true });
+  await page.close();
+});
+
+test("the computer is renamed with the keyboard, which can also leave the field", async () => {
+  const page = one.panel;
+  await one.popup();
+  await page.click("#settings");
+  const named = (name) => until(() => page.evaluate(async () =>
+    (await chrome.storage.local.get("account")).account.name).then((now) => now === name), "not renamed");
   await page.click("#rename"); // selects the old name
   await page.keyboard.type("Offices");
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Tab");
   assert.notEqual(await page.evaluate(() => document.activeElement.id), "rename");
-  await until(() => page.evaluate(async () =>
-    (await chrome.storage.local.get("account")).account.name === "Office"), "not renamed");
+  await named("Office");
   await page.click("#rename");
   await page.keyboard.type("Study");
   await page.keyboard.press("Enter");
-  await until(() => page.evaluate(async () =>
-    (await chrome.storage.local.get("account")).account.name === "Study"), "not renamed");
-  await page.close();
+  await named("Study");
+  // A name cannot be taken away.
+  await page.click("#rename");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Enter");
+  await until(async () => await page.inputValue("#rename") === "Study", "the name is not back");
+  await named("Study");
 });
 
 test("the settings fit a narrow window, and another passphrase does not keep anyone", async () => {
@@ -237,12 +366,21 @@ test("the settings fit a narrow window, and another passphrase does not keep any
   if (shots) await page.screenshot({ path: join(shots, "popup-narrow.png") });
   assert.ok(await page.evaluate(() =>
     [...document.querySelectorAll("main *")].every((node) => node.getBoundingClientRect().right <= 320)));
-  await page.click("#disconnect");
-  assert.equal(await page.locator("#disconnect.armed").count(), 1);
-  await page.keyboard.press("Escape");
-  assert.equal(await page.locator(".armed").count(), 0);
-  await page.click("#disconnect");
-  await page.click("#disconnect");
+  await page.close();
+
+  await one.popup();
+  await one.panel.click("#settings");
+  await one.panel.click("#disconnect");
+  assert.equal(await one.panel.locator("#disconnect.armed").count(), 1);
+  await one.panel.keyboard.press("Escape");
+  assert.equal(await one.panel.locator(".armed").count(), 0);
+  // It closes itself when it is done, so another page has to look.
+  const popup = one.panel;
+  one.panel = await one.context.newPage();
+  await one.panel.goto(`chrome-extension://${one.id}/setup.html`);
+  await popup.bringToFront();
+  await popup.click("#disconnect");
+  await popup.click("#disconnect");
   await until(async () => !await one.panel.evaluate(async () =>
     (await chrome.storage.local.get("account")).account), "still connected");
 });

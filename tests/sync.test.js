@@ -63,12 +63,12 @@ test("nothing is written while nothing changes", async () => {
 test("same tabs: both end up with all of them, not loaded until looked at", async () => {
   web.visits.length = 0;
   await one.popup();
-  await one.panel.click("#link");
+  await one.panel.click("#mirrored");
   if (shots) {
     await one.panel.waitForTimeout(500);
-    await one.panel.screenshot({ path: join(shots, "merge.png") });
+    await one.panel.screenshot({ path: join(shots, "explain.png") });
   }
-  await one.panel.click("#mergeYes");
+  await one.panel.click("#mirrorYes");
   await until(async () => (await one.state()).mode.value === "same", "mode did not change");
   await one.sync();
   await two.sync();

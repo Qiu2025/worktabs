@@ -8,12 +8,6 @@
   "here": {
     "message": "Here"
   },
-  "sameTabs": {
-    "message": "Same tabs on every computer"
-  },
-  "merge": {
-    "message": "Merge into $1"
-  },
   "cancel": {
     "message": "Cancel"
   },
@@ -127,5 +121,128 @@
   },
   "error_wrong": {
     "message": "Not the passphrase your other computers use."
+  },
+  "separate": {
+    "message": "Separate"
+  },
+  "mirrored": {
+    "message": "Mirrored"
+  },
+  "separateNote": {
+    "message": "Each computer keeps its own tabs"
+  },
+  "mirroredNote": {
+    "message": "Every computer has the same tabs"
+  },
+  "mirrorWhat": {
+    "message": "Every computer shows the same tabs and windows. Open or close one here, and it opens or closes on the others too."
+  },
+  "mirrorNow": {
+    "message": "Nothing closes now. All tabs are put together, so each computer will have $1."
+  },
+  "mirror": {
+    "message": "Start mirroring"
+  },
+  "wantsIn": {
+    "message": "“$1” wants to join"
+  },
+  "compareCode": {
+    "message": "Accept only if that computer shows the same code."
+  },
+  "accept": {
+    "message": "Accept"
+  },
+  "refuse": {
+    "message": "Refuse"
+  },
+  "waitingIn": {
+    "message": "Accept this computer on another one that shows this code"
+  },
+  "usePassphrase": {
+    "message": "Use the passphrase instead"
+  },
+  "copy": {
+    "message": "Copy"
+  },
+  "spareKey": {
+    "message": "Your spare key: it adds a computer when no other one is at hand."
+  },
+  "help": {
+    "message": "Help"
+  },
+  "askModes": {
+    "message": "What are Separate and Mirrored?"
+  },
+  "answerModes": {
+    "message": "Separate: each computer keeps its own tabs, and you can see and open those of the others. Mirrored: every computer has the same tabs and windows. The choice counts for all your computers."
+  },
+  "askSwitch": {
+    "message": "Does switching close any of my tabs?"
+  },
+  "answerSwitch": {
+    "message": "No. Mirrored puts the tabs of all computers together, so you may have more than before. Going back to Separate leaves every computer with the tabs it has at that moment."
+  },
+  "askClose": {
+    "message": "What happens when I close a tab or a window?"
+  },
+  "answerClose": {
+    "message": "In Separate, only this computer changes. In Mirrored it closes on the others too; a whole window takes about half a minute, because Worktabs first makes sure you were not just quitting Chrome. Quitting Chrome closes nothing elsewhere."
+  },
+  "askBack": {
+    "message": "How do I get a closed tab back?"
+  },
+  "answerBack": {
+    "message": "In Mirrored, open Worktabs and press the tab under “Recently closed”. It stays there for up to 30 days. In Separate, use Chrome's own history."
+  },
+  "askTime": {
+    "message": "How fast do changes arrive, and what if a computer is off?"
+  },
+  "answerTime": {
+    "message": "Usually within a minute. A computer that is off or offline keeps its tabs as they are and catches up once it is back."
+  },
+  "askPrivate": {
+    "message": "Who can see my tabs?"
+  },
+  "answerPrivate": {
+    "message": "Only you. Tabs, notes and computer names are encrypted before they leave this computer, so Google stores something it cannot read. Anyone who can use Chrome on your computer can see them there, as with any open tab."
+  },
+  "askAdd": {
+    "message": "How do I add a computer?"
+  },
+  "answerAdd": {
+    "message": "Install Worktabs there, with Chrome signed in to the same Google account and sync on for extensions. It shows a code. Open Worktabs on a computer you already use, compare the code and accept."
+  },
+  "askPassphrase": {
+    "message": "What is the passphrase for, and what if I lost it?"
+  },
+  "answerPassphrase": {
+    "message": "It is a spare key, for adding a computer when no other one is at hand. If you have neither the passphrase nor a connected computer, start over with a new one: the synced data is deleted, your open tabs stay."
+  },
+  "askLost": {
+    "message": "I lost or sold a computer. What now?"
+  },
+  "answerLost": {
+    "message": "In Worktabs on another computer, press the lost one and then the bin: it disconnects the next time it syncs. If a stranger may have it, follow the steps on the project page below. Before you sell a computer, disconnect it in its own settings."
+  },
+  "askKept": {
+    "message": "What is synced, and how much fits?"
+  },
+  "answerKept": {
+    "message": "Web pages, with their windows and pinned tabs. Not tab groups, incognito windows, Chrome's own pages or files. There is room for about 600 tabs in all, and Worktabs tells you when it is full."
+  },
+  "askWait": {
+    "message": "Why do some tabs load only when I look at them?"
+  },
+  "answerWait": {
+    "message": "Tabs from another computer wait until you look at them, so many can open at once without slowing you down. Before you remove Worktabs, disconnect it in its settings: that turns them into ordinary tabs."
+  },
+  "askCost": {
+    "message": "What does it cost, and who runs it?"
+  },
+  "answerCost": {
+    "message": "Nothing, and nobody. Worktabs is open source and uses the sync that is already in Chrome, so there is no other account and no server of ours. Once a day it asks GitHub for a new version, and says nothing about you."
+  },
+  "projectPage": {
+    "message": "Project page"
   }
 }

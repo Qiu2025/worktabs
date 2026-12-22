@@ -5,7 +5,7 @@
 An open-source Chrome extension that keeps your open tabs in sync across your
 computers, with nothing to organise by hand.
 
-![Worktabs with separate tabs, with the same tabs everywhere, and its list](.github/images/popup.en.png)
+![Worktabs with separate tabs, with mirrored tabs, and its list](.github/images/popup.en.png)
 
 **Status:** young. It is tested with real browsers against an imitation of
 Chrome sync, but few people use it yet.
@@ -14,10 +14,10 @@ Chrome sync, but few people use it yet.
 
 - Sync every open tab automatically. No projects to create, no bookmarks.
 - Let you switch between two ways of working:
-  - **Same tabs everywhere:** close a tab on one computer and it closes on the
-    others.
-  - **Separate tabs:** each computer keeps its own, and you can see and open the
-    tabs of the others.
+  - **Separate:** each computer keeps its own tabs, and you can see and open
+    those of the others.
+  - **Mirrored:** every computer has the same tabs and windows. Open or close one,
+    and it opens or closes on the others.
 - Keep windows apart. If each of your windows is for one thing, they stay so on
   the other computers, and a whole window opens with one press.
 - Pick up where you left off: what you last looked at on another computer comes
@@ -34,7 +34,7 @@ A change reaches the other computers within about a minute. If Google cannot be
 reached, your tabs stay as they are and sync later. Tab groups, incognito
 windows and pages that are not on the web are not synced. Chrome gives an
 extension 100 KB, enough for about 600 tabs in all; Worktabs says so when it is
-full.
+full. The question mark in Worktabs answers more questions.
 
 ## Install
 

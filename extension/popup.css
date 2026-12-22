@@ -1,9 +1,9 @@
 /* A popup can be no higher than 600px; the lists give way. */
 body { display: flex; flex-direction: column; width: 340px; max-height: 600px; }
-main, #tabs, #browse, #notes { display: flex; flex-direction: column; min-height: 0; }
+main, #tabs, #browse, #notes, #options { display: flex; flex-direction: column; min-height: 0; }
 
 #computers { display: flex; align-items: flex-start; padding: 18px 16px 12px; }
-.computer { flex: none; display: grid; gap: 10px; justify-items: center; width: 76px; padding: 0; border: 0; background: none; color: var(--dim); font-size: 12px; }
+button.computer { flex: none; display: grid; gap: 10px; justify-items: center; width: 76px; padding: 0; border: 0; background: none; color: var(--dim); font-size: 12px; }
 .screen { position: relative; display: grid; place-items: center; width: 60px; height: 40px; border: 2px solid currentColor; border-radius: 8px; color: var(--dim); font-size: 16px; font-weight: 600; }
 .screen::after { position: absolute; bottom: -8px; width: 22px; height: 4px; border-radius: 2px; background: currentColor; content: ""; }
 .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -14,13 +14,34 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 .computer[aria-pressed=true] .name { color: var(--text); font-weight: 600; }
 .linked button.computer:hover .screen { color: var(--accent); }
 
-/* The chain between the screens is the switch. */
-#link { position: relative; flex: 1; display: grid; place-items: center; min-width: 64px; height: 40px; padding: 0; border: 0; background: none; color: var(--dim); }
-#link::before { position: absolute; inset: 19px 0 auto; border-top: 2px dashed var(--line); content: ""; }
-#link .icon { position: relative; width: 38px; height: 38px; padding: 8px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px var(--line); transition: background .15s; }
-#link:hover .icon { background: var(--soft); color: var(--text); }
-#link[aria-checked=true]::before { border-top: 2px solid var(--accent); }
-#link[aria-checked=true] .icon { background: var(--accent); box-shadow: none; color: var(--on-accent); }
+/* What lies between the screens shows whether they have the same tabs. */
+#link { position: relative; flex: 1; display: grid; place-items: center; min-width: 52px; height: 40px; color: var(--dim); }
+#link::before { position: absolute; inset: 19px 8px auto; border-top: 2px dashed var(--line); content: ""; }
+#link .icon { position: relative; width: 28px; height: 28px; padding: 4px; background: var(--bg); }
+.linked #link { color: var(--accent); }
+.linked #link::before { border-top: 2px solid; }
+
+#mode { display: flex; gap: 2px; margin: 12px auto 0; padding: 3px; border-radius: 10px; background: var(--soft); }
+#mode button { min-width: 88px; height: 26px; padding: 0 12px; border: 0; border-radius: 7px; background: none; color: var(--dim); font-size: 13px; }
+#mode button:hover, #mirrored[aria-expanded=true] { color: var(--text); }
+#mode [aria-pressed=true] { background: var(--bg); box-shadow: 0 0 0 1px var(--line); color: var(--text); font-weight: 600; }
+#mirrored[aria-expanded=true] { box-shadow: inset 0 0 0 1.5px var(--accent); }
+#mirrored[aria-pressed=true] { background: var(--accent); box-shadow: none; color: var(--on-accent); }
+
+#explain { display: grid; gap: 10px; padding: 4px 20px 16px; overflow-y: auto; }
+#explain svg { width: 100%; height: 50px; margin-bottom: 4px; }
+.actions { display: flex; gap: 8px; align-items: center; justify-content: end; }
+.actions .bare { height: 36px; padding: 0 14px; }
+.actions .primary { min-height: 36px; }
+
+#asking { max-height: 240px; overflow-y: auto; }
+#asking section { display: grid; gap: 2px; justify-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--soft); text-align: center; }
+#asking p { max-width: 100%; overflow-wrap: anywhere; font-weight: 600; }
+#asking strong { color: var(--accent); font-size: 28px; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+#asking small { color: var(--dim); font-size: 12px; }
+#asking .actions { margin-top: 8px; }
+#asking .bare:hover { background: var(--bg); }
+
 #others { display: flex; flex-wrap: wrap; width: min-content; min-width: 76px; max-width: 156px; max-height: 200px; overflow-y: auto; scrollbar-width: none; }
 #others:has(> :nth-child(2)) { width: 156px; }
 .many .computer { gap: 8px; width: 52px; margin-bottom: 8px; }
@@ -30,17 +51,18 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 .screen .icon { width: 18px; height: 18px; }
 .missing .screen { border-style: dashed; }
 .bad.computer .screen, .bad.computer:hover .screen { color: var(--bad); }
-a.computer { text-decoration: none; }
 .armed.computer { background: none; }
 .bad.armed .screen, .bad.armed:hover .screen { border-color: var(--bad); background: var(--bad); color: var(--bg); }
 .armed .screen::after { background: var(--bad); }
 
-#merge { display: flex; gap: 6px; align-items: center; justify-content: center; padding: 0 16px 14px; }
 #problem { display: flex; gap: 8px; align-items: center; margin: 0 16px 12px; }
 #problem span { flex: 1; }
 #problem .bare { color: inherit; }
 
-#find { margin: 0 12px 6px; }
+#find { gap: 10px; margin: 0 16px 4px; padding: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; font-size: 13px; }
+#find:focus-within { outline: 0; border-color: var(--accent); }
+#find input { height: 28px; }
+#find .icon { width: 16px; height: 16px; }
 #heading { display: flex; align-items: center; min-height: 32px; padding: 0 8px 0 16px; color: var(--dim); font-size: 12px; }
 #heading > .icon { width: 16px; height: 16px; margin-right: 6px; }
 #heading span { flex: 1; }
@@ -61,7 +83,14 @@ a.computer { text-decoration: none; }
 .note:hover .bare, .note:focus-within .bare { opacity: 1; }
 .note.done input[type=text] { color: var(--dim); text-decoration: line-through; }
 #showNotes { margin-left: auto; }
-#showNotes[aria-pressed=true] { background: var(--soft); color: var(--accent); }
+footer [aria-pressed=true] { background: var(--soft); color: var(--accent); }
+
+#options { gap: 10px; padding: 4px 16px 14px; }
+#options .field { gap: 8px; padding-right: 4px; }
+#passphrase { font-size: 13px; }
+#options .field span { display: flex; margin-right: 6px; pointer-events: none; }
+#spare p { margin: 5px 12px 0; color: var(--dim); font-size: 12px; }
+#options > .bare { align-self: start; gap: 10px; padding: 0 12px; }
 
 footer { display: flex; gap: 2px; padding: 4px 8px; border-top: 1px solid var(--soft); font-size: 12px; }
 #update { color: var(--accent); }

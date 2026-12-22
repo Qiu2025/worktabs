@@ -65,7 +65,7 @@ test("going back to separate tabs closes nothing, and tabs stop following", asyn
   await two.sync();
   const tabs = await two.tabs();
   await one.popup();
-  await one.panel.click("#link");
+  await one.panel.click("#separate");
   await until(async () => (await one.state()).mode.value === "separate", "mode did not change");
   await until(async () => {
     await one.sync();
