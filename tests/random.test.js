@@ -107,7 +107,7 @@ function world(count, skews) {
       }
       const joined = Object.values(state.others)
         .filter((o) => o.mode.value === "same" && o.mode.t === state.mode.t);
-      merge(shared, joined.map((o) => o.shared), now, isSyncable);
+      merge(shared, joined.map((o) => o.shared), now, isSyncable, links);
       const seen = view();
       const redundant = observe({ shared, links, previous: state.previous, tabs: seen, now,
         joinedAt: state.joined || now - state.mode.t > KEEP_CLOSED_MS ? 0 : state.mode.t, newId: () => `id${n++}` });
@@ -342,6 +342,7 @@ function world(count, skews) {
       if (c.tabs.length) c.tabs.splice(b % c.tabs.length, 0, ...c.tabs.splice(a % c.tabs.length, 1));
     },
     wait(c, a) { clock += [500, 3000, 12_000, 60_000][a % 4]; },
+    day(c, a) { if (a % 2 === 0) clock += 25 * 3_600_000; },
     month(c, a) { if (a % 4 === 0) clock += KEEP_CLOSED_MS + 3_600_000; },
   };
 
@@ -414,7 +415,7 @@ function run({ count, skews, script }) {
 }
 
 const WEIGHTS = { open: 8, close: 5, navigate: 5, look: 5, pin: 2, selfMove: 3, move: 4, closeWindow: 2,
-  quit: 3, launch: 5, late: 3, mode: 3, network: 3, start: 6, finish: 8, sync: 12, kill: 2, leave: 1, wipe: 1, wait: 8, month: 1 };
+  quit: 3, launch: 5, late: 3, mode: 3, network: 3, start: 6, finish: 8, sync: 12, kill: 2, leave: 1, wipe: 1, wait: 8, day: 1, month: 1 };
 const BAG = Object.entries(WEIGHTS).flatMap(([op, w]) => Array(w).fill(op));
 
 function generate(seed) {
@@ -452,4 +453,26 @@ test(`${RUNS} random runs`, () => {
     const steps = small.script.map(([op, c, a, b]) => `  c${c} ${op} ${a} ${b}`).join("\n");
     assert.fail(`seed ${seed}: ${run(small)}\n  ${small.count} computers, skews ${small.skews}\n${steps}`);
   }
+});
+
+// Everyone else has long heard that it was closed, and no longer says so.
+test("a page closed elsewhere days ago stays open on a computer that joins", () => {
+  const w = world(3, [0, 0, 0]);
+  const [a, b, late] = w.computers;
+  const go = (name, c, ...values) => { w.tick(); w.ops[name](c, ...values); };
+  const has = (c) => c.tabs.some((tab) => tab.url === "https://pool.example/0");
+  go("open", a, 0, 0);
+  go("mode", a, 1);
+  for (const c of [b, a, b]) go("sync", c);
+  assert.ok(has(b));
+  go("close", a, 1);
+  for (const c of [a, b, a]) go("sync", c);
+  assert.ok(!has(a) && !has(b));
+  go("day", a, 0);
+  go("open", a, 0, 1); // it is left out with the next change
+  for (const c of [a, b, a, b]) go("sync", c);
+  assert.ok(!Object.values(a.store).some((text) => text.includes("pool")));
+  go("open", late, 0, 0);
+  for (const c of [late, a, b, late, a, b, late]) go("sync", c);
+  assert.deepEqual([has(a), has(b), has(late)], [true, true, true]);
 });

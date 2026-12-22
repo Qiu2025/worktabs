@@ -10,7 +10,7 @@
 // at least, as one that is not known yet may have read of the open tab. Each
 // file says in `seen` which version of the others it knows.
 import { SyncError } from "./cloud.js";
-import { asText } from "./shared.js";
+import { asText, change } from "./shared.js";
 import { isSyncable } from "./urls.js";
 
 const FORMAT = 1;
@@ -41,7 +41,7 @@ function part({ all, files, held, me }) {
 //   t     which closing it is about
 //   at    since when this computer's file says so
 //   by    whose file said so last
-//   done  the computer that said so found that everyone knows
+//   done  everyone knows, so it is no longer told
 function untold(tombs, [id, entry], files, me, at) {
   let tomb = own(tombs, id);
   if (tomb?.t !== entry.t) tomb = tombs[id] = { t: entry.t };
@@ -55,7 +55,22 @@ function untold(tombs, [id, entry], files, me, at) {
   if (tomb.done) return false;
   delete tomb.by;
   tomb.at ??= at;
-  return at - tomb.at < TELL_MS || !files.every((file) => file.seen[me] >= tomb.at);
+  tomb.done = at - tomb.at >= TELL_MS && files.every((file) => file.seen[me] >= tomb.at);
+  return !tomb.done;
+}
+
+// Everyone knew that a tab was closed, and yet a computer lists it as open: it
+// joined since, with the same page open, and could not hear of it. That page is
+// its own, and nobody closed it there.
+function keepLateJoiners({ shared, tombs }, files, now) {
+  for (const [id, { t, done }] of Object.entries(tombs)) {
+    const entry = own(shared, id);
+    if (!done || !entry?.closed || entry.t !== t) continue;
+    const open = files.map(({ entries }) => own(entries, id)).find((other) => other && !other.closed);
+    if (!open) continue;
+    change(entry, { url: open.url, title: open.title, pinned: open.pinned }, now);
+    delete entry.closed;
+  }
 }
 
 const closings = (files) => Object.fromEntries(files.map(({ id, entries }) =>
@@ -71,6 +86,7 @@ export function compose(state, { computerId: me, name }, now) {
   const files = everyone.filter(([, other]) => same && other.mode.t === state.mode.t)
     .map(([id, { sentAt, seen, shared, order }]) => ({ id, sentAt, seen, entries: shared, order }));
 
+  keepLateJoiners(state, files, now);
   const shared = part({ all: same ? state.shared : {}, files, held: before.shared, me });
   const tombs = {};
   for (const [id, tomb] of Object.entries(state.tombs)) {

@@ -47,7 +47,8 @@ export function close(shared, id, now) {
   if (shared[id] && !shared[id].closed) change(shared[id], { closed: true }, now);
 }
 
-export function merge(shared, copies, now, isSyncable) {
+// `links` tells which closed tabs still have to be closed here.
+export function merge(shared, copies, now, isSyncable, links = {}) {
   // Open in any copy, this computer's own included.
   const open = new Set(Object.keys(shared).filter((id) => !shared[id].closed));
   for (const copy of copies) {
@@ -61,6 +62,7 @@ export function merge(shared, copies, now, isSyncable) {
       shared[id] = entry.url || !mine ? entry : { ...mine, t: entry.t, closed: true };
     }
   }
+  for (const { id } of Object.values(links)) open.add(id);
   // Forgetting a closed tab too early would bring it back from an old copy.
   for (const [id, entry] of Object.entries(shared)) {
     if (entry.closed && entry.t < now - KEEP_CLOSED_MS && !open.has(id)) {
