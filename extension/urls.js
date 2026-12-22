@@ -41,6 +41,8 @@ export function describeTab(tab) {
   const waiting = readWaitingUrl(address);
   return {
     id: tab.id,
+    windowId: tab.windowId,
+    index: tab.index,
     url: waiting ? waiting.url : isSyncable(address) ? withoutLogin(address) : null,
     title: ((waiting ? waiting.title : tab.title) || "").slice(0, 300),
     pinned: Boolean(tab.pinned),

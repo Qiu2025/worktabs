@@ -77,6 +77,28 @@ test("same tabs: closing, opening and moving on follow", async () => {
   await two.shot("same");
 });
 
+test("same tabs: the order follows, both ways, with an unshared tab in between", async () => {
+  const order = (computer) => computer.panel.evaluate(async () =>
+    (await chrome.tabs.query({})).map((tab) =>
+      decodeURIComponent(tab.pendingUrl || tab.url).match(/\/page\/([\w-]+)/)?.[1]).filter(Boolean));
+  assert.deepEqual(await order(two), await order(one));
+  await one.onTab("gamma", "move", { index: 0 });
+  await one.sync();
+  await two.sync();
+  assert.equal((await order(one))[0], "gamma");
+  assert.deepEqual(await order(two), await order(one));
+  await two.onTab("beta", "move", { index: 0 });
+  await two.sync();
+  await one.sync();
+  assert.equal((await order(two))[0], "beta");
+  assert.deepEqual(await order(one), await order(two));
+  const { writes } = github;
+  await two.sync();
+  await one.sync();
+  await two.sync();
+  assert.equal(github.writes, writes);
+});
+
 test("same tabs: a change arrives without anyone asking", async () => {
   await one.open("delta");
   await until(async () => (await one.state()).sent?.digest.includes("delta"), "not sent by itself");

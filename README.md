@@ -22,8 +22,8 @@ computers, with nothing to organise by hand.
   you can bring them back.
 
 A change reaches the other computers within about a minute. If GitHub cannot be
-reached, your tabs stay as they are and sync later. The order of tabs, tab
-groups, incognito windows and pages that are not on the web are not synced.
+reached, your tabs stay as they are and sync later. Tab groups, incognito
+windows and pages that are not on the web are not synced.
 
 ## Install
 
