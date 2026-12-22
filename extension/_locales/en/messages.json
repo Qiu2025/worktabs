@@ -101,11 +101,8 @@
   "update": {
     "message": "New version"
   },
-  "alone": {
-    "message": "On your other computers, sign in to Chrome with the same account and turn on sync. Then install Worktabs and enter the same passphrase."
-  },
   "syncSettings": {
-    "message": "Chrome sync"
+    "message": "Chrome sync on this computer"
   },
   "passphraseJoin": {
     "message": "The one your other computers use"
@@ -118,5 +115,14 @@
   },
   "startOverSure": {
     "message": "Press again to delete the synced data"
+  },
+  "stepSync": {
+    "message": "Same Google account, Chrome sync on"
+  },
+  "stepInstall": {
+    "message": "Install Worktabs there"
+  },
+  "stepPassphrase": {
+    "message": "Enter the same passphrase"
   }
 }

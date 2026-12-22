@@ -12,5 +12,9 @@ meter::-webkit-meter-suboptimum-value, meter::-webkit-meter-even-less-good-value
 #connect { min-height: 46px; margin-top: 6px; }
 #disconnect, #startOver { justify-self: center; }
 .joining :is(#generate, #length), form:not(.joining) #startOver { display: none; }
-#alone { text-align: center; }
-#alone .bare { margin-top: 6px; color: var(--accent); }
+#alone { margin-bottom: 16px; }
+#alone h2 { margin: 8px 12px 14px; color: var(--dim); font-size: 13px; }
+#alone ol { display: grid; gap: 14px; margin: 0 12px; padding: 0; list-style: none; counter-reset: step; }
+#alone li { display: flex; gap: 12px; align-items: center; min-height: 26px; counter-increment: step; }
+#alone li::before { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--accent); border-radius: 50%; color: var(--accent); font-size: 13px; font-weight: 600; content: counter(step); }
+#alone .bare { margin: -3px 0 -3px auto; color: var(--accent); }

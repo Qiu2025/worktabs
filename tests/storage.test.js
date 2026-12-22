@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
+import { encrypt } from "../extension/crypto.js";
 import { cloud, connectBoth, one, shots, two, until, useTwoComputers, web } from "./computers.js";
 
 useTwoComputers(() => connectBoth("separate", "alpha"));
@@ -122,10 +123,23 @@ test("a removed computer disconnects itself, keeps its tabs and stays away", asy
   assert.equal(Object.keys((await one.state()).others).length, 1);
 });
 
-test("a foreign file is shown and can be removed", async () => {
+test("what is left from an earlier setup goes by itself", async () => {
   const id = "00000000-0000-4000-8000-000000000000";
   Object.assign(cloud.items, { "pc-constructor-0": "a 1 AAAA", [`pc-${id}-0`]: "a 1 AAAA" });
   await one.sync();
+  const { error, unreadable } = await one.state();
+  assert.deepEqual([error, unreadable], [null, []]);
+  assert.ok(!Object.hasOwn(cloud.items, `pc-${id}-0`));
+  assert.ok(Object.hasOwn(cloud.items, `pc-${await two.computerId()}-0`));
+});
+
+test("a computer with a newer Worktabs is shown, kept, and can be removed", async () => {
+  const id = "00000000-0000-4000-8000-000000000000";
+  const key = await one.panel.evaluate(async () => (await chrome.storage.local.get("account")).account.key);
+  cloud.items[`pc-${id}-0`] = `a 1 ${await encrypt(key, `computer-${id}`, { format: 99 })}`;
+  await one.sync();
+  await one.sync();
+  assert.equal((await one.state()).error, "newer");
   assert.deepEqual((await one.state()).unreadable, [id]);
   await one.popup();
   await one.panel.click(".computer.bad");
