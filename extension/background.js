@@ -4,14 +4,14 @@ import { checkProof, decrypt, deriveKey, encrypt, makeProof, newSalt, padding } 
 import { compose, fillIn, parse } from "./files.js";
 import { editNote, mergeNotes } from "./notes.js";
 import { arrange, moves, sorted } from "./order.js";
+import { spacing, spend } from "./pace.js";
 import {
   change, close, KEEP_CLOSED_MS, mendTimes, merge, observe, plan, relink, relinkByPlace, remember, windowNamed,
 } from "./shared.js";
 import { checkForUpdate, VERSION } from "./update.js";
 import { describeTab, isSyncable, readWaitingUrl, waitingUrl } from "./urls.js";
 
-const EVENT_DELAY_MS = 3_000; // lets redirects and bursts of tabs settle
-const MIN_INTERVAL_MS = 15_000; // between writes, to stay clear of Chrome's limits
+const EVENT_DELAY_MS = 2_000; // lets redirects and bursts of tabs settle
 const ARRIVAL_MS = 500; // lets all that arrives together arrive
 const START_DELAY_MS = 5_000; // lets the browser restore its own tabs first
 const STUCK_MS = 15_000; // a page still loading after this may never finish
@@ -48,6 +48,7 @@ const freshState = () => ({
   loading: {}, // by tab id: { url, since }
   sent: null, // about this computer's file; see files.js. `rev` is its revision
   error: null,
+  budget: null, // of writes; see pace.js
 });
 
 // Everything that touches `state` runs one at a time.
@@ -471,8 +472,9 @@ const round = (force) => withState(async (state, account) => {
   if (!(await reconcile(state))) return false;
   const now = Date.now();
   const outgoing = compose(state, account, now);
-  const wait = (state.sent?.at || 0) + MIN_INTERVAL_MS - now;
-  if (outgoing && !force && wait > 0 && wait <= MIN_INTERVAL_MS) {
+  const space = outgoing && spacing(state.budget, outgoing.urgent, now);
+  const wait = (state.sent?.at || 0) + space - now;
+  if (outgoing && !force && wait > 0 && wait <= space) {
     syncSoon(wait);
     // Not tried again yet, so there is still too much.
     if (state.error === "large") problem ??= new SyncError("large");
@@ -482,6 +484,7 @@ const round = (force) => withState(async (state, account) => {
     const before = state.sent;
     // Known before it is written, or it would look like that of a copy.
     state.sent = { ...outgoing.sent, rev };
+    state.budget = spend(state.budget, now);
     await chrome.storage.local.set({ state });
     try {
       await cloud.write(computerId, rev, text);

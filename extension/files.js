@@ -133,6 +133,11 @@ export function compose(state, { computerId: me, name }, now) {
     notes: notes.map(([id, { t }]) => [id, t]),
     tabs: data.tabs.map(([url, title, , pinned, win]) => [url, pinned, win, Boolean(title)]),
   });
+  // Going from page to page can wait a little, if need be; the rest cannot.
+  const urgent = JSON.stringify([
+    state.mode.t, order.t, name, open.map(([id, { pinned, win }]) => [id, pinned, win]).sort(),
+    notes.map(([id, { t }]) => [id, t]), data.tabs.map(([, , , pinned, win]) => [pinned, win]),
+  ]);
   const last = byUse[0]?.url;
   const heard = closings(files);
   const telling = closed.some(([id, { t }]) => own(before.shared, id) !== t);
@@ -145,8 +150,9 @@ export function compose(state, { computerId: me, name }, now) {
   const times = (items) => Object.fromEntries(items.map(([id, { t }]) => [id, t]));
   return {
     data,
+    urgent: urgent !== before.urgent || telling,
     sent: {
-      digest, last, heard, at, shared: times([...open, ...closed]), notes: times(notes),
+      digest, urgent, last, heard, at, shared: times([...open, ...closed]), notes: times(notes),
       order: data.order ? order.t : null,
     },
   };
