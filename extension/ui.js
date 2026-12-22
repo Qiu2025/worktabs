@@ -1,4 +1,5 @@
 import { icon } from "./icons.js";
+import { VERSION } from "./update.js";
 
 export const t = (key, ...values) => chrome.i18n.getMessage(key, values.map(String));
 
@@ -35,6 +36,17 @@ export async function ask(type, values = {}) {
   const { value, error } = await chrome.runtime.sendMessage({ type, ...values });
   if (error) throw new Error(errorText(error));
   return value;
+}
+
+// Starts the extension anew if its background is of another version.
+export async function matchVersions() {
+  let reply;
+  try {
+    reply = await chrome.runtime.sendMessage({ type: "version" });
+  } catch {
+    return; // nothing is running that could be compared
+  }
+  if (reply?.value !== VERSION) chrome.runtime.reload();
 }
 
 export const errorText = (code) => t(`error_${code}`) || t("error_internal");

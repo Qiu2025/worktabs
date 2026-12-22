@@ -1,7 +1,9 @@
 // Quitting, closing windows, switching back and updating.
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
-import { connectBoth, github, one, two, until, useTwoComputers } from "./computers.js";
+import { connectBoth, extension, github, one, two, until, useTwoComputers } from "./computers.js";
 
 useTwoComputers(() => connectBoth("same", "alpha", "beta", "gamma"));
 
@@ -94,5 +96,24 @@ test("tabs that were still waiting survive an update of the extension", async ()
   two.panel = await two.context.newPage();
   await two.panel.goto(`chrome-extension://${two.id}/popup.html`);
   await until(async () => (await two.tabs()).length >= tabs.length, "waiting tabs were lost");
+  assert.deepEqual(await two.tabs(), tabs);
+});
+
+test("a new version runs once its files are there, though only the browser was restarted", async () => {
+  const tabs = await two.tabs();
+  await two.stop();
+  const file = join(extension, "update.js");
+  writeFileSync(file, readFileSync(file, "utf8").replace(/VERSION = ".*"/, 'VERSION = "99.0.0"'));
+  await two.start({ restore: true }); // opens the settings, which notice
+  await until(async () => {
+    try {
+      two.panel = await two.context.newPage();
+      await two.panel.goto(`chrome-extension://${two.id}/waiting.html`);
+      return (await two.ask({ type: "version" })).value === "99.0.0";
+    } catch {
+      return false; // it is just starting anew
+    }
+  }, "the old version is still running");
+  await until(async () => (await two.tabs()).length >= tabs.length, "tabs were lost");
   assert.deepEqual(await two.tabs(), tabs);
 });

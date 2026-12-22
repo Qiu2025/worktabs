@@ -1,6 +1,6 @@
 import { icon } from "./icons.js";
 import { listNotes } from "./notes.js";
-import { ago, ask, element, errorText, iconButton, label, prepare, t } from "./ui.js";
+import { ago, ask, element, errorText, iconButton, label, matchVersions, prepare, t } from "./ui.js";
 import { isNewer } from "./update.js";
 import { describeTab, faviconUrl } from "./urls.js";
 
@@ -304,6 +304,7 @@ async function load() {
   if (account && state.mode) render();
 }
 
+await matchVersions();
 await load();
 if (!account) {
   // There is nothing to see yet, so go straight to setting up.
