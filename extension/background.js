@@ -18,6 +18,8 @@ const STUCK_MS = 15_000; // a page still loading after this may never finish
 const RELINK_MS = 500; // how often to look for them meanwhile
 const QUIT_DELAY_MS = 10_000; // tells closing a window from quitting the browser
 const CLOSE_WAIT_MS = 2_000; // for a page that asks the user before it closes
+const LOADS_AT_ONCE = 4;
+const LOAD_WAIT_MS = 5_000; // for one of them
 const AWAY_SECONDS = 60; // without a key or the mouse, nobody is there
 const KEPT_CLOSED = 50;
 
@@ -538,13 +540,26 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 
 // ---- Requests from the popup and the setup page ----
 
+async function loaded(tabId) {
+  const end = Date.now() + LOAD_WAIT_MS;
+  while (Date.now() < end) {
+    await new Promise((done) => setTimeout(done, 200));
+    if ((await chrome.tabs.get(tabId).catch(() => null))?.status !== "loading") return;
+  }
+}
+
 // Takes the account and everything synced off this computer. Its tabs stay.
 async function forgetAccount() {
-  // Waiting tabs are pages of this extension; make them ordinary ones.
-  for (const tab of await chrome.tabs.query({})) {
-    const waiting = readWaitingUrl(tab.pendingUrl || tab.url);
-    if (waiting) await attempt(chrome.tabs.update(tab.id, { url: waiting.url }));
-  }
+  // Waiting tabs are pages of this extension; make them ordinary ones. That loads
+  // them, and all at once would look like an attack to the sites.
+  const left = (await chrome.tabs.query({}))
+    .map((tab) => ({ id: tab.id, page: readWaitingUrl(tab.pendingUrl || tab.url) }))
+    .filter(({ page }) => page);
+  await Promise.all(Array.from({ length: LOADS_AT_ONCE }, async () => {
+    for (let tab; (tab = left.shift());) {
+      if (await attempt(chrome.tabs.update(tab.id, { url: tab.page.url }))) await loaded(tab.id);
+    }
+  }));
   await chrome.storage.session.remove("passphrase");
   queue = queue.then(() => chrome.storage.local.clear());
   await queue;

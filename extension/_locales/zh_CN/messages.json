@@ -117,7 +117,7 @@
     "message": "再按一次，删除已同步的数据"
   },
   "stepSync": {
-    "message": "Chrome 登录同一账号，开启同步"
+    "message": "登录同一 Google 账号，开启同步"
   },
   "stepInstall": {
     "message": "在那台电脑上安装 Worktabs"

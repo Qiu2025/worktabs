@@ -26,8 +26,12 @@ function askTwice(button, text, textSure, act) {
   button.onclick = async (event) => {
     if (event.detail > 1) return; // a double-click is one press
     if (!button.classList.contains("bad")) return show(true);
-    await act().catch((error) => showProblem(error.message));
     show(false);
+    button.disabled = true;
+    button.classList.add("busy");
+    await act().catch((error) => showProblem(error.message));
+    button.classList.remove("busy");
+    button.disabled = false;
   };
 }
 
@@ -95,11 +99,16 @@ $("form").onsubmit = async (event) => {
   setBusy(false);
 };
 
+$("rename").onkeydown = (event) => event.key === "Enter" && $("rename").blur();
 $("rename").onchange = async () => {
   const name = $("rename").value.trim();
   if (name) await ask("rename", { name });
   await render();
+  const sign = $("rename").nextElementSibling;
+  sign.replaceChildren(icon("check"));
+  setTimeout(() => sign.replaceChildren(icon("edit")), 1_500);
 };
+for (const id of ["name", "rename"]) $(id).onfocus = () => $(id).select();
 
 $("syncSettings").onclick = () => chrome.tabs.create({ url: "chrome://settings/syncSetup" });
 
