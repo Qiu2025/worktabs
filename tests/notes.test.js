@@ -55,3 +55,15 @@ test("a page stays with its note, but only a web address is taken over", () => {
   mergeNotes(one, [{ b: { ...one.a, url: "javascript:alert(1)" } }], 5, isSyncable);
   assert.equal(one.b.url, undefined);
 });
+
+test("a note from the end of time is left out, and one here can still be changed", () => {
+  const now = Date.now();
+  const one = {};
+  editNote(one, "a", { text: "milk" }, now);
+  const last = { text: "x", done: false, at: 1, t: 1.7e308 };
+  mergeNotes(one, [{ a: last, b: { ...last, t: 8.64e15 }, c: { gone: true, t: -1 } }], now, isSyncable);
+  assert.deepEqual(texts(one), ["milk"]);
+  // A date of its own cannot be later than its last change.
+  mergeNotes(one, [{ d: { ...last, at: 1.7e308, t: now } }], now, isSyncable);
+  assert.equal(one.d.at, now);
+});

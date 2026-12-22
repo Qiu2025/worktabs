@@ -5,7 +5,7 @@
 //   index        { salt, proof } as JSON, the same for all; empty after starting
 //                over, until someone chooses a new passphrase
 //   pc-<id>-<n>  part n of a computer's file: "<revision> <count> <text>"
-//   gone-<id>    says that the computer was removed
+//   gone-<id>    says that the computer was removed; stays until it has read that
 //
 // All of it together may take 100 KB, and one item 8 KB with its name.
 const INDEX = "index";
@@ -74,10 +74,18 @@ export async function remove(id, mark = false) {
   await area.remove([...await namesOf(id), ...(mark ? [`gone-${id}`] : [])]);
 }
 
-export const clear = () => area.clear();
+export const forgetGone = (ids) => area.remove(ids.map((id) => `gone-${id}`));
+
+// All but the word to the computers that were removed. One that was lost may not
+// have read it yet, and has to even after the others were set up anew.
+async function clearBut(...kept) {
+  await area.remove(Object.keys(await area.get(null)).filter((name) => !kept.includes(name) && !GONE.test(name)));
+}
+
+export const clear = () => clearBut();
 
 // Unlike a missing index, an empty one is not put back by the other computers.
 export async function startOver() {
   await writeIndex("");
-  await area.remove(Object.keys(await area.get(null)).filter((name) => name !== INDEX));
+  await clearBut(INDEX);
 }

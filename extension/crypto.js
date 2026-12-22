@@ -52,6 +52,14 @@ export async function decrypt(key, name, text) {
     await pipe(new Uint8Array(plain), new DecompressionStream("gzip"))));
 }
 
+// Text of a random length, to go in with data. Compressed together with the other
+// tabs, the address a page gives itself makes a file smaller the more it is like
+// theirs. Whoever sees the size must not be able to tell.
+export const padding = () => {
+  const [length, ...bytes] = crypto.getRandomValues(new Uint8Array(193));
+  return toBase64(Uint8Array.from(bytes)).slice(0, length);
+};
+
 export const makeProof = (key) => encrypt(key, PROOF, PROOF);
 
 export async function checkProof(key, proof) {

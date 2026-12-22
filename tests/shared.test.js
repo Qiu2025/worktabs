@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import "./chrome.js";
 import {
-  close, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPlace, remember, REOPENABLE, windowNamed,
+  close, isTime, KEEP_CLOSED_MS, mendTimes, merge, observe, plan, relink, relinkByPlace, remember, REOPENABLE, windowNamed,
 } from "../extension/shared.js";
+
+const { parse } = await import("../extension/files.js");
 
 const isSyncable = (url) => /^https?:/.test(url);
 const EPOCH = 1000;
@@ -313,4 +316,72 @@ test("windows keep apart when computers that had not named them meet", () => {
     assert.deepEqual([windows[0], windows[2], windows[4]], [windows[1], windows[3], windows[5]]);
     assert.deepEqual(Object.values(several.shared).map(({ win }) => win), windows);
   }
+});
+
+const YEAR = 366 * 24 * 60 * 60 * 1000;
+const NEVER = [1.7e308, 8.64e15, Infinity, -1, NaN, "5", null];
+
+test("made-up closings do not take the address from tabs that were really closed", () => {
+  const shared = {};
+  for (let i = 0; i < 100; i++) shared[`real${i}`] = { url: `${A}${i}`, title: "", pinned: false, t: 5 };
+  const closing = (t) => ({ url: "", title: "", pinned: false, t, closed: true });
+  const copy = Object.fromEntries([
+    ...Object.keys(shared).map((id) => [id, closing(6)]),
+    ...Array.from({ length: REOPENABLE }, (_, i) => [`fake${i}`, closing(7)]),
+  ]);
+  merge(shared, [copy], 10, isSyncable);
+  assert.equal(Object.values(shared).filter((entry) => entry.closed && entry.url).length, 100);
+});
+
+test("a time no clock gives is not taken over, and one somewhat off still counts", () => {
+  const now = Date.now();
+  const shared = { a: { url: A, title: "", pinned: false, t: now } };
+  for (const t of NEVER) merge(shared, [{ a: { url: B, t }, b: { url: B, t } }], now, isSyncable);
+  assert.deepEqual(Object.keys(shared), ["a"]);
+  assert.equal(shared.a.url, A);
+  merge(shared, [{ a: { url: B, t: now + YEAR } }], now, isSyncable);
+  assert.equal(shared.a.url, B);
+  // The next change wins again, also at the very limit.
+  for (let t = now + 9 * YEAR; isTime(t, now); t += YEAR / 12) assert.ok(isTime(t + 1, now + 1));
+  // A computer whose clock lost the time does not refuse what the others say.
+  assert.ok(isTime(now, 0));
+});
+
+test("times from a clock that was far ahead do not freeze the computer", () => {
+  const now = Date.now();
+  const entry = { url: A, title: "", pinned: false, t: now + 50 * YEAR, closed: true };
+  const kept = { ...entry, t: now - 5 };
+  const state = {
+    mode: { value: "same", t: 1.7e308 }, order: { ids: ["a"], t: now + 50 * YEAR },
+    shared: { a: entry, b: kept }, notes: { n: { text: "x", at: 1, t: 1.7e308 } },
+  };
+  mendTimes(state, now);
+  assert.deepEqual([state.mode.t, state.order.t, state.shared.a.t, state.shared.b.t, state.notes.n.t],
+    [now, now, now, now - 5, now]);
+  assert.ok(state.shared.a.closed && state.mode.value === "same");
+});
+
+test("files of earlier versions are read, and damaged parts of a file left out", () => {
+  const now = Date.now();
+  const file = {
+    format: 1, name: "Desktop", mode: { value: "same", t: 5 }, sentAt: 6, seen: {}, tabs: [], recent: ["a"],
+    shared: [["a", 5, A, "A", 1], ["b", 5]], order: { ids: ["a"], t: 5 }, notes: [["n", { text: "x", at: 1, t: 1 }]],
+  };
+  const old = parse(file, now);
+  assert.deepEqual(old.shared.a, { url: A, title: "A", pinned: true, t: 5 });
+  assert.equal(old.shared.b.closed, true);
+  assert.deepEqual(old.order, { ids: ["a"], t: 5 });
+  assert.equal(old.notes.n.text, "x");
+  const windowed = { ...file, format: 2, shared: [["a", 5, A, "A", 0, "w"]] };
+  assert.equal(parse(windowed, now).shared.a.win, "w");
+  assert.deepEqual(parse({ ...windowed, pad: "xyz" }, now), parse(windowed, now));
+
+  assert.deepEqual(Object.keys(parse({ ...file, shared: [...file.shared, ["c", 5, "file:///c"]] }, now).shared), ["a", "b"]);
+  for (const t of NEVER) {
+    assert.deepEqual(parse({ ...file, order: { ids: ["a"], t } }, now).order, { ids: [], t: 0 });
+    // All of the file belongs to a mode, so this is shown instead.
+    assert.throws(() => parse({ ...file, mode: { value: "same", t } }, now), { code: "unreadable" });
+  }
+  // When a clock was wrong, that a file was written then stays in it for good.
+  assert.equal(parse({ ...file, sentAt: now + 50 * YEAR }, now).name, "Desktop");
 });

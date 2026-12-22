@@ -24,6 +24,22 @@ export const KEEP_CLOSED_MS = 30 * 24 * 60 * 60 * 1000;
 // Of so many closed tabs the address is kept, to open them again.
 export const REOPENABLE = 500;
 
+// The latest change wins, so one from the end of time would win for ever. Such a
+// time is not taken over, but one a little off is, as clocks are. A clock that
+// stands at the beginning of time does not make all others wrong.
+const RELEASED = Date.UTC(2026, 11);
+const TOO_FAR_MS = 10 * 365 * 24 * 60 * 60 * 1000;
+export const isTime = (t, now) =>
+  Number.isFinite(t) && t >= 0 && t <= Math.max(now, RELEASED) + TOO_FAR_MS;
+
+// Changes made here while the clock was that far ahead happened by now at least.
+// The others would never take them over otherwise.
+export function mendTimes({ mode, order, shared, notes }, now) {
+  for (const item of [mode, order, ...Object.values(shared), ...Object.values(notes)]) {
+    if (!isTime(item.t, now)) item.t = now;
+  }
+}
+
 // Whether one of two copies with the same time wins must not depend on where it
 // is. chrome.storage returns the fields in another order than they were set.
 export const asText = (entry) => JSON.stringify(Object.entries(entry).sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -37,8 +53,8 @@ const later = (a, b) => {
   return asText(a) > asText(b);
 };
 
-function clean(entry, isSyncable) {
-  if (!entry || !Number.isFinite(entry.t)) return null;
+function clean(entry, isSyncable, now) {
+  if (!entry || !isTime(entry.t, now)) return null;
   if (!isSyncable(entry.url) && !(entry.closed && entry.url === "")) return null;
   const { url, title, pinned, win, t, closed } = entry;
   const result = { url, title: String(title || ""), pinned: Boolean(pinned), t };
@@ -61,7 +77,7 @@ export function merge(shared, copies, now, isSyncable, links = {}) {
   const open = new Set(Object.keys(shared).filter((id) => !shared[id].closed));
   for (const copy of copies) {
     for (const [id, raw] of Object.entries(copy)) {
-      const entry = clean(raw, isSyncable);
+      const entry = clean(raw, isSyncable, now);
       if (!entry) continue;
       if (!entry.closed) open.add(id);
       const mine = Object.hasOwn(shared, id) ? shared[id] : null;
@@ -77,7 +93,7 @@ export function merge(shared, copies, now, isSyncable, links = {}) {
       delete shared[id];
     }
   }
-  Object.values(shared).filter((entry) => entry.closed).sort((a, b) => b.t - a.t)
+  Object.values(shared).filter((entry) => entry.closed && entry.url).sort((a, b) => b.t - a.t)
     .slice(REOPENABLE).forEach((entry) => Object.assign(entry, { url: "", title: "" }));
 }
 

@@ -1,16 +1,16 @@
 // One list for all computers. `notes` maps an id to { text, url?, done, at, t }
 // or, once deleted, { gone, t }. With `url` it stands for a page. The
 // latest `t` wins, as for shared tabs.
-import { asText, KEEP_CLOSED_MS } from "./shared.js";
+import { asText, isTime, KEEP_CLOSED_MS } from "./shared.js";
 
 const LONGEST = 2_000;
 
 const make = ({ text, url, done, at, t }) => ({
-  text: text.slice(0, LONGEST), ...(url && { url }), done: Boolean(done), at, t,
+  text: text.slice(0, LONGEST), ...(url && { url }), done: Boolean(done), at: Math.min(at, t), t,
 });
 
-function clean(note, isSyncable) {
-  if (!note || !Number.isFinite(note.t)) return null;
+function clean(note, isSyncable, now) {
+  if (!note || !isTime(note.t, now)) return null;
   if (note.gone) return { gone: true, t: note.t };
   if (typeof note.text !== "string" || !Number.isFinite(note.at)) return null;
   return make({ ...note, url: isSyncable(note.url) && note.url });
@@ -20,7 +20,7 @@ export function mergeNotes(notes, copies, now, isSyncable) {
   const kept = new Set(Object.keys(notes).filter((id) => !notes[id].gone));
   for (const copy of copies) {
     for (const [id, raw] of Object.entries(copy)) {
-      const note = clean(raw, isSyncable);
+      const note = clean(raw, isSyncable, now);
       if (!note) continue;
       if (!note.gone) kept.add(id);
       const mine = Object.hasOwn(notes, id) ? notes[id] : null;

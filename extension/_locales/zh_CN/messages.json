@@ -45,7 +45,7 @@
     "message": "密码短语"
   },
   "passphraseNote": {
-    "message": "每台电脑用同一个，忘记无法找回"
+    "message": "请记下来，其他电脑也要用它"
   },
   "show": {
     "message": "显示"
