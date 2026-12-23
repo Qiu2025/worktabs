@@ -136,7 +136,16 @@ test("what goes wrong is said, and can be tried again or left", async () => {
 
 test("a file that is removed goes from Google Drive as well, at once", async () => {
   const [small] = (await files(one)).filter(({ text }) => text === "small.txt");
-  await one.panel.hover(".file:has-text('small.txt')");
+  // The button takes the place of the size, for which no room is kept.
+  const row = one.panel.locator(".file:has-text('small.txt')");
+  const shown = () => row.evaluate((node) =>
+    [getComputedStyle(node.querySelector("small")).visibility, getComputedStyle(node.querySelector(".bin")).opacity]);
+  await one.panel.hover("#newNote");
+  assert.deepEqual(await shown(), ["visible", "0"]);
+  const [size, bin] = await Promise.all(["small", ".bin"].map((part) => row.locator(part).boundingBox()));
+  assert.ok(size.x + size.width > bin.x + bin.width / 2);
+  await row.hover();
+  assert.deepEqual(await shown(), ["hidden", "1"]);
   await one.panel.dblclick(".file:has-text('small.txt') .bare");
   await until(() => !web.drive.files.has(small.file.id), "it is still there");
   assert.equal((await files(one)).some(({ text }) => text === "small.txt"), false);

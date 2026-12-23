@@ -74,6 +74,9 @@ by text.
 - A button with text is `primary` for the main action and `secondary` for any other;
   one with only an icon is `bare`. Text that can be pressed never looks like plain
   text.
+- Rows look the same in every list. The right end of a row is one place: for
+  information, or for a button that replaces it under the pointer. No room is kept
+  for what is hidden.
 - What the user waits for says so, and says when it is done.
 - One main action per view. A symbol without text has a label for its tooltip and
   for screen readers.
