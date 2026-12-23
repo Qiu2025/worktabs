@@ -84,7 +84,7 @@ export class Computer {
         await this.exchange();
         await (this === one ? two : one).answer("letIn");
         await this.exchange();
-        await page.waitForSelector("#connected:not([hidden])");
+        await page.waitForSelector("#success:not([hidden])");
         await until(async () => (await this.state()).sent, "nothing was sent");
       }
     }

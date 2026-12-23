@@ -3,7 +3,7 @@
 Worktabs is an open-source Chrome extension that automatically keeps your open
 tabs in sync across your computers.
 
-![Worktabs in Separate mode, in Mirrored mode, and with notes and tasks](.github/images/popup.png)
+![The tabs of another computer, recently closed tabs, and notes in Worktabs](.github/images/popup.png)
 
 **Status:** early development. Worktabs is tested in real browsers with a
 simulated version of Chrome sync, but it does not have many users yet.
@@ -22,16 +22,15 @@ simulated version of Chrome sync, but it does not have many users yet.
 - **Recent tabs first:** the tabs you last viewed on another computer are at the
   top of its list. Press `Alt+W` to open Worktabs.
 - **Restore closed tabs:** closed tabs and windows are kept for 30 days,
-  including windows that Chrome did not reopen after a restart. You can close a
-  window to free up memory and restore it later.
-- **Notes and tasks:** one list is shared by all your computers. You can add the
-  current page to it with one click.
+  and Worktabs offers to restore tabs that Chrome did not reopen after a restart.
+  You can close a window to free up memory and restore it later.
+- **Notes and tasks:** one list is shared by all your computers.
 - **Loading on demand:** synced tabs load only when you view them.
 - **Private:** your data is encrypted on your computer and synced through your
   own Chrome account. You do not need another account or an access token, and
   the project does not operate any servers.
 
-Changes usually sync within a minute. If Google cannot be reached, your tabs
+Changes usually sync within a few seconds. If Google cannot be reached, your tabs
 stay as they are and sync later. Tab groups, incognito windows, local files and
 Chrome's internal pages are not synced. Chrome limits each extension to 100 KB
 of synced data, which is enough for about 600 tabs in total. Worktabs notifies
@@ -49,15 +48,15 @@ Worktabs.
 4. Repeat these steps on your other computers. On each computer, Chrome must be
    signed in to the same Google Account, and sync must be turned on for
    extensions (`chrome://settings/syncSetup`).
-5. Each additional computer displays a code. Open Worktabs on a computer that is
-   already connected, check that the codes match, and click **Accept**. The
-   request may take about a minute to appear.
+5. Each additional computer displays a code, and a request appears on all connected
+   computers. Check that the codes match and click **Approve** on any one of them.
+   The request may take about a minute to appear.
 
 ### Updating
 
-A download icon appears in Worktabs when a new version is available. To update,
-replace the contents of the folder and click the reload button for Worktabs on
-`chrome://extensions`.
+Worktabs does not update itself. A download icon appears when a new version is
+available. To update, replace the contents of the folder and click the reload
+button for Worktabs on `chrome://extensions`.
 
 Versions before 0.4.0 stored data on GitHub. To update from one of these
 versions, remove it, install the latest version, and then delete the old gist
@@ -77,8 +76,8 @@ tabs that have not loaded yet into regular tabs.
   Closed tabs are kept for up to 30 days. In Separate mode, they are stored only
   on that computer. In Mirrored mode, they are part of the encrypted synced data.
 - **Passphrase:** a random passphrase is generated on the first computer. When
-  you accept another computer, the encryption key is sent to it in a form that
-  only that computer can decrypt. Accept a computer only if it displays the same
+  you approve another computer, the encryption key is sent to it in a form that
+  only that computer can decrypt. Approve a computer only if it displays the same
   code.
 - **Passphrases from earlier versions:** if you chose your own passphrase, the
   encryption is only as strong as that passphrase. To replace it, reset Worktabs
@@ -97,14 +96,14 @@ tabs that have not loaded yet into regular tabs.
 
 ### Lost or stolen computers
 
-Remove the computer in Worktabs on another computer. It is disconnected the next
+Remove the computer in the Worktabs settings on another computer. It is disconnected the next
 time it syncs. If someone else may have access to it, also replace the
 encryption key:
 
 1. Remove the lost computer.
 2. Disconnect one of your other computers and connect it again. Instead of
-   accepting the request, click **Use passphrase instead** and then **Reset**.
-   Then accept your remaining computers from it.
+   approving the request, click **Use passphrase instead** and then **Reset**.
+   Then approve your remaining computers from it.
 3. Finally, sign the lost computer out of your Google Account. Do this last,
    because a computer that is signed out no longer receives the instruction to
    disconnect.

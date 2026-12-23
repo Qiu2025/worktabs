@@ -54,41 +54,69 @@ test("windows lost in a shutdown come back with one press, even after another on
     assert.deepEqual(await one.tabs(), []);
   }
   await one.popup();
-  await one.panel.waitForSelector("#here[aria-pressed=true]"); // first thing to see
+  await one.panel.waitForSelector("#lost:not([hidden])"); // first thing to see
+  assert.match(await one.panel.textContent("#lost p"), /^6 tabs/);
   await look("lost");
+  await one.panel.click("#showClosed");
+  await look("closed");
   assert.deepEqual((await one.panel.locator(".frame").allTextContents()).sort(), ["2", "3"]);
-  await one.panel.click(".tab.all");
+  assert.equal(await one.panel.locator("#closed .tab.all").count(), 1);
+  await one.panel.click("#showTabs");
+  await one.panel.click("#lostYes");
   await until(async () => (await one.tabs()).length === 6, "they did not come back");
   // The page that was alone joins the window that is in use.
   assert.deepEqual(await one.windows(), windows);
   await one.sync();
   assert.deepEqual((await one.state()).closed, {});
+  assert.equal(await one.panel.isVisible("#lost"), false);
+});
+
+test("windows are lost, too, when Chrome goes on without any", async () => {
+  // The browser would quit here, so it is told that there are no windows.
+  const tabs = (await one.state()).tabs.length;
+  await one.worker.evaluate(() => {
+    const { getAll } = chrome.windows;
+    chrome.windows.getAll = async () => [];
+    globalThis.windowsBack = () => { chrome.windows.getAll = getAll; };
+  });
+  await one.panel.evaluate(async () => {
+    const own = await chrome.tabs.getCurrent();
+    const all = await chrome.tabs.query({});
+    await chrome.tabs.remove(all.filter(({ id }) => id !== own.id).map(({ id }) => id));
+  });
+  await one.sync();
+  assert.deepEqual((await one.state()).closed, {});
+  await one.worker.evaluate(() => globalThis.windowsBack());
+  await one.sync();
+  await one.popup();
+  await one.panel.waitForSelector("#lost:not([hidden])");
+  await one.panel.click("#lostNo");
+  await one.panel.waitForSelector("#lost", { state: "hidden" });
+  assert.equal(Object.keys((await one.state()).closed).length, tabs);
+  await one.panel.click("#showClosed");
+  await one.panel.click("#closed .tab.all");
+  await until(async () => (await one.tabs()).length === tabs, "they did not come back");
+  await one.sync();
+  // Closing the only tab is no such case.
+  await one.onTab("mail", "close");
+  await one.sync();
+  assert.equal((await one.state()).lost, null);
+  await one.open("mail");
+  await one.sync();
 });
 
 test("a window closed to save memory opens again with one press", async () => {
   const windows = await one.windows();
   await one.panel.evaluate(async () => {
+    // This page must not go with it.
+    await chrome.windows.create({ tabId: (await chrome.tabs.getCurrent()).id });
     const tab = (await chrome.tabs.query({})).find(({ url }) => decodeURIComponent(url).includes("/page/hotel"));
     await chrome.windows.remove(tab.windowId);
   });
   await one.sync();
   await one.popup();
-  await one.panel.click("#here");
+  await one.panel.click("#showClosed");
   await one.panel.locator(".windowRow .bare").click();
   await until(async () => (await one.tabs()).length === 6, "it did not come back");
   assert.deepEqual(await one.windows(), windows);
-});
-
-test("a page that was ticked off goes back on the list, not on it twice", async () => {
-  await one.panel.evaluate(() => chrome.runtime.sendMessage(
-    { type: "note", id: "n", text: "Hotel", url: "https://example.com/hotel", done: true }));
-  await one.panel.addInitScript(() => {
-    const query = chrome.tabs?.query;
-    if (query) chrome.tabs.query = async (what) => (what.currentWindow ? [{ id: 1, url: "https://example.com/hotel", title: "Hotel" }] : query.call(chrome.tabs, what));
-  });
-  await one.popup();
-  await one.panel.click("#showNotes");
-  await one.panel.click("#addPage button");
-  await until(async () => (await one.state()).notes.n.done === false, "still ticked");
-  assert.equal(await one.panel.locator(".note").count(), 1);
 });

@@ -33,8 +33,8 @@ test("the tab used last on the other computer comes first", async () => {
     await two.sync();
     await one.sync();
     await one.popup();
-    await one.panel.waitForSelector("#list .tab");
-    return one.panel.textContent("#list .tab");
+    await one.panel.waitForSelector("#list .tab:not(.all)");
+    return one.panel.textContent("#list .tab:not(.all)");
   };
   for (const name of ["both", "beta", "both"]) {
     await two.onTab(name, "update", { active: true });
@@ -183,7 +183,8 @@ test("same tabs: a file of which only a part has arrived changes nothing", async
 
 test("same tabs: a closed tab can be brought back", async () => {
   await one.popup();
-  await one.panel.click(".tab:has-text('beta')");
+  await one.panel.click("#showClosed");
+  await one.panel.click("#closed .tab:has-text('beta')");
   await until(async () => (await one.tabs()).includes("beta"), "did not reopen");
   await one.sync();
   await two.sync();

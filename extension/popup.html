@@ -8,59 +8,88 @@
   <script type="module" src="popup.js"></script>
 </head>
 <body>
+  <nav id="nav" hidden>
+    <button id="showTabs" type="button" data-t="tabs"></button>
+    <button id="showClosed" type="button" data-t="closed"></button>
+    <button id="showNotes" type="button" data-t="notes"></button>
+    <a id="update" class="bare" target="_blank" rel="noreferrer" data-icon="download" data-label="update"
+       href="https://github.com/Qiu2025/worktabs/releases/latest" hidden></a>
+    <a class="bare" href="help.html" target="_blank" data-icon="help" data-label="help"></a>
+    <button id="settings" type="button" class="bare" data-icon="settings" data-label="settings"></button>
+  </nav>
+
   <main id="main" hidden>
     <div id="asking" aria-live="polite"></div>
 
-    <div id="mode" role="group" hidden>
-      <button id="separate" type="button" data-t="separate"></button>
-      <button id="mirrored" type="button" data-t="mirrored" aria-controls="explain"></button>
-    </div>
-
-    <header id="computers">
-      <button id="here" type="button" class="computer"><span class="screen"></span><span class="name" data-t="here"></span></button>
-      <div id="link"></div>
-      <div id="others"></div>
-    </header>
+    <section id="lost" role="status" hidden>
+      <p></p>
+      <div class="actions">
+        <button id="lostNo" type="button" class="secondary" data-t="dismiss"></button>
+        <button id="lostYes" type="button" class="primary" data-t="restore"></button>
+      </div>
+    </section>
 
     <div id="problem" class="bad" role="alert" data-icon="alert" hidden>
       <span></span>
-      <button id="reconnect" type="button" class="bare" data-icon="key" data-label="passphrase"></button>
+      <button id="reconnect" type="button" class="secondary" data-t="connect"></button>
     </div>
 
     <div id="tabs">
+      <div id="mode" role="group" hidden>
+        <button id="separate" type="button" data-t="separate"></button>
+        <button id="mirrored" type="button" data-t="mirrored" aria-controls="explain"></button>
+      </div>
+
       <div id="explain" hidden>
         <svg viewBox="0 0 300 50" aria-hidden="true"><use href="mirror.svg#mirror"></use></svg>
         <p data-t="mirrorWhat"></p>
         <p id="mirrorNow"></p>
         <div class="actions">
-          <button id="mirrorNo" type="button" class="bare" data-t="cancel"></button>
+          <button id="mirrorNo" type="button" class="secondary" data-t="cancel"></button>
           <button id="mirrorYes" type="button" class="primary" data-t="mirror"></button>
         </div>
       </div>
 
       <div id="browse">
+        <div id="computers">
+          <div id="here" class="computer"><span class="screen"></span><span class="name" data-t="here"></span></div>
+          <div id="link"></div>
+          <div id="others"></div>
+        </div>
         <label id="find" class="field" data-icon="search" hidden>
           <input id="search" type="search" data-label="search" autocomplete="off" spellcheck="false">
         </label>
-        <div id="heading" hidden></div>
         <ul id="list"></ul>
       </div>
     </div>
 
+    <ul id="closed" hidden></ul>
+
     <div id="notes" hidden>
       <form id="add" class="field" data-icon="plus">
         <input id="newNote" maxlength="2000" autocomplete="off" data-label="newNote">
-        <span id="addPage"></span>
       </form>
       <ul id="noteList"></ul>
     </div>
 
     <div id="options" hidden>
+      <h2 data-t="computers"></h2>
       <label class="field" data-icon="computer">
         <input id="rename" maxlength="40" autocomplete="off" spellcheck="false" data-label="name">
         <span data-icon="edit"></span>
       </label>
+      <ul id="computerList"></ul>
+      <button id="addComputer" type="button" class="secondary" data-t="addComputer"></button>
+
+      <h2 data-t="features"></h2>
+      <div id="features">
+        <label><span data-t="closedFeature"></span><input name="closed" type="checkbox"></label>
+        <label><span data-t="notesFeature"></span><input name="notes" type="checkbox"></label>
+        <label><span data-t="searchFeature"></span><input name="search" type="checkbox"></label>
+      </div>
+
       <div id="spare" hidden>
+        <h2 data-t="passphrase"></h2>
         <label class="field" data-icon="key">
           <input id="passphrase" type="password" readonly autocomplete="off" data-label="passphrase">
           <button id="show" type="button" class="bare" data-icon="eye"></button>
@@ -68,17 +97,8 @@
         </label>
         <p data-t="spareKey"></p>
       </div>
-      <button id="addComputer" type="button" class="bare" data-icon="plus"><span data-t="addComputer"></span></button>
-      <button id="disconnect" type="button" class="bare"></button>
+      <button id="disconnect" type="button" class="secondary"></button>
     </div>
   </main>
-
-  <footer id="footer" hidden>
-    <a class="bare" href="help.html" target="_blank" data-icon="help" data-label="help"></a>
-    <a id="update" class="bare" target="_blank" rel="noreferrer" data-icon="download" data-label="update"
-       href="https://github.com/Qiu2025/worktabs/releases/latest" hidden></a>
-    <button id="showNotes" type="button" class="bare" data-label="notes" aria-pressed="false"></button>
-    <button id="settings" type="button" class="bare" data-icon="settings" data-label="settings" aria-pressed="false"></button>
-  </footer>
 </body>
 </html>

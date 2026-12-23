@@ -2,14 +2,24 @@
 body { display: flex; flex-direction: column; width: 340px; max-height: 600px; }
 main, #tabs, #browse, #notes, #options { display: flex; flex-direction: column; min-height: 0; }
 
+#nav { display: flex; flex: none; gap: 2px; align-items: center; padding: 6px 8px 0; border-bottom: 1px solid var(--line); }
+#nav button:not(.bare) { height: 36px; margin-bottom: -1px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--dim); font-size: 13px; }
+#nav button:not(.bare):hover { color: var(--text); }
+#nav button:not(.bare)[aria-pressed=true] { border-color: var(--accent); color: var(--text); font-weight: 600; }
+#nav .bare[aria-pressed=true] { background: var(--soft); color: var(--accent); }
+#nav .bare { margin-bottom: 4px; }
+#nav button + a { margin-left: auto; }
+#nav a[hidden] + a { margin-left: auto; }
+#update { color: var(--accent); }
+
+#lost { display: grid; gap: 8px; padding: 12px 16px; background: var(--soft); }
+
 #computers { display: flex; align-items: flex-start; padding: 18px 16px 12px; }
-button.computer { flex: none; display: grid; gap: 10px; justify-items: center; width: 76px; padding: 0; border: 0; background: none; color: var(--dim); font-size: 12px; }
+.computer:not(.icon) { flex: none; display: grid; gap: 10px; justify-items: center; width: 76px; padding: 0; border: 0; background: none; color: var(--dim); font-size: 12px; }
 .screen { position: relative; display: grid; place-items: center; width: 60px; height: 40px; border: 2px solid currentColor; border-radius: 8px; color: var(--dim); font-size: 16px; font-weight: 600; }
 .screen::after { position: absolute; bottom: -8px; width: 22px; height: 4px; border-radius: 2px; background: currentColor; content: ""; }
 .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #here .name { max-width: none; overflow: visible; }
-#here:disabled { opacity: 1; }
-#here:disabled .screen { background: none; }
 #here .screen, .linked .screen { color: var(--accent); }
 button.computer:hover .screen, .computer[aria-pressed=true] .screen { background: var(--soft); color: var(--text); }
 .computer[aria-pressed=true] .name { color: var(--text); font-weight: 600; }
@@ -22,26 +32,17 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 .linked #link { color: var(--accent); }
 .linked #link::before { border-top: 2px solid; }
 
-#mode { display: flex; gap: 2px; margin: 12px auto 0; padding: 3px; border-radius: 10px; background: var(--soft); }
+#mode { display: flex; gap: 2px; margin: 14px auto 0; padding: 3px; border-radius: 10px; background: var(--soft); }
 #mode button { min-width: 88px; height: 26px; padding: 0 12px; border: 0; border-radius: 7px; background: none; color: var(--dim); font-size: 13px; }
 #mode button:hover, #mirrored[aria-expanded=true] { color: var(--text); }
 #mode [aria-pressed=true] { background: var(--bg); box-shadow: 0 0 0 1px var(--line); color: var(--text); font-weight: 600; }
 #mirrored[aria-expanded=true] { box-shadow: inset 0 0 0 1.5px var(--accent); }
 #mirrored[aria-pressed=true] { background: var(--accent); box-shadow: none; color: var(--on-accent); }
 
-#explain { display: grid; gap: 10px; padding: 4px 20px 16px; overflow-y: auto; }
+#explain { display: grid; gap: 10px; padding: 18px 20px 16px; overflow-y: auto; }
 #explain svg { width: 100%; height: 50px; margin-bottom: 4px; }
-.actions { display: flex; gap: 8px; align-items: center; justify-content: end; }
-.actions .bare { height: 36px; padding: 0 14px; }
-.actions .primary { min-height: 36px; }
 
 #asking { max-height: 240px; overflow-y: auto; }
-#asking section { display: grid; gap: 2px; justify-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--soft); text-align: center; }
-#asking p { max-width: 100%; overflow-wrap: anywhere; font-weight: 600; }
-#asking strong { color: var(--accent); font-size: 28px; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
-#asking small { color: var(--dim); font-size: 12px; }
-#asking .actions { margin-top: 8px; }
-#asking .bare:hover { background: var(--bg); }
 
 #others { display: flex; flex-wrap: wrap; width: min-content; min-width: 76px; max-width: 156px; max-height: 200px; overflow-y: auto; scrollbar-width: none; }
 #others:has(> :nth-child(2)) { width: 156px; }
@@ -56,25 +57,24 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 .bad.armed .screen, .bad.armed:hover .screen { border-color: var(--bad); background: var(--bad); color: var(--bg); }
 .armed .screen::after { background: var(--bad); }
 
-#problem { display: flex; gap: 8px; align-items: center; margin: 0 16px 12px; }
+#problem { display: flex; gap: 8px; align-items: center; margin: 12px 16px 0; }
 #problem span { flex: 1; }
-#problem .bare { color: inherit; }
 
 #find { gap: 10px; margin: 0 16px 4px; padding: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; font-size: 13px; }
 #find:focus-within { outline: 0; border-color: var(--accent); }
 #find input { height: 28px; }
 #find .icon { width: 16px; height: 16px; }
-#heading { display: flex; align-items: center; min-height: 32px; padding: 0 8px 0 16px; color: var(--dim); font-size: 12px; }
-#heading > .icon { width: 16px; height: 16px; margin-right: 6px; }
-#heading span { flex: 1; }
-#list, #noteList { max-height: 440px; padding: 0 8px 8px; overflow-y: auto; scrollbar-width: thin; }
+#list, #closed, #noteList { max-height: 440px; padding: 0 8px 8px; overflow-y: auto; scrollbar-width: thin; }
 .tab { display: flex; gap: 10px; align-items: center; width: 100%; height: 34px; padding: 0 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
 .tab:hover, .tab:focus-visible { background: var(--soft); }
 .tab img { flex: none; width: 16px; height: 16px; }
 .tab span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab small { flex: none; max-width: 80px; overflow: hidden; color: var(--dim); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 
-#add { margin: 0 12px 6px; }
+#closed { padding-top: 8px; }
+.nothing { padding: 14px 16px 18px; color: var(--dim); font-size: 13px; text-align: center; }
+
+#add { flex: none; margin: 12px 12px 6px; }
 #noteList { min-height: 60px; }
 .note { display: flex; align-items: center; padding: 0 0 0 8px; border-radius: 8px; }
 .note:hover, .note:focus-within { background: var(--soft); }
@@ -83,26 +83,31 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 .note .bare { opacity: 0; }
 .note:hover .bare, .note:focus-within .bare { opacity: 1; }
 .note.done input[type=text] { color: var(--dim); text-decoration: line-through; }
-#showNotes { margin-left: auto; }
-footer [aria-pressed=true] { background: var(--soft); color: var(--accent); }
 
-#options { gap: 10px; padding: 4px 16px 14px; }
+#options { gap: 8px; padding: 14px 16px 16px; overflow-y: auto; scrollbar-width: thin; }
+#options > * { flex: none; }
+#options h2 { color: var(--dim); font-size: 12px; font-weight: 600; }
+#options h2:not(:first-child), #spare, #disconnect { margin-top: 10px; }
+#spare h2 { margin-bottom: 8px; }
+#computerList li { display: flex; gap: 8px; align-items: center; height: 40px; padding: 0 4px 0 12px; }
+#computerList li > .icon { color: var(--dim); }
+#computerList span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#computerList small { color: var(--dim); font-size: 12px; }
+#features label { display: flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 8px; cursor: pointer; }
+#features label:hover { background: var(--soft); }
+#features span { flex: 1; }
+#features input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
 #options .field { gap: 8px; padding-right: 4px; }
 #passphrase { font-size: 13px; }
 #options .field span { display: flex; margin-right: 6px; pointer-events: none; }
 #spare p { margin: 5px 12px 0; color: var(--dim); font-size: 12px; }
-#options > .bare { align-self: start; gap: 10px; padding: 0 12px; }
 
-footer { display: flex; gap: 2px; padding: 4px 8px; border-top: 1px solid var(--soft); font-size: 12px; }
-#update { color: var(--accent); }
 .tab.all { color: var(--accent); }
 .tab.all .icon { width: 16px; height: 16px; }
 .together { margin-left: 15px; border-left: 2px solid var(--line); }
 .page img { width: 16px; height: 16px; }
 .note .page { opacity: 1; margin: 0 -8px 0 4px; }
 .note.done .page { opacity: .5; }
-#addPage .page { position: relative; margin-right: -4px; }
-#addPage .page::after { position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font: 700 11px/1 system-ui; content: "+"; }
 /* A window looks like one, with its number of tabs, as a computer does. */
 .windowRow { display: flex; align-items: center; }
 .window { flex: 1; min-width: 0; }

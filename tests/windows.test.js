@@ -20,7 +20,7 @@ test("separate tabs: the other computer's are listed by window, and one window o
   if (shots) await two.panel.screenshot({ path: join(shots, "windows.png") });
   const row = two.panel.locator(".windowRow", { has: two.panel.locator(".frame", { hasText: "3" }) });
   assert.equal(await two.panel.locator(".window[aria-expanded=false]").count(), 2);
-  assert.equal(await two.panel.locator("#heading button").count(), 1, "everything opens at once");
+  assert.equal(await two.panel.locator(".tab.all").count(), 0, "everything opens at once");
   // Windows and the single tab next to them begin at the same place.
   const titles = await two.panel.locator("#list .tab span:last-child").evaluateAll((nodes) =>
     nodes.map((node) => Math.round(node.getBoundingClientRect().x)));
@@ -145,6 +145,7 @@ test("same tabs: a window closed and brought back is a window again", async () =
   await both(one, two);
   assert.ok(!(await two.tabs()).includes("hotel"));
   await two.popup();
+  await two.panel.click("#showClosed");
   await two.panel.locator(".windowRow .bare").first().click();
   await until(async () => (await two.tabs()).includes("hotel"), "nothing came back");
   await both(two, one);

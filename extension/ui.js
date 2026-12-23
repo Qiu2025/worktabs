@@ -24,6 +24,17 @@ export function element(tag, properties = {}, ...children) {
   return node;
 }
 
+// Draws only what changed: replacing a button that is being pressed would lose
+// the click. The key stands for what a handler knows and the page does not show.
+const drawn = new Map();
+export function draw(id, key, nodes) {
+  const now = JSON.stringify([key, nodes.map((node) => node.outerHTML ?? node)]);
+  if (drawn.get(id) === now) return;
+  drawn.set(id, now);
+  document.getElementById(id).replaceChildren(...nodes);
+}
+export const redraw = (id) => drawn.delete(id); // whatever it shows
+
 export function iconButton(name, text, onclick) {
   const button = element("button", { type: "button", className: "bare", onclick }, icon(name));
   label(button, text);
