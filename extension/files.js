@@ -13,7 +13,7 @@ import { SyncError } from "./errors.js";
 import { asText, change, isTime } from "./shared.js";
 import { isSyncable } from "./urls.js";
 
-const FORMAT = 2; // version 1 did not store which window a tab is in
+const FORMAT = 3; // increase this if older versions can't read the new files
 const MAX_RECENT = 50; // how many of the most recently used tabs to list
 const MAX_CLOSED = 1_000;
 const ANNOUNCE_MS = 24 * 60 * 60 * 1000;
@@ -163,7 +163,7 @@ export function compose(state, { computerId: me, name }, now) {
 // Converts a file from another computer into its entry in `state.others`.
 export function parse(data, now = Date.now()) {
   if (data?.format > FORMAT) throw new SyncError("newer");
-  if (!(data?.format >= 1) || !isTime(data.mode?.t, now) || !Number.isFinite(data.sentAt) ||
+  if (data?.format !== FORMAT || !isTime(data.mode?.t, now) || !Number.isFinite(data.sentAt) ||
       !["mirrored", "separate"].includes(data.mode.value) ||
       ![data.tabs, data.recent, data.shared, data.notes].every(Array.isArray)) {
     throw new SyncError("unreadable");

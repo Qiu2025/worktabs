@@ -2,9 +2,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { deriveKey, makeProof, newPair, newSalt } from "../extension/crypto.js";
+import { newPair } from "../extension/crypto.js";
 import { findJoinKey, makeRequest, openJoinKey } from "../extension/approval.js";
-import { isGenerated } from "../extension/passphrase.js";
 import { cloud, one, shots, two, until, useTwoComputers } from "./computers.js";
 
 useTwoComputers();
@@ -54,7 +53,7 @@ async function bothAlone() {
 async function assertSecret() {
   const { key, passphrase } = await one.account();
   const text = JSON.stringify(cloud.items);
-  assert.ok(isGenerated(passphrase));
+  assert.ok(passphrase);
   for (const secret of [key, passphrase, "Desktop", "Laptop"]) assert.ok(!text.includes(secret), secret);
 }
 
@@ -304,25 +303,4 @@ test("if two computers are set up separately, one asks to join and loses nothing
   assert.equal((await one.state()).notes.n.text, "buy milk");
   assert.deepEqual(await two.tabs(), ["mine"]);
   assert.equal(await two.badge(), "");
-});
-
-test("computers with an older version can be joined with their passphrase, which isn't stored", async () => {
-  await bothAlone();
-  const salt = newSalt();
-  const chosen = "passwordpassword";
-  const index = JSON.stringify({ salt, proof: await makeProof(await deriveKey(chosen, salt)) });
-  cloud.items.index = index;
-  await two.exchange();
-  await two.openSetup();
-  await seen("secret");
-  assert.equal(await two.connect(chosen), "");
-  const stored = () => two.panel.evaluate(async () => JSON.stringify(
-    [await chrome.storage.local.get(), await chrome.storage.session.get(), await chrome.storage.sync.get()]));
-  assert.ok(!(await stored()).includes(chosen));
-  assert.equal(cloud.items.index, index);
-  // It can now approve other computers.
-  assert.equal(await one.connect(), "");
-  await one.sync();
-  assert.deepEqual(await others(one), ["Laptop"]);
-  assert.equal((await one.account()).passphrase, undefined);
 });

@@ -315,7 +315,7 @@ const deleteNoteButton = (id) => deleteButton(id, t("removeNote"), () => {
   render();
 }, true);
 
-function pageButton({ url }, text, onclick) {
+function pageButton(url, text, onclick) {
   const button = element("button", { type: "button", className: "bare page", onclick },
     element("img", { src: faviconUrl(url), alt: "" }));
   label(button, text);
@@ -376,7 +376,7 @@ const jobRow = (job) => fileRow({
   bin: cancelButton(job),
 });
 
-function noteRow([id, { text, url, file, done }]) {
+function noteRow([id, { text, file, done }]) {
   const job = jobs.find((one) => one.id === id);
   if (file) {
     return fileRow({
@@ -399,8 +399,7 @@ function noteRow([id, { text, url, file, done }]) {
   field.setAttribute("aria-label", text);
   const bin = deleteNoteButton(id);
   const parts = [box, field, bin];
-  const address = url || (isSyncable(text.trim()) && text.trim());
-  if (address) parts.splice(1, 0, pageButton({ url: address }, text, () => open(address)));
+  if (isSyncable(text)) parts.splice(1, 0, pageButton(text, text, () => open(text)));
   return element("li", { className: done ? "note done" : "note" }, ...parts);
 }
 
@@ -412,7 +411,7 @@ function renderNotes() {
   // Don't redraw the list while the user is editing a note.
   if (document.activeElement.matches("#noteList textarea")) return;
   const { scrollTop } = $("noteList");
-  draw("noteList", notes.map(([id, { url, file }]) => [id, url, file]), notes.map(noteRow));
+  draw("noteList", notes.map(([id, { file }]) => [id, file]), notes.map(noteRow));
   $("noteList").scrollTop = scrollTop;
 }
 
@@ -425,8 +424,7 @@ function renderSettings() {
       : { textContent: sentAt ? t("synced", ago(sentAt)) : "" }),
     deleteButton(id, t("remove"), () => forget(id)))));
   for (const box of $("features").querySelectorAll("input")) box.checked = features[box.name];
-  $("passphraseSection").hidden = !account.passphrase;
-  if (account.passphrase) $("passphrase").value = account.passphrase;
+  $("passphrase").value = account.passphrase;
   const sure = isArmed("disconnect");
   $("disconnect").classList.toggle("armed", sure);
   draw("disconnect", null, [icon($("disconnect").disabled ? "sync" : "unlink"),

@@ -48,7 +48,7 @@ async function draw() {
   // The other computers use a key that this one doesn't have.
   const broken = Boolean(account) && state?.error === "passphrase";
   const connected = Boolean(account) && !broken;
-  // Computers with an older version can't approve requests.
+  // Without the join key, there is no way to ask for approval.
   const canWait = Boolean(index) && Boolean(await findJoinKey(joinKey));
   if (!index || connected) usingPassphrase = false;
   const secret = Boolean(index) && (usingPassphrase || !canWait || Boolean($("passphrase").value));

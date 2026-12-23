@@ -66,9 +66,6 @@ Worktabs doesn't update itself, but shows a download icon when there's a new
 version. To update, replace the contents of the folder and click the reload button
 for Worktabs on `chrome://extensions`.
 
-Versions before 0.4.0 stored data on GitHub. To update from one of these, remove
-it, install the latest version, and then delete the old gist and token on GitHub.
-
 ### Uninstalling
 
 Disconnect the computer in the Worktabs settings before you remove the extension.
@@ -89,16 +86,12 @@ This turns tabs that haven't loaded yet into regular tabs.
 - **Passphrase:** your first computer generates a random passphrase. When you
   approve another computer, it receives the encryption key in a form that only it
   can decrypt. Only approve a computer if it shows the same code.
-- **Passphrases from earlier versions:** if you chose your own passphrase, the
-  encryption is only as strong as that passphrase. To replace it, reset Worktabs
-  as described below.
 - **Chrome sync:** Worktabs only needs sync to be on for **Extensions**. If you
   also sync your history or open tabs, Chrome sends those to Google itself, and
   Worktabs doesn't encrypt them.
-- **Local data:** the encryption key, a generated passphrase, your tabs and your
-  notes are stored unencrypted in your browser profile. A passphrase you chose
-  yourself isn't stored. Use disk encryption if other people could access your
-  disk.
+- **Local data:** the encryption key, the passphrase, your tabs and your notes are
+  stored unencrypted in your browser profile. Use disk encryption if other people
+  could access your disk.
 - **Web addresses:** user names and passwords in web addresses aren't synced. The
   rest of the address and the page title are.
 - **Update check:** Worktabs checks GitHub for a new version once a day. The

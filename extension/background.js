@@ -7,7 +7,7 @@ import { compose, fillIn, parse } from "./files.js";
 import { editNote, mergeNotes } from "./notes.js";
 import { arrange, movedWindows, moves, sorted } from "./order.js";
 import { spacing, spend } from "./pace.js";
-import { generate, isGenerated } from "./passphrase.js";
+import { generate } from "./passphrase.js";
 import { oneAtATime } from "./queue.js";
 import {
   change, close, fixTimes, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPosition, remember, windowNamed,
@@ -32,8 +32,7 @@ const REQUEST_EXPIRY_MS = 24 * 60 * 60 * 1000; // join requests expire after thi
 const MAX_REQUESTS = 5;
 
 // Kept in chrome.storage.local:
-//   account     { key, index, computerId, name, passphrase }; the passphrase is only
-//               stored if it was generated here
+//   account     { key, index, computerId, name, passphrase }
 //   state       see below
 //   joining     set while this computer waits for approval: { id, name, code, at }
 //               and the keys for the request; see approval.js
@@ -159,7 +158,7 @@ async function reconcile(state) {
     if (other.mode.t > state.mode.t) setMode(state, other.mode);
   }
   const files = noteFiles(state);
-  mergeNotes(state.notes, Object.values(state.others).map((other) => other.notes), now, isSyncable);
+  mergeNotes(state.notes, Object.values(state.others).map((other) => other.notes), now);
   // The computer that deleted the note may not have access to Google Drive.
   const left = noteFiles(state);
   for (const id of files) if (!left.includes(id)) await trashFile(id);
@@ -759,7 +758,7 @@ async function connectWith({ key, index, name, passphrase }) {
   await inTurn(async () => {
     const { state } = await chrome.storage.local.get("state");
     await chrome.storage.local.set({
-      account: { key, name, index, computerId, ...(isGenerated(passphrase) && { passphrase }) },
+      account: { key, name, index, computerId, passphrase },
       state: {
         ...freshState(), ...state, others: {}, unreadable: [], joinRequests: [], firstSeen: {}, sent: null, error: null,
       },
@@ -997,11 +996,10 @@ const requests = {
     return sync(true);
   },
 
-  async note({ id, text, url, done }) {
-    if (url !== undefined && !isSyncable(url)) throw new SyncError("internal");
+  async note({ id, text, done }) {
     const file = await withState(async (state) => {
       const before = state.notes[id]?.file;
-      editNote(state.notes, id, { text, url, done }, Date.now());
+      editNote(state.notes, id, { text, done }, Date.now());
       if (!before || state.notes[id].file) return null;
       await trashFile(before.id);
       return before;
