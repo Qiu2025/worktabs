@@ -5,7 +5,7 @@ import { checkProof, decrypt, deriveKey, encrypt, makeProof, newPair, newSalt, p
 import { codeOf, findDoor, makeAsk, makeDoor, makeLet, openDoor, readAsk, readLet } from "./door.js";
 import { compose, fillIn, parse } from "./files.js";
 import { editNote, mergeNotes } from "./notes.js";
-import { arrange, moves, sorted } from "./order.js";
+import { arrange, moves, sorted, wasMoved } from "./order.js";
 import { spacing, spend } from "./pace.js";
 import { generate, isGenerated } from "./passphrase.js";
 import {
@@ -14,8 +14,9 @@ import {
 import { checkForUpdate, VERSION } from "./update.js";
 import { describeTab, isSyncable, readWaitingUrl, waitingUrl } from "./urls.js";
 
-const EVENT_DELAY_MS = 2_000; // lets redirects and bursts of tabs settle
-const ARRIVAL_MS = 500; // lets all that arrives together arrive
+const EVENT_DELAY_MS = 1_000; // lets redirects and bursts of tabs settle
+const DONE_MS = 200; // after what is complete at once
+const ARRIVAL_MS = 200; // lets all that arrives together arrive
 const START_DELAY_MS = 5_000; // lets the browser restore its own tabs first
 const STUCK_MS = 15_000; // a page still loading after this may never finish
 const RELINK_MS = 500; // how often to look for them meanwhile
@@ -188,7 +189,9 @@ async function reconcile(state) {
     if (latest !== state.order) state.order = latest;
     else updateOrder(state, tabs, now);
     await apply(state, redundant, tabs);
+    const before = tabs;
     tabs = await allTabs();
+    if (wasMoved(before, tabs)) updateOrder(state, tabs, now);
     await putInOrder(state, tabs);
     updateOrder(state, tabs = await allTabs(), now);
   }
@@ -691,8 +694,8 @@ async function enter({ key, index, name, passphrase }) {
 
 chrome.storage.sync.onChanged.addListener(() => syncSoon(ARRIVAL_MS));
 chrome.tabs.onCreated.addListener(() => syncSoon());
-chrome.tabs.onMoved.addListener(() => syncSoon());
-chrome.tabs.onAttached.addListener(() => syncSoon());
+chrome.tabs.onMoved.addListener(() => syncSoon(DONE_MS));
+chrome.tabs.onAttached.addListener(() => syncSoon(DONE_MS));
 chrome.tabs.onActivated.addListener(({ tabId }) => touched.add(tabId));
 chrome.windows.onFocusChanged.addListener(async (windowId) => {
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;
@@ -716,7 +719,7 @@ chrome.tabs.onRemoved.addListener(async (tabId, { isWindowClosing }) => {
     }
   });
   closedNow.delete(tabId);
-  syncSoon();
+  syncSoon(DONE_MS);
   if (isWindowClosing) setTimeout(() => sync(), QUIT_DELAY_MS + 500);
 });
 
@@ -888,7 +891,7 @@ const requests = {
   async note({ id, text, url, done }) {
     if (url !== undefined && !isSyncable(url)) throw new SyncError("internal");
     await withState((state) => editNote(state.notes, id, { text, url, done }, Date.now()));
-    syncSoon();
+    syncSoon(DONE_MS);
   },
 
   async mode({ value }) {
