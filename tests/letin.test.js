@@ -151,8 +151,8 @@ test("the page that opened first is enough to add another one", async () => {
   assert.equal(await one.panel.textContent("#title"), "“Laptop” is connected");
   await shoot(one, "finished");
   const closed = one.panel.waitForEvent("close");
-  await one.panel.click("#done");
-  await closed;
+  // The page may be gone before the click has come to its end.
+  await Promise.all([closed, one.panel.click("#done").catch(() => {})]);
   one.panel = await one.context.newPage();
   await one.popup();
 });
