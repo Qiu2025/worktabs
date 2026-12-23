@@ -51,7 +51,7 @@ function world(count, skews) {
     const c = {
       i, name: `c${i}`, skew: skews[i], online: true, running: true, readyAt: 0, session: 0, tabs: [],
       state: { mode: { value: "separate", t: 0 }, joined: false, shared: {}, order: { ids: [], t: 0 }, links: {}, windows: {},
-        previous: [], session: 0, others: {}, notes: {}, tombs: {}, tabs: [], sent: null },
+        previous: [], session: 0, others: {}, notes: {}, tombstones: {}, tabs: [], sent: null },
       store: {}, base: undefined, late: [], nextTab: 1, nextWindow: 1,
     };
     c.now = () => clock + c.skew;
@@ -68,7 +68,7 @@ function world(count, skews) {
       return t;
     };
     c.setMode = (mode) => Object.assign(c.state,
-      { mode: copy(mode), joined: false, tombs: {}, shared: {}, order: { ids: [], t: 0 }, links: {}, windows: {}, previous: [] });
+      { mode: copy(mode), joined: false, tombstones: {}, shared: {}, order: { ids: [], t: 0 }, links: {}, windows: {}, previous: [] });
     // Picks the most recently opened window, the one before it and so on, or a new
     // one.
     c.window = (k) => [...new Set(c.tabs.map((t) => t.windowId)), c.nextWindow++].at(-1 - (k % 4)) ?? c.tabs[0]?.windowId;
@@ -86,7 +86,7 @@ function world(count, skews) {
       if (!c.tabs.length) return false;
       const view = () => c.tabs.map((t) => ({ ...t, url: isSyncable(t.url) ? t.url : null }));
       if (clock < c.readyAt) {
-        if (state.mode.value === "same") relink({ ...state, tabs: view() });
+        if (state.mode.value === "mirrored") relink({ ...state, tabs: view() });
         return false;
       }
       fixTimes(state, c.now());
@@ -98,7 +98,7 @@ function world(count, skews) {
           ({ id: state.links[t.id]?.id, url: t.url, title: t.title, pinned: t.pinned, used: t.id, win: t.windowId }));
         fillIn(state);
       };
-      if (state.mode.value !== "same") {
+      if (state.mode.value !== "mirrored") {
         list();
         return true;
       }
@@ -111,7 +111,7 @@ function world(count, skews) {
         }
       }
       const joined = Object.values(state.others)
-        .filter((o) => o.mode.value === "same" && o.mode.t === state.mode.t);
+        .filter((o) => o.mode.value === "mirrored" && o.mode.t === state.mode.t);
       merge(shared, joined.map((o) => o.shared), now, isSyncable, links);
       const seen = view();
       const redundant = observe({ shared, links, previous: state.previous, windows: state.windows, tabs: seen, now,
@@ -158,7 +158,7 @@ function world(count, skews) {
       for (const { tabId, entry } of actions.navigate) {
         if (!step()) break;
         Object.assign(c.tabs.find((t) => t.id === tabId), { url: entry.url, title: entry.title, waiting: true });
-        Object.assign(state.links[tabId], { url: entry.url, seen: entry.url, fresh: true, arrived: true });
+        Object.assign(state.links[tabId], { url: entry.url, seen: entry.url, fresh: true, incoming: true });
       }
       for (const { tabId, entry } of actions.pin) {
         if (!step()) break;
@@ -302,9 +302,9 @@ function world(count, skews) {
       c.session++;
       c.readyAt = clock + 5000;
       c.nextTab += 1000;
-      const same = c.state.mode.value === "same";
+      const mirrored = c.state.mode.value === "mirrored";
       // With separate tabs, the browser alone decides what it restores.
-      const restore = same ? a % 3 : 1;
+      const restore = mirrored ? a % 3 : 1;
       const shift = (c.nextWindow += 10);
       c.nextWindow *= 2;
       const again = (t) => c.tab(t.url, { ...t, id: c.nextTab++, windowId: t.windowId + shift });
@@ -334,7 +334,7 @@ function world(count, skews) {
       if (!c.running || clock < c.readyAt) return;
       c.start();
       c.finish();
-      const value = a % 3 ? "same" : "separate";
+      const value = a % 3 ? "mirrored" : "separate";
       if (c.state.mode.value !== value) (w0.modes++, c.setMode)({ value, t: Math.max(c.now(), c.state.mode.t + 1) });
       c.start();
       c.finish();
@@ -352,7 +352,7 @@ function world(count, skews) {
       c.start();
       c.name = `c${c.i}-${n++}`;
       c.state = { ...c.state, mode: { value: "separate", t: 0 }, joined: false, shared: {}, order: { ids: [], t: 0 },
-        links: {}, windows: {}, previous: [], others: {}, tombs: {}, sent: null };
+        links: {}, windows: {}, previous: [], others: {}, tombstones: {}, sent: null };
       for (const t of c.tabs) t.waiting = false;
       w0.modes += 2;
       w0.left = true;
@@ -396,7 +396,7 @@ function world(count, skews) {
     const [first] = computers;
     for (const c of computers) {
       if (c.state.mode.t !== first.state.mode.t) return "modes differ";
-      if (c.state.mode.value !== "same") continue;
+      if (c.state.mode.value !== "mirrored") continue;
       const a = JSON.stringify(live(first).sort());
       const b = JSON.stringify(live(c).sort());
       if (a !== b) return `sets differ: ${first.name} ${a} ${c.name} ${b}`;
@@ -518,7 +518,7 @@ test("a page closed elsewhere days ago stays open on a computer that joins", () 
 
 // The last change is then in the future for all computers, so their next changes get
 // the same time.
-test("computers that reorder tabs at the same time agree, even if another clock is ahead", () => {
+test("computers that reorder tabs at the mirrored time agree, even if another clock is ahead", () => {
   for (let seed = 1; seed <= 60; seed++) {
     const r = prng(seed);
     const int = (n) => Math.floor(r() * n);

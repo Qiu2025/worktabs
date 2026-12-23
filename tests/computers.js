@@ -98,10 +98,10 @@ export class Computer {
   // Approves or declines the only pending request.
   async answer(type) {
     await this.sync();
-    const { asking } = await this.state();
-    assert.equal(asking.length, 1);
-    assert.equal((await this.ask({ type, id: asking[0].id })).error, undefined);
-    return asking[0];
+    const { joinRequests } = await this.state();
+    assert.equal(joinRequests.length, 1);
+    assert.equal((await this.ask({ type, id: joinRequests[0].id })).error, undefined);
+    return joinRequests[0];
   }
   // Test browsers have no Chrome sync, so this copies the data instead.
   async exchange() {
@@ -238,8 +238,8 @@ export async function connectBoth(mode, ...names) {
   assert.equal(await one.connect(), "");
   assert.equal(await two.connect(), "");
   await one.sync();
-  if (mode === "same") {
-    assert.equal((await one.ask({ type: "mode", value: "same" })).error, undefined);
+  if (mode === "mirrored") {
+    assert.equal((await one.ask({ type: "mode", value: "mirrored" })).error, undefined);
     await two.sync();
     await one.sync();
     assert.deepEqual(await two.tabs(), [...names].sort());

@@ -9,18 +9,18 @@
 // `windows` maps local window ids to these names.
 //
 // `links` maps a local tab id to the entry it shows:
-//   id       the entry's id
-//   url      the entry's address when this tab last matched it
-//   seen     the address the tab actually shows, which differs after a redirect
-//   pinned   like `url`, for the pinned state
-//   win      like `url`, for the window
-//   fresh    the page hasn't loaded yet, so it may still redirect
-//   active   whether the user was looking at this tab
-//   changed  when this tab last changed the entry's address
-//   arrived  the current address came from another computer
-//   closing  when its window was closed, possibly because the browser is quitting
-//   gone     the tab was missing once, but no close event has arrived yet
-//   kept     closed elsewhere, but the page asked the user before closing
+//   id        the entry's id
+//   url       the entry's address when this tab last matched it
+//   seen      the address the tab actually shows, which differs after a redirect
+//   pinned    like `url`, for the pinned state
+//   win       like `url`, for the window
+//   fresh     the page hasn't loaded yet, so it may still redirect
+//   active    whether the user was looking at this tab
+//   changed   when this tab last changed the entry's address
+//   incoming  the current address came from another computer
+//   closing   when its window was closed, possibly because the browser is quitting
+//   missing   the tab was missing once, but no close event has arrived yet
+//   keptOpen  closed elsewhere, but the page asked the user before closing
 
 export const KEEP_CLOSED_MS = 30 * 24 * 60 * 60 * 1000;
 const ECHO_MS = 60 * 1000;
@@ -226,10 +226,10 @@ export function observe({
   const present = new Map(tabs.map((tab) => [String(tab.id), tab]));
   for (const [tabId, link] of Object.entries(links)) {
     if (!shared[link.id]) delete links[tabId];
-    else if (present.has(tabId)) delete link.gone;
+    else if (present.has(tabId)) delete link.missing;
     else if (link.closing) continue;
-    else if (link.gone) delete links[tabId];
-    else link.gone = true;
+    else if (link.missing) delete links[tabId];
+    else link.missing = true;
   }
 
   for (const tab of tabs) {
@@ -259,14 +259,14 @@ export function observe({
       // Some pages change their address on every load. If one is open on two
       // computers, they would keep reloading each other. Ignore changes that follow
       // an incoming one too quickly to be the user's.
-      const echo = link.arrived && now - link.changed < ECHO_MS && page(tab.url) === page(link.url);
+      const echo = link.incoming && now - link.changed < ECHO_MS && page(tab.url) === page(link.url);
       if (byUser && !away && !echo) {
         change(entry, { url: tab.url, title: tab.title }, now);
         delete entry.closed;
-        delete link.kept;
+        delete link.keptOpen;
         link.url = tab.url;
         link.changed = now;
-        link.arrived = false;
+        link.incoming = false;
       }
       link.seen = tab.url;
     } else if (!entry.title && tab.title && link.seen === entry.url) {
@@ -336,11 +336,11 @@ export function plan({ shared, links }) {
   const linked = new Set();
   for (const [key, link] of Object.entries(links)) {
     linked.add(link.id);
-    if (link.gone || link.closing) continue;
+    if (link.missing || link.closing) continue;
     const tabId = Number(key);
     const entry = shared[link.id];
     if (entry.closed) {
-      if (!link.kept) actions.close.push(tabId);
+      if (!link.keptOpen) actions.close.push(tabId);
       continue;
     }
     if (entry.url !== link.url) actions.navigate.push({ tabId, entry });

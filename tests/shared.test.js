@@ -43,7 +43,7 @@ function computer(tabs = []) {
     }
     for (const { tabId, entry } of actions.navigate) {
       Object.assign(self.tabs.find((t) => t.id === tabId), { url: entry.url, waiting: true });
-      Object.assign(self.links[tabId], { url: entry.url, seen: entry.url, fresh: true, arrived: true });
+      Object.assign(self.links[tabId], { url: entry.url, seen: entry.url, fresh: true, incoming: true });
     }
     for (const { tabId, entry } of actions.pin) {
       self.tabs.find((t) => t.id === tabId).pinned = entry.pinned;
@@ -384,19 +384,19 @@ test("times from a clock that was far ahead don't block later changes", () => {
   const entry = { url: A, title: "", pinned: false, t: now + 50 * YEAR, closed: true };
   const kept = { ...entry, t: now - 5 };
   const state = {
-    mode: { value: "same", t: 1.7e308 }, order: { ids: ["a"], t: now + 50 * YEAR },
+    mode: { value: "mirrored", t: 1.7e308 }, order: { ids: ["a"], t: now + 50 * YEAR },
     shared: { a: entry, b: kept }, notes: { n: { text: "x", at: 1, t: 1.7e308 } },
   };
   fixTimes(state, now);
   assert.deepEqual([state.mode.t, state.order.t, state.shared.a.t, state.shared.b.t, state.notes.n.t],
     [now, now, now, now - 5, now]);
-  assert.ok(state.shared.a.closed && state.mode.value === "same");
+  assert.ok(state.shared.a.closed && state.mode.value === "mirrored");
 });
 
 test("files from earlier versions are read, and invalid parts are skipped", () => {
   const now = Date.now();
   const file = {
-    format: 1, name: "Desktop", mode: { value: "same", t: 5 }, sentAt: 6, seen: {}, tabs: [], recent: ["a"],
+    format: 1, name: "Desktop", mode: { value: "mirrored", t: 5 }, sentAt: 6, seen: {}, tabs: [], recent: ["a"],
     shared: [["a", 5, A, "A", 1], ["b", 5]], order: { ids: ["a"], t: 5 }, notes: [["n", { text: "x", at: 1, t: 1 }]],
   };
   const old = parse(file, now);
@@ -412,7 +412,7 @@ test("files from earlier versions are read, and invalid parts are skipped", () =
   for (const t of NEVER) {
     assert.deepEqual(parse({ ...file, order: { ids: ["a"], t } }, now).order, { ids: [], t: 0 });
     // The whole file depends on its mode, so this is reported as an error instead.
-    assert.throws(() => parse({ ...file, mode: { value: "same", t } }, now), { code: "unreadable" });
+    assert.throws(() => parse({ ...file, mode: { value: "mirrored", t } }, now), { code: "unreadable" });
   }
   // If the clock was wrong when a file was written, `sentAt` keeps that time.
   assert.equal(parse({ ...file, sentAt: now + 50 * YEAR }, now).name, "Desktop");

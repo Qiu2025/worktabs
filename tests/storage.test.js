@@ -174,7 +174,7 @@ test("a computer with a newer version is shown, kept and can be removed", async 
 
 // The computer removed above never existed, so its removal notice stays. A lost
 // computer has to read its notice even if all others have disconnected.
-const LEFT = [`gone-${NOBODY}`];
+const LEFT = [`removed-${NOBODY}`];
 
 test("disconnecting deletes the computer's data from Chrome sync, and the last one deletes all of it", async () => {
   assert.equal((await two.ask({ type: "disconnect" })).error, undefined);
@@ -203,7 +203,7 @@ test("a forgotten passphrase can be reset without losing tabs", async () => {
   assert.equal((await one.state()).error, "passphrase");
   await two.exchange();
   assert.equal(cloud.items.index, "");
-  assert.deepEqual(Object.keys(cloud.items).sort(), [...LEFT, "index"]);
+  assert.deepEqual(Object.keys(cloud.items).sort(), ["index", ...LEFT]);
   await two.panel.click("#connect");
   await two.panel.waitForSelector("#connected:not([hidden])");
   await two.sync();
@@ -253,7 +253,7 @@ for (const way of ["disconnecting", "resetting"]) {
     await one.sync();
     const { error, others } = await one.state();
     assert.deepEqual([error, others], [null, {}]);
-    assert.deepEqual(Object.keys(cloud.items).filter((name) => name.startsWith("gone-")), LEFT);
+    assert.deepEqual(Object.keys(cloud.items).filter((name) => name.startsWith("removed-")), LEFT);
     assert.equal(await two.connect(), "");
     await one.sync();
     assert.equal(Object.keys((await one.state()).others).length, 1);
@@ -263,7 +263,7 @@ for (const way of ["disconnecting", "resetting"]) {
 test("removal notices from another passphrase do no harm and don't pile up", async () => {
   const other = await deriveKey("another passphrase", newSalt());
   const ids = [await one.computerId(), await two.computerId(), ...Array.from({ length: 40 }, () => crypto.randomUUID())];
-  for (const id of ids) cloud.items[`gone-${id}`] = await encrypt(other, `gone-${id}`, { removed: true });
+  for (const id of ids) cloud.items[`removed-${id}`] = await encrypt(other, `removed-${id}`, { removed: true });
   for (const computer of [one, two, one]) {
     await computer.sync();
     const { error, others } = await computer.state();
@@ -274,9 +274,9 @@ test("removal notices from another passphrase do no harm and don't pile up", asy
     latest.push(crypto.randomUUID());
     assert.equal((await one.ask({ type: "forget", computerId: latest[i] })).error, undefined);
   }
-  const names = Object.keys(cloud.items).filter((name) => name.startsWith("gone-"));
+  const names = Object.keys(cloud.items).filter((name) => name.startsWith("removed-"));
   assert.equal(names.length, 20);
-  for (const id of latest) assert.ok(names.includes(`gone-${id}`));
+  for (const id of latest) assert.ok(names.includes(`removed-${id}`));
   for (const name of names) delete cloud.items[name];
   cloud.items[LEFT[0]] = "AAAA";
   for (const computer of [one, two]) await computer.sync();

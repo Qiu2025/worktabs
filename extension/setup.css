@@ -14,9 +14,9 @@ form, section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px;
 #code { font-size: 44px; font-weight: 600; line-height: 1.2; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
 #waiting p { margin-bottom: 8px; text-wrap: balance; }
 
-#asking { display: grid; gap: 12px; width: 100%; }
-#asking section { padding: 20px; border-radius: 12px; }
-#asking .actions > * { min-height: 40px; }
+#joinRequests { display: grid; gap: 12px; width: 100%; }
+#joinRequests section { padding: 20px; border-radius: 12px; }
+#joinRequests .actions > * { min-height: 40px; }
 #success { justify-items: center; text-align: center; }
 #success .primary { width: 100%; }
 

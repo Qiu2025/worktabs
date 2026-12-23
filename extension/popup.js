@@ -27,7 +27,7 @@ let explaining = false; // Mirrored was clicked but not confirmed yet
 let { show: view = "tabs" } = await chrome.storage.session.get("show");
 chrome.storage.session.remove("show");
 let pendingMode = null; // the mode just chosen, until it is stored
-let wasSame = null;
+let wasMirrored = null;
 let actionError = null;
 let jobs = []; // file uploads and downloads; see transfers.js
 
@@ -121,12 +121,12 @@ const closedTabs = () => Object.entries({ ...state.closed, ...state.shared })
   .sort(([, a], [, b]) => b.t - a.t || (b.used || 0) - (a.used || 0));
 
 // Tabs that were open when the browser was last closed and weren't restored.
-const lostTabs = () => (features.closed && state.lost
-  ? Object.entries(state.closed).filter(([, entry]) => entry.t === state.lost) : []);
+const lostTabs = () => (features.closed && state.lostAt
+  ? Object.entries(state.closed).filter(([, entry]) => entry.t === state.lostAt) : []);
 
 function selectComputer(id) {
   // In Separate mode, one computer is always selected.
-  chosen = wasSame && view === "tabs" && chosen === id ? null : id;
+  chosen = wasMirrored && view === "tabs" && chosen === id ? null : id;
   view = "tabs";
   explaining = false;
   expanded.clear();
@@ -140,23 +140,23 @@ function renderRequests(waiting) {
   const boxes = requestBoxes(state, act, render);
   if (added) boxes.push(addedBox(added));
   if (waiting) boxes.push(waitingBox(joining.code, () => chrome.runtime.openOptionsPage()));
-  draw("asking", (state.asking || []).map(({ id }) => id), boxes);
+  draw("joinRequests", (state.joinRequests || []).map(({ id }) => id), boxes);
 }
 
-function renderMode(same) {
+function renderMode(mirrored) {
   // With only one computer, there is nothing to mirror.
-  $("mode").hidden = !same && !others().length;
-  $("separate").setAttribute("aria-pressed", !same);
-  $("mirrored").setAttribute("aria-pressed", same);
+  $("mode").hidden = !mirrored && !others().length;
+  $("separate").setAttribute("aria-pressed", !mirrored);
+  $("mirrored").setAttribute("aria-pressed", mirrored);
   $("mirrored").setAttribute("aria-expanded", explaining);
   $("explain").hidden = !explaining;
   $("browse").hidden = explaining;
   $("mirrorNow").textContent = t("mirrorNow", mergedCount());
 }
 
-function renderComputers(same) {
-  $("computers").classList.toggle("linked", same);
-  draw("link", null, same ? [icon("link")] : []);
+function renderComputers(mirrored) {
+  $("computers").classList.toggle("linked", mirrored);
+  draw("link", null, mirrored ? [icon("link")] : []);
   $("here").firstChild.textContent = state.tabs.length;
   const shown = view === "tabs" && !explaining ? chosen : null;
   const { scrollTop } = $("others");
@@ -177,7 +177,7 @@ function renderComputers(same) {
   const screens = [...unreadable, ...readable];
   $("computers").classList.toggle("many", screens.length > 1);
   $("computers").hidden = !screens.length;
-  $("alone").hidden = screens.length > 0 || $("asking").childElementCount > 0;
+  $("alone").hidden = screens.length > 0 || $("joinRequests").childElementCount > 0;
   draw("others", [...others().map(([id]) => id), ...state.unreadable], screens);
   $("others").scrollTop = scrollTop;
 }
@@ -227,22 +227,22 @@ const allButton = (text, onclick) => element("li", {}, element("button", {
 
 // The tabs of another computer, most recently used first. They are grouped by window
 // if there is more than one.
-function computerRows(id, same, show) {
+function computerRows(id, mirrored, show) {
   const tabs = state.others[id].tabs.toSorted((a, b) => (b.used || 0) - (a.used || 0));
   const windows = [...Map.groupBy(tabs, (tab) => tab.win)];
   if (windows.length < 2) {
-    const all = !same && tabs.length > 1 &&
+    const all = !mirrored && tabs.length > 1 &&
       allButton(t("openAllTabs", tabs.length), () => act("openAll", { computerId: id }));
     return [...(all ? [all] : []), ...tabs.map((tab) => show(tab))];
   }
   return windows.flatMap(([win, inside]) => (inside.length === 1 ? [show(inside[0])]
     : windowRows(win, inside, (tab) => show(tab),
-      !same && (() => act("openAll", { computerId: id, win })))));
+      !mirrored && (() => act("openAll", { computerId: id, win })))));
 }
 
 const emptyRow = (text) => element("li", { className: "emptyRow", textContent: text });
 
-function renderList(same) {
+function renderList(mirrored) {
   const closed = features.closed ? closedTabs() : [];
   const query = $("search").value.trim().toLowerCase();
   const matches = ({ url, title }) => `${title}\n${url}`.toLowerCase().includes(query);
@@ -252,7 +252,7 @@ function renderList(same) {
   let results = [];
   if (view === "search" && query) {
     const here = new Set(state.tabs.map(({ url }) => url));
-    const elsewhere = same ? [] : others().flatMap(([, { name, tabs }]) =>
+    const elsewhere = mirrored ? [] : others().flatMap(([, { name, tabs }]) =>
       tabs.filter((tab) => matches(tab) && !here.has(tab.url)).map((tab) => show(tab, name)));
     results = [...elsewhere, ...state.tabs.filter(matches).map((tab) => show(tab)),
       ...closed.filter(([, entry]) => matches(entry)).map((item) => reopen(item, ago(item[1].t)))];
@@ -261,11 +261,11 @@ function renderList(same) {
 
   let rows = [];
   if (chosen) {
-    rows = computerRows(chosen, same, show);
+    rows = computerRows(chosen, mirrored, show);
     if (!rows.length) rows = [emptyRow(t("noTabs"))];
     const { sentAt } = state.others[chosen];
     if (Date.now() - sentAt > OLD_MS) rows.unshift(emptyRow(t("synced", ago(sentAt))));
-  } else if (same) {
+  } else if (mirrored) {
     const behind = others().map(([, other]) => other)
       .findLast(({ tabs }) => tabs.length !== state.tabs.length);
     rows = [emptyRow(behind ? t("behind", behind.name, ago(behind.sentAt)) : t("mirroredNote"))];
@@ -466,19 +466,19 @@ async function disconnect() {
 function render() {
   renderPending = pressed;
   if (pressed) return;
-  const same = (pendingMode || state.mode.value) === "same";
-  if (same !== wasSame) chosen = null;
-  wasSame = same;
+  const mirrored = (pendingMode || state.mode.value) === "mirrored";
+  if (mirrored !== wasMirrored) chosen = null;
+  wasMirrored = mirrored;
   if (!state.others[chosen]) chosen = null;
-  if (!chosen && !same) chosen = others()[0]?.[0] || null;
+  if (!chosen && !mirrored) chosen = others()[0]?.[0] || null;
   if (features[view] === false) view = "tabs";
-  if (same || !others().length) explaining = false;
+  if (mirrored || !others().length) explaining = false;
   const waiting = state.error === "passphrase" && joining?.code;
 
   // Redrawing the focused element would lose a keyboard user's place, so restore it
   // afterwards.
   const focused = document.activeElement;
-  const place = ["asking", "others", "list", "results", "closed", "noteList", "computerList"].map((id) =>
+  const place = ["joinRequests", "others", "list", "results", "closed", "noteList", "computerList"].map((id) =>
     [id, [...$(id).querySelectorAll("button, input, textarea")].indexOf(focused)]).find(([, i]) => i >= 0);
 
   for (const [id, name] of VIEWS) $(id).hidden = view !== name;
@@ -486,9 +486,9 @@ function render() {
   for (const [button, name] of BUTTONS) $(button).hidden = features[name] === false;
   renderRequests(waiting);
   renderLost();
-  renderMode(same);
-  renderComputers(same);
-  renderList(same);
+  renderMode(mirrored);
+  renderComputers(mirrored);
+  renderList(mirrored);
   renderNotes();
   renderSettings();
   if (place) {
@@ -538,13 +538,13 @@ if (!account) {
   for (const type of ["online", "offline"]) addEventListener(type, render);
   $("separate").onclick = () => {
     if (pendingMode) return;
-    if (state.mode.value === "same") setMode("separate");
+    if (state.mode.value === "mirrored") setMode("separate");
     show("tabs");
   };
   $("mirrored").onclick = () => {
     if (pendingMode) return;
     view = "tabs";
-    explaining = state.mode.value !== "same";
+    explaining = state.mode.value !== "mirrored";
     render();
     if (explaining) $("mirrorYes").focus();
   };
@@ -561,7 +561,7 @@ if (!account) {
   };
   $("mirrorYes").onclick = () => {
     explaining = false;
-    setMode("same");
+    setMode("mirrored");
     $("mirrored").focus();
   };
   $("mirrorNo").onclick = () => {

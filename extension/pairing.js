@@ -5,24 +5,24 @@ import { ask, element, t } from "./ui.js";
 
 const ADDING_MS = 10 * 60 * 1000;
 const answering = new Set(); // ids of requests that are being answered
-let added = null; // kept here because `state.admitted` is cleared once shown
+let added = null; // kept here because `state.approved` is cleared once shown
 
 const box = (title, ...rest) => element("section", {}, element("p", { textContent: title }), ...rest);
 
 export const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
 
 // The computer that was approved last, and whether it has connected yet.
-export function addedComputer({ admitted, others }) {
-  if (admitted && Math.abs(Date.now() - admitted.t) < ADDING_MS) added = admitted;
+export function addedComputer({ approved, others }) {
+  if (approved && Math.abs(Date.now() - approved.t) < ADDING_MS) added = approved;
   if (!added) return null;
   const done = Object.keys(others).some((id) => !added.known.includes(id));
-  if (done && admitted) ask("dismissAdmitted").catch(console.warn);
+  if (done && approved) ask("dismissApproved").catch(console.warn);
   return { name: added.name, done };
 }
 
 // One box for each computer that wants to connect. `act` sends the answer.
-export function requestBoxes({ asking = [] }, act, render) {
-  return asking.map(({ id, name, code }) => {
+export function requestBoxes({ joinRequests = [] }, act, render) {
+  return joinRequests.map(({ id, name, code }) => {
     const button = (type, className, textContent) => element("button", {
       type: "button", className, textContent, disabled: answering.has(id),
       onclick: () => {
