@@ -98,9 +98,9 @@ by text.
 - Keep the passphrase and keys on the device: never in synced data, logs or
   errors.
 - Send nothing anywhere except to the user's own storage: Chrome sync and, for
-  files, if switched on, the extension's own folder in their Google Drive. The one other request
-  asks GitHub for the latest version and includes no user data. No
-  analytics.
+  files, if switched on, the extension's own folder in their Google Drive. The
+  one other request asks GitHub for the latest version and includes no user
+  data. No analytics.
 - Ask for the narrowest browser permission that works.
 - Treat page titles, addresses and synced data as untrusted: insert them as
   text, never as HTML. Ship all code in the extension, none loaded remotely.
