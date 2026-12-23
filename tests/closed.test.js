@@ -121,6 +121,34 @@ test("a window closed to save memory opens again with one press", async () => {
   assert.deepEqual(await one.windows(), windows);
 });
 
+// The background knows of a tab only once it changes after it was started.
+test("a window closed while a round runs stays one window in the list", async () => {
+  const tries = [[2, 10], [2, 20], [3, 20], [3, 40], [4, 40]];
+  for (const [i] of tries.entries()) await one.openWindow(`k${i}a`, `k${i}b`, `k${i}c`);
+  await one.sync();
+  await one.worker.evaluate(() => chrome.runtime.reload()).catch(() => {});
+  await until(() => one.context.serviceWorkers().some((worker) => worker !== one.worker), "it did not start again");
+  one.panel = await one.context.newPage();
+  await one.popup();
+  await one.panel.waitForTimeout(6_000);
+  await one.sync();
+  for (const [i, [rounds, delay]] of tries.entries()) {
+    await one.onTab(`k${i}a`, "update", { pinned: true });
+    await one.panel.waitForTimeout(1_200);
+    await one.panel.evaluate(async ([path, n, ms]) => {
+      const tab = (await chrome.tabs.query({})).find(({ url }) => url.endsWith(path));
+      const all = Array.from({ length: n }, () => chrome.runtime.sendMessage({ type: "sync" }));
+      await new Promise((done) => setTimeout(done, ms));
+      await chrome.windows.remove(tab.windowId);
+      await Promise.all(all);
+    }, [`/page/k${i}a`, rounds, delay]);
+    await one.sync();
+    const entries = Object.values((await one.state()).closed).filter(({ url }) => url.includes(`/page/k${i}`));
+    assert.equal(entries.length, 3);
+    assert.equal(new Set(entries.map(({ t }) => t)).size, 1, `${rounds} rounds, ${delay} ms`);
+  }
+});
+
 test("a page that was open only for a moment is listed as closed, but not one in a pop-up window", async () => {
   await one.sync();
   const listed = async () => (({ closed, shared }) => [...Object.values(closed), ...Object.values(shared)])(await one.state())

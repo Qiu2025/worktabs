@@ -99,7 +99,17 @@ const touched = new Set();
 const lastShown = new Map();
 
 // Closed tabs whose event has arrived but whose turn for the lock has not.
-const closedNow = new Set();
+// Maps the tab's id to whether its window was closed with it.
+const closedNow = new Map();
+
+// The same for tabs that got another id, as when the browser unloads them.
+const replacedNow = new Map();
+
+function follow(links, removed, added) {
+  if (!links[removed]) return;
+  links[added] = links[removed];
+  delete links[removed];
+}
 
 async function normalWindows() {
   return chrome.windows.getAll({ windowTypes: ["normal"] });
@@ -164,11 +174,17 @@ async function reconcile(state) {
 
   if (state.mode.value === "same") {
     const { shared, links } = state;
+    for (const [removed, added] of replacedNow) {
+      follow(links, removed, added);
+      for (const tab of tabs) if (tab.id === removed) tab.id = added;
+    }
     for (const [tabId, link] of Object.entries(links)) {
+      if (closedNow.get(Number(tabId))) link.closing ??= now;
       if (link.closing > now) link.closing = now; // the clock was set back
-      if (closedNow.has(Number(tabId)) || (link.closing && now - link.closing >= QUIT_DELAY_MS)) {
+      if (closedNow.get(Number(tabId)) === false || (link.closing && now - link.closing >= QUIT_DELAY_MS)) {
         close(shared, link.id, now);
         delete links[tabId];
+        lastShown.delete(Number(tabId));
       }
     }
     const joined = Object.values(state.others)
@@ -194,7 +210,7 @@ async function reconcile(state) {
     state.previous = [];
     // What was moved here counts, unless another computer moved something later.
     const latest = joined.map((other) => other.order)
-      .reduce((a, b) => (b.t > a.t ? b : a), state.order);
+      .reduce((a, b) => (b.t > a.t || (b.t === a.t && b.ids.join() > a.ids.join()) ? b : a), state.order);
     if (latest !== state.order) state.order = latest;
     else updateOrder(state, tabs, now);
     await apply(state, redundant, tabs);
@@ -243,6 +259,9 @@ async function keepShown(state, { tab, url, title, pinned, used, win }) {
   if (state.session !== session.id || state.reopen) return;
   const shown = { tab, url, title, pinned, used, win };
   if (state.mode.value === "separate") {
+    // A round that was running may have seen that already.
+    if (Object.values(state.closed).some((entry) => entry.url === url &&
+      entry.win === windowOf(session.id, win) && Math.abs(Date.now() - entry.t) < QUIT_DELAY_MS)) return;
     // The next round finds it gone, together with the rest of its window.
     state.tabs = [...state.tabs.filter((other) => other.tab !== tab), shown];
   } else if (!state.links[tab] && !Object.values(state.shared).some((entry) => entry.url === url)) {
@@ -370,6 +389,7 @@ async function apply(state, redundant, tabs) {
     await chrome.tabs.create({});
   }
   await Promise.all(closing.map(async (tabId) => {
+    lastShown.delete(tabId);
     const result = await Promise.race([
       chrome.tabs.remove(tabId).then(() => "closed", () => "refused"),
       new Promise((done) => setTimeout(done, CLOSE_WAIT_MS, "asking")),
@@ -751,10 +771,9 @@ chrome.tabs.onUpdated.addListener(async (tabId, changed, tab) => {
 });
 
 chrome.tabs.onRemoved.addListener(async (tabId, { isWindowClosing, windowId }) => {
-  const shown = lastShown.get(tabId);
-  lastShown.delete(tabId);
-  if (!isWindowClosing) closedNow.add(tabId);
+  closedNow.set(tabId, isWindowClosing);
   await withState(async (state) => {
+    const shown = lastShown.get(tabId);
     if (shown?.url) await keepShown(state, { ...shown, tab: tabId, win: windowId });
     const link = state.links[tabId];
     if (!link) return;
@@ -766,6 +785,7 @@ chrome.tabs.onRemoved.addListener(async (tabId, { isWindowClosing, windowId }) =
     }
   });
   closedNow.delete(tabId);
+  lastShown.delete(tabId);
   syncSoon(DONE_MS);
   if (isWindowClosing) setTimeout(() => sync(), QUIT_DELAY_MS + 500);
 });
@@ -780,11 +800,11 @@ chrome.windows.onRemoved.addListener(() => withState(async (state) => {
   }
 }));
 
-chrome.tabs.onReplaced.addListener((added, removed) => withState((state) => {
-  if (!state.links[removed]) return;
-  state.links[added] = state.links[removed];
-  delete state.links[removed];
-}));
+chrome.tabs.onReplaced.addListener(async (added, removed) => {
+  replacedNow.set(removed, added);
+  await withState((state) => follow(state.links, removed, added));
+  replacedNow.delete(removed);
+});
 
 chrome.alarms.onAlarm.addListener(() => {
   sync();
@@ -821,10 +841,9 @@ async function loaded(tabId) {
   }
 }
 
-// Takes the account and everything synced off this computer. Its tabs stay.
-async function forgetAccount() {
-  // Waiting tabs are pages of this extension; make them ordinary ones. That loads
-  // them, and all at once would look like an attack to the sites.
+// Waiting tabs are pages of this extension; makes them ordinary ones. That loads
+// them, and all at once would look like an attack to the sites.
+async function loadWaiting() {
   const left = (await chrome.tabs.query({}))
     .map((tab) => ({ id: tab.id, page: readWaitingUrl(tab.pendingUrl || tab.url) }))
     .filter(({ page }) => page);
@@ -833,11 +852,17 @@ async function forgetAccount() {
       if (await attempt(chrome.tabs.update(tab.id, { url: tab.page.url }))) await loaded(tab.id);
     }
   }));
+}
+
+// Takes the account and everything synced off this computer. Its tabs stay.
+async function forgetAccount() {
+  await loadWaiting();
   await whileJoining(async () => {
     await stopAsking();
     queue = queue.then(() => chrome.storage.local.clear());
     await queue;
   });
+  await loadWaiting(); // those that arrived meanwhile
   await showBadge();
 }
 
