@@ -14,6 +14,16 @@ const joining = (computer) => computer.panel.evaluate(async () => (await chrome.
 const others = async (computer) => Object.values((await computer.state()).others).map(({ name }) => name);
 const seen = (id) => two.panel.waitForSelector(`#${id}:not([hidden])`);
 
+// The page shows that it waits a moment before the request is written.
+async function requested() {
+  await seen("waiting");
+  await until(() => two.panel.evaluate(async () => {
+    const { joining } = await chrome.storage.local.get("joining");
+    return `ask-${joining.id}` in await chrome.storage.sync.get(null);
+  }), "the request was not written");
+  await two.exchange();
+}
+
 async function shoot(computer, name) {
   if (!shots) return;
   for (const colorScheme of ["dark", "light"]) {
@@ -29,8 +39,7 @@ async function askIn() {
   await seen("form");
   await two.panel.fill("#name", "Laptop");
   await two.panel.click("#connect");
-  await seen("waiting");
-  await two.exchange();
+  await requested();
 }
 
 async function bothAlone() {
@@ -171,9 +180,8 @@ test("one that is turned away says so, and may ask again or stop", async () => {
   assert.deepEqual(letters(), []);
 
   await two.panel.click("#connect");
-  await seen("waiting");
+  await requested();
   assert.equal(await two.panel.isVisible("#problem"), false);
-  await two.exchange();
   await one.sync();
   assert.equal((await one.state()).asking.length, 1);
   await two.panel.click("#cancel");
@@ -285,8 +293,7 @@ test("two computers set up apart from each other: one asks by itself, and loses 
   await seen("form"); // it does not insist
   assert.deepEqual([await two.panel.inputValue("#name"), letters()], ["Laptop", []]);
   await two.panel.click("#connect");
-  await seen("waiting");
-  await two.exchange();
+  await requested();
   await one.answer("letIn");
   await two.exchange();
   await seen("success");
