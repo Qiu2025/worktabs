@@ -70,6 +70,24 @@ test("the first computer needs nothing but a name", async () => {
   await assertSecret();
 });
 
+test("as long as there is no other computer, the popup offers to add one", async () => {
+  await one.popup();
+  await one.panel.waitForSelector("#alone:not([hidden])");
+  assert.equal(await one.panel.isVisible("#computers"), false);
+  await one.panel.click("#addFirst"); // goes to the page that is still open from the start
+  await until(() => one.panel.evaluate(async () =>
+    (await chrome.tabs.query({ active: true })).some(({ url }) => url.endsWith("/setup.html"))), "no page to add one");
+  await one.panel.bringToFront();
+  // Nothing but the field: no empty space where notes would be.
+  await one.panel.click("#showNotes");
+  const { bottom, height } = await one.panel.evaluate(() => ({
+    bottom: document.querySelector("#add").getBoundingClientRect().bottom,
+    height: document.body.getBoundingClientRect().height,
+  }));
+  assert.ok(height - bottom < 20, `${height - bottom}px are empty`);
+  await one.openSetup();
+});
+
 test("another one is let in with one press, and connects by itself", async () => {
   await askIn();
   const { id, code } = await joining(two);

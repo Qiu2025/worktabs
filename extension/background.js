@@ -94,6 +94,10 @@ async function currentSession() {
 // Tabs looked at since they were last compared.
 const touched = new Set();
 
+// What each tab in a normal window showed last, for one that is closed before
+// it was ever synced: the browser then says no more than its id.
+const lastShown = new Map();
+
 // Closed tabs whose event has arrived but whose turn for the lock has not.
 const closedNow = new Set();
 
@@ -232,6 +236,22 @@ async function mendWaiting(tabs) {
 const toShort = (bytes) => btoa(String.fromCharCode(...bytes));
 const shortId = async (text) => toShort(new Uint8Array(
   await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).subarray(0, 9));
+
+// Remembers a tab that was closed, with what it showed last.
+async function keepShown(state, { tab, url, title, pinned, used, win }) {
+  const session = await currentSession();
+  if (state.session !== session.id || state.reopen) return;
+  const shown = { tab, url, title, pinned, used, win };
+  if (state.mode.value === "separate") {
+    // The next round finds it gone, together with the rest of its window.
+    state.tabs = [...state.tabs.filter((other) => other.tab !== tab), shown];
+  } else if (!state.links[tab] && !Object.values(state.shared).some((entry) => entry.url === url)) {
+    state.closed = keepClosed(state.closed, {
+      before: [shown], tabs: await allTabs(), session: session.id, restarted: false,
+      now: Date.now(), newId: () => crypto.randomUUID(),
+    }).closed;
+  }
+}
 
 function setMode(state, mode) {
   state.closed = Object.fromEntries(Object.entries({ ...state.closed, ...state.shared })
@@ -724,13 +744,18 @@ chrome.windows.onFocusChanged.addListener(async (windowId) => {
   const [tab] = await chrome.tabs.query({ windowId, active: true });
   if (tab) touched.add(tab.id);
 });
-chrome.tabs.onUpdated.addListener((tabId, changed) => {
+chrome.tabs.onUpdated.addListener(async (tabId, changed, tab) => {
   if (changed.url || changed.status === "complete" || "pinned" in changed) syncSoon();
+  const { type } = await chrome.windows.get(tab.windowId).catch(() => ({}));
+  if (type === "normal") lastShown.set(tabId, describeTab(tab));
 });
 
-chrome.tabs.onRemoved.addListener(async (tabId, { isWindowClosing }) => {
+chrome.tabs.onRemoved.addListener(async (tabId, { isWindowClosing, windowId }) => {
+  const shown = lastShown.get(tabId);
+  lastShown.delete(tabId);
   if (!isWindowClosing) closedNow.add(tabId);
-  await withState((state) => {
+  await withState(async (state) => {
+    if (shown?.url) await keepShown(state, { ...shown, tab: tabId, win: windowId });
     const link = state.links[tabId];
     if (!link) return;
     if (isWindowClosing) {
