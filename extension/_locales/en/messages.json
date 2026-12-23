@@ -224,18 +224,6 @@
   "answerKept": {
     "message": "Worktabs syncs web pages, including their windows and whether they are pinned. It does not sync incognito windows, tab groups, or pages that exist only on one computer, such as local files and Chrome settings. The limit is about 600 tabs in total, and Worktabs notifies you when it is reached"
   },
-  "askWait": {
-    "message": "Why do some tabs load only when I open them?"
-  },
-  "answerWait": {
-    "message": "When a tab from another computer is added to this one, Worktabs does not load the page until you click the tab. This way, even a hundred new tabs do not slow down your computer"
-  },
-  "askUninstall": {
-    "message": "What should I do before uninstalling Worktabs?"
-  },
-  "answerUninstall": {
-    "message": "Open {settings} and click Disconnect. This loads all tabs that you have not opened yet. Otherwise, Chrome closes them when you uninstall Worktabs"
-  },
   "askCost": {
     "message": "Is Worktabs free, and who runs it?"
   },
