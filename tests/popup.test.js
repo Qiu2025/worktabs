@@ -35,7 +35,7 @@ test("a press counts even if the popup is redrawn before it ends", async () => {
 });
 
 test("a note is rewritten with the keyboard, which can also leave it", async () => {
-  const field = one.panel.locator(".note input[type=text]").nth(0);
+  const field = one.panel.locator(".note textarea").nth(0);
   await field.focus();
   await one.panel.keyboard.press("End");
   await one.panel.keyboard.type(" oned");
@@ -49,8 +49,8 @@ test("a note is rewritten with the keyboard, which can also leave it", async () 
 
 test("notes are removed as fast as they are pressed, even during a sync, and come back", async () => {
   // The first press counts right after writing in another note.
-  const names = async () => one.panel.locator(".note input[type=text]").evaluateAll((all) => all.map(({ value }) => value));
-  await one.panel.locator(".note input[type=text]").nth(0).fill("rewritten");
+  const names = async () => one.panel.locator(".note textarea").evaluateAll((all) => all.map(({ value }) => value));
+  await one.panel.locator(".note textarea").nth(0).fill("rewritten");
   const box = await one.panel.locator(".note").nth(0).locator("button").last().boundingBox();
   await one.panel.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   const before = ["rewritten", ...(await names()).slice(1)];
@@ -110,18 +110,16 @@ test("a note that is an address opens it, whether added today or by an older ver
 test("a feature that is switched off is gone, until it is switched on again", async () => {
   await one.popup();
   const seen = () => one.panel.locator("#nav > button:visible").count();
-  assert.equal(await seen(), 4);
-  assert.equal(await one.panel.isVisible("#find"), false);
+  assert.equal(await seen(), 5);
   await one.panel.click("#settings");
   await look("settings");
-  for (const name of ["closed", "notes", "search"]) await one.panel.click(`#features [name=${name}]`);
-  assert.equal(await seen(), 2);
+  for (const name of ["closed", "notes"]) await one.panel.click(`#features [name=${name}]`);
+  assert.equal(await seen(), 3);
   await one.popup();
-  assert.equal(await seen(), 2);
-  assert.ok(await one.panel.isVisible("#find"));
+  assert.equal(await seen(), 3);
   await one.panel.click("#settings");
   for (const name of ["closed", "notes"]) await one.panel.click(`#features [name=${name}]`);
-  assert.equal(await seen(), 4);
+  assert.equal(await seen(), 5);
 });
 
 test("a double-click does not remove a computer, and a failed removal can be repeated", async () => {
@@ -131,6 +129,7 @@ test("a double-click does not remove a computer, and a failed removal can be rep
   await one.panel.click("#settings");
   await one.panel.locator("#computerList button").dblclick();
   await one.panel.waitForSelector("#computerList .armed");
+  assert.equal(await one.panel.textContent("#computerList small"), "Click again to remove");
   await look("sure");
   const { worker } = one;
   await worker.evaluate(() => {
@@ -155,17 +154,24 @@ test("a search finds what is open here, elsewhere or closed, each page once", as
     closed: { x: { ...page("Alpaca"), closed: true, t: Date.now() - 3 * 3_600_000 } },
   });
   await one.popup();
-  await one.panel.fill("#search", "alp");
-  const rows = await one.panel.locator("#list .tab").evaluateAll((nodes) => nodes.map((node) =>
+  await one.panel.waitForSelector("#list .tab");
+  await one.panel.keyboard.type("alp"); // anywhere
+  await one.panel.waitForSelector("#results .tab");
+  const rows = await one.panel.locator("#results .tab").evaluateAll((nodes) => nodes.map((node) =>
     [node.title.split("/").at(-1), node.querySelector("small")?.textContent]));
-  assert.deepEqual(rows, [["alpha", undefined], ["Alps", "Laptop"], ["Alpaca", "3h ago"]]);
+  assert.deepEqual(rows, [["Alps", "Laptop"], ["alpha", undefined], ["Alpaca", "3h ago"]]);
+  await one.panel.keyboard.press("ArrowDown");
+  assert.equal(await one.panel.evaluate(() => document.activeElement.title), "https://example.com/Alps");
+  await one.panel.keyboard.press("ArrowUp");
+  assert.equal(await one.panel.evaluate(() => document.activeElement.id), "search");
+  await one.panel.keyboard.press("Escape");
+  assert.equal(await one.panel.isVisible("#find"), false);
 });
 
 test("notes belong to no computer, and pressing one always shows that one", async () => {
   const pressed = () => one.panel.locator("#computers [aria-pressed=true]").evaluateAll((nodes) =>
     nodes.map((node) => node.lastChild.textContent));
   const second = one.panel.locator("#others button", { hasText: "Second" });
-  await one.panel.fill("#search", "");
   await second.click();
   assert.deepEqual(await pressed(), ["Second"]);
   await second.click();

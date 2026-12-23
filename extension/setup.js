@@ -66,7 +66,9 @@ async function draw() {
   $("success").hidden = !success;
   $("connected").hidden = !connected || success || Boolean(requests.length || added);
   $("title").textContent = success ? added ? t("addedDone", added.name) : t("successTitle")
-    : connected ? t("addTitle") : waiting ? t("waitingTitle") : t("setupTitle");
+    : connected ? t("addTitle") : waiting ? t("waitingTitle") : t(index ? "connectTitle" : "setupTitle");
+  $("apart").hidden = Boolean(Object.keys(state?.others || {}).length);
+  $("pin").hidden = (await chrome.action.getUserSettings()).isOnToolbar;
   $("waiting").hidden = !waiting;
   $("form").hidden = connected || waiting;
   $("secret").hidden = $("startOver").hidden = !secret;

@@ -9,18 +9,19 @@ import { describeTab, faviconUrl, isSyncable } from "./urls.js";
 
 const CLOSED_SHOWN = 50;
 const UNDO_MS = 10_000;
-const VIEWS = [["tabs", "tabs"], ["closed", "closed"], ["notes", "notes"], ["options", "settings"]];
-const BUTTONS = [["showTabs", "tabs"], ["showClosed", "closed"], ["showNotes", "notes"], ["settings", "settings"]];
+const OLD_MS = 24 * 60 * 60 * 1000; // when to say how old the tabs of a computer are
+const VIEWS = [["tabs", "tabs"], ["closed", "closed"], ["notes", "notes"], ["find", "search"], ["options", "settings"]];
+const BUTTONS = [["showTabs", "tabs"], ["showClosed", "closed"], ["showNotes", "notes"], ["showSearch", "search"], ["settings", "settings"]];
 const $ = (id) => document.getElementById(id);
 
 // What can be switched off in the settings, for this computer only.
-const FEATURES = { closed: true, notes: true, search: false };
+const FEATURES = { closed: true, notes: true };
 
 let account, state, update, joining, features;
 let chosen = null; // the computer whose tabs are listed
 const unfolded = new Set(); // the names of the windows there whose tabs are shown
 let explaining = false; // mirroring was pressed, not yet confirmed
-let view = "tabs"; // or "closed", "notes" or "settings"
+let view = "tabs"; // or "closed", "notes", "search" or "settings"
 let wanted = null; // the mode just chosen, until it is stored
 let wasSame = null;
 let actionError = null;
@@ -122,7 +123,6 @@ function choose(id) {
   view = "tabs";
   explaining = false;
   unfolded.clear();
-  $("search").value = "";
   render();
 }
 
@@ -148,7 +148,7 @@ function renderMode(same) {
 
 function renderComputers(same) {
   $("computers").classList.toggle("linked", same);
-  draw("link", null, [icon(same ? "link" : "unlink")]);
+  draw("link", null, same ? [icon("link")] : []);
   $("here").firstChild.textContent = state.tabs.length;
   const shown = view === "tabs" && !explaining ? chosen : null;
   const { scrollTop } = $("others");
@@ -161,18 +161,13 @@ function renderComputers(same) {
     button.setAttribute("aria-pressed", id === shown);
     return button;
   });
-  const unreadable = state.unreadable.map((id) => {
-    const sure = isArmed(id);
-    const button = element("button", {
-      type: "button", className: `computer bad missing${sure ? " armed" : ""}`,
-      onclick: (event) => pressTwice(event, id, render, () => forget(id)),
-    }, element("span", { className: "screen" }, icon(sure ? "trash" : "alert")),
-    element("span", { className: "name", textContent: "?" }));
-    label(button, t(sure ? "removeSure" : "remove"));
-    return button;
-  });
+  // What to do about these is in the settings.
+  const unreadable = state.unreadable.map(() => element("button", {
+    type: "button", className: "computer bad missing", title: t("unknown"), onclick: () => show("settings"),
+  }, element("span", { className: "screen" }, icon("alert")),
+  element("span", { className: "name", textContent: t("unknown") })));
   const screens = [...unreadable, ...readable];
-  $("others").classList.toggle("many", screens.length > 2);
+  $("computers").classList.toggle("many", screens.length > 1);
   $("computers").hidden = !screens.length;
   $("alone").hidden = screens.length > 0 || $("asking").childElementCount > 0;
   draw("others", [...others().map(([id]) => id), ...state.unreadable], screens);
@@ -212,13 +207,13 @@ function closedRows(closed, reopen) {
       () => act("reopen", { ids: ids(items) }));
     const atOnce = closed.filter(([, entry]) => entry.t === at);
     if (atOnce.length === items.length || windows[i - 1]?.[1][0][1].t === at) return rows;
-    return [allButton(t("reopenAll", atOnce.length), () => act("reopen", { ids: ids(atOnce) })), ...rows];
+    return [allButton(t("reopenAll", atOnce.length), () => act("reopen", { ids: ids(atOnce) }), ago(at)), ...rows];
   });
 }
 
-const allButton = (text, onclick) => element("li", {}, element("button", {
+const allButton = (text, onclick, note = "") => element("li", {}, element("button", {
   type: "button", className: "tab all", onclick,
-}, icon("openAll"), element("span", { textContent: text })));
+}, icon("openAll"), element("span", { textContent: text }), element("small", { textContent: note })));
 
 // The tabs of another computer, what was looked at last first. They are easier
 // to find by window, unless there is only one.
@@ -239,27 +234,33 @@ const nothing = (text) => element("li", { className: "nothing", textContent: tex
 
 function renderList(same) {
   const closed = features.closed ? closedTabs() : [];
-  const query = features.search ? $("search").value.trim().toLowerCase() : "";
+  const query = $("search").value.trim().toLowerCase();
   const matches = ({ url, title }) => `${title}\n${url}`.toLowerCase().includes(query);
   const reopen = ([id, entry]) => row(entry, ago(entry.t), () => act("reopen", { ids: [id] }));
   const show = (tab, note) => row(tab, note, (background) => open(tab.url, background));
 
-  let rows = [];
-  if (query) {
+  let results = [];
+  if (view === "search" && query) {
     const here = new Set(state.tabs.map(({ url }) => url));
     const elsewhere = same ? [] : others().flatMap(([, { name, tabs }]) =>
       tabs.filter((tab) => matches(tab) && !here.has(tab.url)).map((tab) => show(tab, name)));
-    rows = [...state.tabs.filter(matches).map((tab) => show(tab)), ...elsewhere,
+    results = [...elsewhere, ...state.tabs.filter(matches).map((tab) => show(tab)),
       ...closed.filter(([, entry]) => matches(entry)).map(reopen)];
-    if (!rows.length) rows = [nothing(t("noResults"))];
-  } else if (chosen) {
+    if (!results.length) results = [nothing(t("noResults"))];
+  }
+
+  let rows = [];
+  if (chosen) {
     rows = computerRows(chosen, same, show);
     if (!rows.length) rows = [nothing(t("noTabs"))];
+    const { sentAt } = state.others[chosen];
+    if (Date.now() - sentAt > OLD_MS) rows.unshift(nothing(t("synced", ago(sentAt))));
   } else if (same) {
-    rows = [nothing(t("mirroredNote"))];
+    const behind = others().map(([, other]) => other)
+      .findLast(({ tabs }) => tabs.length !== state.tabs.length);
+    rows = [nothing(behind ? t("behind", behind.name, ago(behind.sentAt)) : t("mirroredNote"))];
   }
-  $("find").hidden = !features.search;
-  for (const [id, key, nodes] of [["list", chosen, rows], ["closed", null,
+  for (const [id, key, nodes] of [["list", chosen, rows], ["results", null, results], ["closed", null,
     closed.length ? closedRows(closed, reopen) : [nothing(t("noClosed"))]]]) {
     const { scrollTop } = $(id);
     draw(id, [closed.map(([entry]) => entry), key], nodes);
@@ -330,11 +331,11 @@ function noteRow([id, { text, url, done }]) {
     type: "checkbox", checked: done, onchange: () => changeNote(id, { done: box.checked }),
   });
   box.setAttribute("aria-label", text);
-  const field = element("input", {
-    type: "text", value: text, title: text, maxLength: 2000,
+  const field = element("textarea", {
+    rows: 1, textContent: text, maxLength: 2000,
     onchange: () => changeNote(id, { text: field.value }),
     onkeydown: (event) => {
-      if (event.key === "Enter") field.blur();
+      if (event.key === "Enter" && !event.shiftKey) field.blur();
     },
   });
   field.setAttribute("aria-label", text);
@@ -351,7 +352,7 @@ function renderNotes() {
   $("removed").querySelector("span").textContent = t(one ? "removedOne" : "removedMany", removed.length);
   const notes = listNotes(currentNotes());
   // Do not pull a line away from under someone who is writing in it.
-  if (document.activeElement.matches("#noteList input[type=text]")) return;
+  if (document.activeElement.matches("#noteList textarea")) return;
   const { scrollTop } = $("noteList");
   draw("noteList", notes.map(([id, { url }]) => [id, url]), notes.map(noteRow));
   $("noteList").scrollTop = scrollTop;
@@ -359,9 +360,11 @@ function renderNotes() {
 
 function renderSettings() {
   if (document.activeElement !== $("rename")) $("rename").value = account.name;
-  draw("computerList", null, others().map(([id, { name, sentAt }]) => element("li", {}, icon("computer"),
+  const computers = [...others(), ...state.unreadable.map((id) => [id, { name: t("unknown") }])];
+  draw("computerList", null, computers.map(([id, { name, sentAt }]) => element("li", {}, icon("computer"),
     element("span", { textContent: name, title: name }),
-    element("small", { textContent: t("synced", ago(sentAt)) }),
+    element("small", isArmed(id) ? { className: "bad", textContent: t("removeSure") }
+      : { textContent: sentAt ? t("synced", ago(sentAt)) : "" }),
     binButton(id, t("remove"), () => forget(id)))));
   for (const box of $("features").querySelectorAll("input")) box.checked = features[box.name];
   $("spare").hidden = !account.passphrase;
@@ -416,8 +419,8 @@ function render() {
 
   // Replacing what has the focus would throw a keyboard user back to the top.
   const focused = document.activeElement;
-  const place = ["asking", "others", "list", "closed", "noteList", "computerList"].map((id) =>
-    [id, [...$(id).querySelectorAll("button, input")].indexOf(focused)]).find(([, i]) => i >= 0);
+  const place = ["asking", "others", "list", "results", "closed", "noteList", "computerList"].map((id) =>
+    [id, [...$(id).querySelectorAll("button, input, textarea")].indexOf(focused)]).find(([, i]) => i >= 0);
 
   for (const [id, name] of VIEWS) $(id).hidden = view !== name;
   for (const [button, name] of BUTTONS) $(button).setAttribute("aria-pressed", view === name);
@@ -430,7 +433,7 @@ function render() {
   renderNotes();
   renderSettings();
   if (place) {
-    const all = [...$(place[0]).querySelectorAll("button, input")];
+    const all = [...$(place[0]).querySelectorAll("button, input, textarea")];
     (all[place[1]] || all.at(-1))?.focus();
   }
 
@@ -507,6 +510,22 @@ if (!account) {
     show("notes");
     $("newNote").focus();
   };
+  $("showSearch").onclick = () => {
+    show("search");
+    $("search").select();
+  };
+  // Typing anywhere searches.
+  addEventListener("keydown", (event) => {
+    if (view === "search" && event.key === "Escape") {
+      event.preventDefault(); // it would close the popup
+      show("tabs");
+      $("showTabs").focus();
+    }
+    if (event.key.length !== 1 || event.key === " " || event.ctrlKey || event.metaKey || event.altKey ||
+      event.target.matches("input, textarea")) return;
+    show("search");
+    $("search").select(); // the letter goes there
+  });
   $("settings").onclick = () => show("settings");
   $("rename").onfocus = () => $("rename").select();
   $("rename").onblur = () => setTimeout(render); // back to the name if it was left empty
@@ -534,18 +553,17 @@ if (!account) {
   };
   $("search").oninput = render;
   $("search").onkeydown = (event) => {
-    if (event.key === "Enter") $("list").querySelector("button")?.click();
-    if (event.key === "ArrowDown") $("list").querySelector("button")?.focus();
+    if (event.key === "Enter") $("results").querySelector("button")?.click();
+    if (event.key === "ArrowDown") $("results").querySelector("button")?.focus();
   };
-  for (const id of ["list", "closed"]) $(id).onkeydown = (event) => {
+  for (const id of ["list", "results", "closed"]) $(id).onkeydown = (event) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step) return;
     event.preventDefault();
     const buttons = [...$(id).querySelectorAll(".tab")];
     const next = buttons.indexOf(document.activeElement) + step;
-    (next < 0 && id === "list" && !$("find").hidden ? $("search") : buttons[next])?.focus();
+    (next < 0 && id === "results" ? $("search") : buttons[next])?.focus();
   };
-  if (!$("find").hidden) $("search").focus();
   chrome.storage.onChanged.addListener(load);
   act("sync");
 }

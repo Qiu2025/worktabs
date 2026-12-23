@@ -29,8 +29,8 @@ test("the list is shared: adding, ticking, rewriting and deleting", async () => 
   await two.popup();
   await two.panel.click("#showNotes");
   await two.panel.check("[aria-label='buy milk'][type=checkbox]");
-  await two.panel.fill("[aria-label='call home'][type=text]", "call mum");
-  await two.panel.press("[aria-label='call home'][type=text]", "Enter");
+  await two.panel.fill("textarea[aria-label='call home']", "call mum");
+  await two.panel.press("textarea[aria-label='call home']", "Enter");
   await two.panel.waitForSelector(".note.done");
   await two.panel.waitForSelector("[aria-label='call mum']");
   await two.sync();
@@ -42,7 +42,7 @@ test("the list is shared: adding, ticking, rewriting and deleting", async () => 
   await one.sync();
   await two.sync();
   await two.panel.waitForFunction(() => document.querySelectorAll(".note").length === 1);
-  assert.equal(await two.panel.inputValue(".note input[type=text]"), "call mum");
+  assert.equal(await two.panel.inputValue(".note textarea"), "call mum");
 });
 
 test("what Chrome sync loses is written again, and closes nothing", async () => {
@@ -161,8 +161,12 @@ test("a computer with a newer Worktabs is shown, kept, and can be removed", asyn
   assert.deepEqual((await one.state()).unreadable, [id]);
   await one.popup();
   assert.ok(await one.panel.isVisible("#update"));
-  await one.panel.click(".computer.bad");
-  await one.panel.click(".computer.bad");
+  await one.panel.click(".computer.bad"); // leads to where it can be removed
+  const bin = one.panel.locator("#computerList li", { hasText: "Unknown computer" }).locator("button");
+  await bin.click();
+  await one.panel.waitForSelector("#computerList .armed");
+  await one.panel.waitForTimeout(600); // or it would be a double-click
+  await bin.click();
   await until(async () => (await one.state()).error === null, "still unreadable");
 });
 

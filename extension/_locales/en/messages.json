@@ -20,8 +20,11 @@
   "addComputer": {
     "message": "Add computer"
   },
+  "unknown": {
+    "message": "Unknown computer"
+  },
   "search": {
-    "message": "Search"
+    "message": "Search tabs"
   },
   "openAll": {
     "message": "Open all"
@@ -72,7 +75,7 @@
     "message": "Another computer is using a newer version of Worktabs. Please update this one."
   },
   "error_large": {
-    "message": "There are too many tabs to sync. Please close some of them."
+    "message": "There are too many tabs to sync. The limit is about 600 in total. Close some tabs to continue syncing."
   },
   "error_internal": {
     "message": "Something went wrong. Your latest changes may not have been synced."
@@ -119,10 +122,10 @@
     "message": "Click again to delete all synced data"
   },
   "stepSync": {
-    "message": "On the other computer, sign in to Chrome with the same Google Account and turn on sync"
+    "message": "On both computers, sign in to Chrome with the same Google Account and turn on sync for extensions."
   },
   "stepInstall": {
-    "message": "Install Worktabs, enter a name and click Connect"
+    "message": "On the other computer, install Worktabs:"
   },
   "error_wrong": {
     "message": "Incorrect passphrase. Enter the one used by your other computers."
@@ -138,6 +141,9 @@
   },
   "mirroredNote": {
     "message": "All your computers have the same tabs."
+  },
+  "behind": {
+    "message": "“$1” does not have the latest tabs yet. Last synced: $2."
   },
   "mirrorWhat": {
     "message": "All your computers will have the same tabs and windows. Opening or closing a tab on one computer also opens or closes it on the others."
@@ -251,16 +257,22 @@
     "message": "Name, e.g. Office laptop"
   },
   "waitingToBeLetIn": {
-    "message": "Open Worktabs on a computer that is already connected. If it shows the same code, approve this computer."
+    "message": "Open Worktabs on a computer that is already connected. If it shows the same code, approve this computer. The request can take up to a minute to appear."
   },
   "stepLetIn": {
-    "message": "Approve the request, which will appear here"
+    "message": "Approve the request that appears here."
+  },
+  "apartNote": {
+    "message": "Already set up Worktabs on the other computer? Make sure sync is turned on for both. The request then appears automatically."
   },
   "turnedAway": {
     "message": "The request was declined on your other computer."
   },
   "setupTitle": {
     "message": "Set up Worktabs"
+  },
+  "connectTitle": {
+    "message": "Connect this computer"
   },
   "setupIntro": {
     "message": "Keep your open tabs in sync across your computers. Name this computer to get started."
@@ -280,6 +292,9 @@
   "successNote": {
     "message": "Your computers now sync automatically."
   },
+  "pinHint": {
+    "message": "To keep Worktabs in the toolbar, click the Extensions icon and then the pin next to Worktabs."
+  },
   "done": {
     "message": "Done"
   },
@@ -297,9 +312,6 @@
   },
   "closedFeature": {
     "message": "Recently closed tabs"
-  },
-  "searchFeature": {
-    "message": "Search"
   },
   "computers": {
     "message": "Computers"

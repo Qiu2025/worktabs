@@ -20,7 +20,13 @@ form, section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px;
 #success { justify-items: center; text-align: center; }
 #success .primary { width: 100%; }
 
-ol { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
-li { display: flex; gap: 12px; align-items: center; min-height: 26px; counter-increment: step; }
+ol { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+li { display: flex; gap: 12px; min-height: 26px; counter-increment: step; }
 li::before { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--accent); border-radius: 50%; color: var(--accent); font-size: 13px; font-weight: 600; content: counter(step); }
-li .bare { margin: -3px 0 -3px auto; color: var(--accent); }
+li div { display: grid; gap: 8px; justify-items: start; }
+li p { padding-top: 2px; }
+li .secondary { min-height: 36px; }
+a { color: var(--accent); }
+#apart { padding-top: 16px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }
+#pin { color: var(--dim); font-size: 13px; }
+#waiting .busy { color: var(--dim); line-height: 0; }
