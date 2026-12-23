@@ -21,6 +21,8 @@ simulated version of Chrome sync, but it does not have many users yet.
   open an entire window with one click.
 - **Recent tabs first:** the tabs you last viewed on another computer are at the
   top of its list. Press `Alt+W` to open Worktabs.
+- **Search:** start typing in Worktabs to search the open and recently closed
+  tabs of all your computers.
 - **Restore closed tabs:** closed tabs and windows are kept for 30 days,
   and Worktabs offers to restore tabs that Chrome did not reopen after a restart.
   You can close a window to free up memory and restore it later.

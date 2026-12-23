@@ -12,6 +12,7 @@
     <button id="showTabs" type="button" data-t="tabs"></button>
     <button id="showClosed" type="button" data-t="closed"></button>
     <button id="showNotes" type="button" data-t="notes"></button>
+    <button id="showSearch" type="button" class="bare" data-icon="search" data-label="search"></button>
     <a id="update" class="bare" target="_blank" rel="noreferrer" data-icon="download" data-label="update"
        href="https://github.com/Qiu2025/worktabs/releases/latest" hidden></a>
     <a class="bare" href="help.html" target="_blank" data-icon="help" data-label="help"></a>
@@ -60,14 +61,18 @@
           <div id="link"></div>
           <div id="others"></div>
         </div>
-        <label id="find" class="field" data-icon="search" hidden>
-          <input id="search" type="search" data-label="search" autocomplete="off" spellcheck="false">
-        </label>
         <ul id="list"></ul>
       </div>
     </div>
 
     <ul id="closed" hidden></ul>
+
+    <div id="find" hidden>
+      <label class="field" data-icon="search">
+        <input id="search" type="search" data-label="search" autocomplete="off" spellcheck="false">
+      </label>
+      <ul id="results"></ul>
+    </div>
 
     <div id="notes" hidden>
       <form id="add" class="field" data-icon="plus">
@@ -93,7 +98,6 @@
       <div id="features">
         <label><span data-t="closedFeature"></span><input name="closed" type="checkbox"></label>
         <label><span data-t="notesFeature"></span><input name="notes" type="checkbox"></label>
-        <label><span data-t="searchFeature"></span><input name="search" type="checkbox"></label>
       </div>
 
       <div id="spare" hidden>

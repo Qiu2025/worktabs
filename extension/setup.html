@@ -32,6 +32,7 @@
 
     <section id="waiting" hidden>
       <output id="code"></output>
+      <span class="busy" data-icon="sync"></span>
       <p data-t="waitingToBeLetIn"></p>
       <button id="usePassphrase" type="button" class="secondary" data-t="usePassphrase"></button>
     </section>
@@ -41,15 +42,17 @@
 
     <section id="success" role="status" hidden>
       <p data-t="successNote"></p>
+      <p id="pin" data-t="pinHint" hidden></p>
       <button id="done" type="button" class="primary" data-t="done"></button>
     </section>
 
     <section id="connected" hidden>
       <ol>
-        <li><span data-t="stepSync"></span><button id="syncSettings" type="button" class="bare" data-icon="external" data-label="syncSettings"></button></li>
-        <li data-t="stepInstall"></li>
-        <li data-t="stepLetIn"></li>
+        <li><div><p data-t="stepSync"></p><button id="syncSettings" type="button" class="secondary" data-t="syncSettings"></button></div></li>
+        <li><div><p data-t="stepInstall"></p><a href="https://github.com/Qiu2025/worktabs" target="_blank" rel="noreferrer">github.com/Qiu2025/worktabs</a></div></li>
+        <li><p data-t="stepLetIn"></p></li>
       </ol>
+      <p id="apart" data-t="apartNote" hidden></p>
     </section>
   </main>
 </body>
