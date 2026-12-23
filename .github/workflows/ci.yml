@@ -32,9 +32,9 @@ jobs:
             echo "::error::Use 'type(scope): summary', lower case, no full stop, at most 72 characters."
             exit 1
           fi
-      # The description becomes the commit on main, and GitHub credits the author
-      # of every commit in the pull request as a co-author. The footer that Claude
-      # Code adds to the description cannot be turned off, so it is let through.
+      # The description becomes the squash commit message, and GitHub credits every
+      # commit author as a co-author. The footer that Claude Code appends to the
+      # description cannot be disabled, so it is allowed.
       - name: No attribution to AI tools
         if: github.event.pull_request.user.login == 'sqiu-bot'
         env:

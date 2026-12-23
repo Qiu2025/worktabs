@@ -10,8 +10,8 @@ npm ci --prefix tests   # once
 scripts/check.sh        # everything CI runs; `git add` new files first
 ```
 
-The browser tests run separate profiles against a small imitation of Chrome sync,
-which does not prove that syncing works with the real one.
+The browser tests run separate profiles against a small mock of Chrome sync,
+which does not verify behaviour against the real service.
 `SCREENSHOTS=<folder>` makes them save pictures of the interface. Test files run
 side by side; keep them independent. Test syncing with at least two profiles,
 including offline, conflicting and failed syncs.
@@ -51,9 +51,9 @@ including offline, conflicting and failed syncs.
   a problem or a removal.
 - A button with text is `primary` for the main action and `secondary` for any
   other; one with only an icon is `bare` and has a label.
-- Rows look the same in every list, and keep no room for hidden buttons.
-- Removing something asks for a second press in place, not in a dialog. What can
-  be undone does not ask.
+- Rows look the same in every list. Do not reserve space for hidden buttons.
+- Confirm destructive actions inline with a second click, not in a dialog.
+  Reversible actions need no confirmation.
 - Optional features are off by default unless most people will use them.
 - Support light and dark mode, keyboard use and reduced motion, with one computer
   or many, and hundreds of tabs.
@@ -68,8 +68,8 @@ including offline, conflicting and failed syncs.
 - Pull request titles follow Conventional Commits, at most 72 characters, with an
   optional scope: `ui`, `sync` or `storage` (where synced data is kept).
 - Squash-merge with the pull request title and description as the message,
-  without any footer that a tool added. Commits carry no attribution to AI tools;
-  CI checks this for the maintainer's bot.
+  excluding any tool-generated footer. Do not credit AI tools in commits; CI
+  enforces this for the maintainer's bot account.
 - Pull requests from other people wait for the maintainer's decision.
 - Merging a new version in `extension/manifest.json` publishes a release. Use
   three numbers, follow SemVer, and never edit or replace a release.
@@ -80,10 +80,10 @@ including offline, conflicting and failed syncs.
 
 ## Decisions
 
-Choices already made, with the reason. Do not reopen one without a new reason.
+Settled decisions and their rationale. Do not revisit them without new information.
 
-- Data is kept in Chrome sync, not in a GitHub gist: a token that can write gists
-  reaches every gist of the account, while Chrome sync needs no token or other
-  account.
+- Data is kept in Chrome sync, not in a GitHub gist: a gist token grants
+  access to every gist in the account, whereas Chrome sync requires no token or
+  additional account.
 - The interface is in English only, until the maintainer asks for another
-  language: its text still changes often, and every change had to be made twice.
+  language: the copy still changes often, which makes translations costly to maintain.
