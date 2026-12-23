@@ -78,6 +78,15 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 .note button { margin-top: 1px; }
 .note .bare { opacity: 0; }
 .note:hover .bare, .note:focus-within .bare { opacity: 1; }
+.file .tab { flex: 1; min-width: 0; padding: 0 8px 0 0; }
+.file .tab .icon { width: 17px; height: 17px; color: var(--dim); }
+.file .tab:hover { background: none; }
+.file .tab small { max-width: none; }
+.file { flex-wrap: wrap; }
+.file p { width: 100%; padding: 0 8px 8px 27px; font-size: 12px; }
+.file .bad, .file .bad .icon { color: var(--bad); }
+#transfers { flex: none; max-height: 200px; padding: 0 8px; overflow-y: auto; scrollbar-width: thin; }
+.dropping #notes { outline: 2px dashed var(--accent); outline-offset: -6px; }
 .note.done textarea { color: var(--dim); text-decoration: line-through; }
 
 #options { gap: 8px; padding: 14px 16px 16px; overflow-y: auto; scrollbar-width: thin; }
@@ -93,6 +102,7 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 #features label { display: flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 8px; cursor: pointer; }
 #features label:hover { background: var(--soft); }
 #features span { flex: 1; }
+#features p { padding: 0 12px; color: var(--dim); font-size: 12px; }
 #features input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
 #options .field { gap: 8px; padding-right: 4px; }
 #passphrase { font-size: 13px; }

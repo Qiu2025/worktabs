@@ -1,8 +1,10 @@
+import { MOST_BYTES } from "./drive.js";
 import { icon } from "./icons.js";
 import { editNote, listNotes } from "./notes.js";
+import { putFile } from "./outbox.js";
 import { addedBox, addedComputer, requestBoxes, waitingBox } from "./pairing.js";
 import {
-  ago, ask, draw, element, errorText, iconButton, isArmed, label, matchVersions, prepare, pressTwice, redraw, t,
+  ago, ask, draw, element, errorText, iconButton, isArmed, label, matchVersions, prepare, pressTwice, redraw, sizeOf, t,
 } from "./ui.js";
 import { isNewer } from "./update.js";
 import { describeTab, faviconUrl, isSyncable } from "./urls.js";
@@ -15,7 +17,7 @@ const BUTTONS = [["showTabs", "tabs"], ["showClosed", "closed"], ["showNotes", "
 const $ = (id) => document.getElementById(id);
 
 // What can be switched off in the settings, for this computer only.
-const FEATURES = { closed: true, notes: true };
+const FEATURES = { closed: true, notes: true, files: false };
 
 let account, state, update, joining, features;
 let chosen = null; // the computer whose tabs are listed
@@ -25,6 +27,7 @@ let view = "tabs"; // or "closed", "notes", "search" or "settings"
 let wanted = null; // the mode just chosen, until it is stored
 let wasSame = null;
 let actionError = null;
+let jobs = []; // files being sent or received; see transfers.js
 
 const fail = (error) => {
   actionError = error;
@@ -315,7 +318,7 @@ function removeNote(id) {
 }
 
 function undoRemove() {
-  for (const [id, { text, url, done, at }] of removed) changeNote(id, { text, url, done, at });
+  for (const [id, { text, url, file, done, at }] of removed) changeNote(id, { text, url, file, done, at });
   setRemoved([]);
 }
 
@@ -326,7 +329,64 @@ function pageButton({ url }, text, onclick) {
   return button;
 }
 
-function noteRow([id, { text, url, done }]) {
+// Has the user allow access to Google Drive. That opens a window, which closes
+// this popup; the background goes on, and with `get` it receives that file then.
+async function useDrive(get) {
+  const allowed = await chrome.permissions.request({ permissions: ["identity", "offscreen"] });
+  return allowed && act("useDrive", { get });
+}
+
+async function sendFiles(files) {
+  if (!files.length) return;
+  show("notes");
+  actionError = null;
+  $("attach").disabled = true;
+  try {
+    for (const file of files) {
+      if (file.size > MOST_BYTES) throw new Error(t("fileBig"));
+      // A folder looks like a file until it is read.
+      await putFile({ id: crypto.randomUUID(), name: file.name, blob: file, at: Date.now() })
+        .catch(() => { throw new Error(t("fileRead")); });
+    }
+  } catch (error) {
+    fail(error);
+  }
+  $("attach").disabled = false;
+  await ask("sendFiles").catch(fail);
+  render();
+}
+
+function fileRow({ id, name, size, job, onOpen, onRemove, removeText }) {
+  const running = job && ["waiting", "active"].includes(job.state);
+  const failed = job?.state === "failed";
+  const text = failed ? t("retry") : job?.state === "done" ? t("saved")
+    : running ? `${Math.floor(100 * job.done / (size || 1))}%` : sizeOf(size);
+  const button = element("button", { type: "button", className: "tab", title: name, onclick: onOpen },
+    icon(failed ? "alert" : running ? "sync" : job?.state === "done" ? "check" : "file"),
+    element("span", { textContent: name }), element("small", { textContent: text }));
+  button.classList.toggle("bad", failed);
+  button.classList.toggle("busy", Boolean(running));
+  return element("li", { className: "note file" }, button,
+    iconButton(running ? "close" : "trash", removeText, onRemove),
+    ...(failed ? [element("p", { className: "bad", textContent: errorText(job.error) })] : []));
+}
+
+const jobRow = (job) => fileRow({
+  ...job, job, onOpen: () => job.state === "failed" && act("sendFiles"),
+  removeText: t("cancel"), onRemove: () => act("cancelFile", { id: job.id }),
+});
+
+function noteRow([id, { text, url, file, done }]) {
+  const job = jobs.find((one) => one.id === id);
+  if (file) {
+    const running = ["waiting", "active"].includes(job?.state);
+    return fileRow({
+      name: text, size: file.size, job,
+      onOpen: () => !running && (features.files ? act("getFile", { id }) : useDrive(id)),
+      removeText: t(running ? "cancel" : "removeNote"),
+      onRemove: () => (running ? act("cancelFile", { id }) : removeNote(id)),
+    });
+  }
   const box = element("input", {
     type: "checkbox", checked: done, onchange: () => changeNote(id, { done: box.checked }),
   });
@@ -350,11 +410,14 @@ function renderNotes() {
   const one = removed.length === 1;
   $("removed").hidden = !removed.length;
   $("removed").querySelector("span").textContent = t(one ? "removedOne" : "removedMany", removed.length);
+  $("attach").hidden = !features.files;
+  const sending = jobs.filter(({ kind }) => kind === "send");
+  draw("transfers", sending.map(({ id }) => id), sending.map(jobRow));
   const notes = listNotes(currentNotes());
   // Do not pull a line away from under someone who is writing in it.
   if (document.activeElement.matches("#noteList textarea")) return;
   const { scrollTop } = $("noteList");
-  draw("noteList", notes.map(([id, { url }]) => [id, url]), notes.map(noteRow));
+  draw("noteList", notes.map(([id, { url, file }]) => [id, url, file]), notes.map(noteRow));
   $("noteList").scrollTop = scrollTop;
 }
 
@@ -450,6 +513,7 @@ function render() {
 async function load() {
   const stored = await chrome.storage.local.get(["account", "state", "update", "joining", "features"]);
   if (!stored.account) return; // not set up, or just disconnected
+  ({ jobs = [] } = await chrome.storage.session.get("jobs"));
   ({ account, update, joining } = stored);
   features = { ...FEATURES, ...stored.features };
   // An older version may have left a state without these.
@@ -491,6 +555,10 @@ if (!account) {
   $("lostYes").onclick = () => act("reopen", { ids: lostTabs().map(([id]) => id) });
   $("lostNo").onclick = () => act("dismissLost");
   $("features").onchange = ({ target }) => {
+    if (target.name === "files" && target.checked) {
+      target.checked = false; // until Google agreed
+      return useDrive();
+    }
     features[target.name] = target.checked;
     chrome.storage.local.set({ features });
     render();
@@ -545,6 +613,25 @@ if (!account) {
   $("disconnect").onclick = (event) => pressTwice(event, "disconnect", render, disconnect);
   $("noteList").addEventListener("focusout", () => setTimeout(render));
   $("undo").onclick = undoRemove;
+  $("attach").onclick = () => $("chosen").click();
+  $("chosen").onchange = async () => {
+    await sendFiles([...$("chosen").files]);
+    $("chosen").value = "";
+  };
+  addEventListener("paste", (event) => {
+    if (!features.files || !event.clipboardData.files.length) return;
+    event.preventDefault();
+    sendFiles([...event.clipboardData.files]);
+  });
+  for (const type of ["dragover", "dragleave", "drop"]) {
+    addEventListener(type, (event) => {
+      if (!features.files || !event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      if (type === "dragover" && view !== "notes") show("notes");
+      document.body.classList.toggle("dropping", type === "dragover");
+      if (type === "drop") sendFiles([...event.dataTransfer.files]);
+    });
+  }
   $("add").onsubmit = (event) => {
     event.preventDefault();
     const text = $("newNote").value;

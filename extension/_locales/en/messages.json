@@ -351,5 +351,47 @@
   },
   "answerUpdate": {
     "message": "Worktabs does not update itself. It checks GitHub once a day and shows a download icon when a new version is available. To install it, follow the steps on the project page. The check does not send your tabs or any other personal data."
+  },
+  "filesFeature": {
+    "message": "Files (Google Drive)"
+  },
+  "filesNote": {
+    "message": "Send files up to 1 GB to your other computers. They are encrypted, stored in your Google Drive and deleted after 7 days."
+  },
+  "attach": {
+    "message": "Attach files"
+  },
+  "retry": {
+    "message": "Try again"
+  },
+  "saved": {
+    "message": "Saved"
+  },
+  "error_driveAuth": {
+    "message": "Worktabs could not access your Google Drive. Make sure you are signed in to Chrome and allow access when asked."
+  },
+  "error_driveOffline": {
+    "message": "Google Drive cannot be reached. Worktabs will try again automatically."
+  },
+  "error_driveFull": {
+    "message": "Your Google Drive is full."
+  },
+  "error_driveGone": {
+    "message": "This file is no longer available. Files are deleted after 7 days."
+  },
+  "error_driveDamaged": {
+    "message": "This file is damaged and cannot be opened."
+  },
+  "fileBig": {
+    "message": "Files can be up to 1 GB."
+  },
+  "fileRead": {
+    "message": "This file could not be read. Folders cannot be sent."
+  },
+  "askFiles": {
+    "message": "How can I send files to another computer?"
+  },
+  "answerFiles": {
+    "message": "Turn on Files in the settings and allow access to your Google Drive. In Notes, click the paper clip, or paste or drop a file. On the other computer, click the file to download it. Both computers must be signed in to the same Google Account. Files are encrypted and deleted after 7 days. Worktabs cannot see the other files in your Google Drive."
   }
 }

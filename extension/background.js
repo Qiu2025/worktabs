@@ -1,8 +1,8 @@
 import { keepClosed, windowOf } from "./closed.js";
 import * as cloud from "./cloud.js";
-import { SyncError } from "./cloud.js";
 import { checkProof, decrypt, deriveKey, encrypt, makeProof, newPair, newSalt, padding } from "./crypto.js";
 import { codeOf, findDoor, makeAsk, makeDoor, makeLet, openDoor, readAsk, readLet } from "./door.js";
+import { SyncError } from "./errors.js";
 import { compose, fillIn, parse } from "./files.js";
 import { editNote, mergeNotes } from "./notes.js";
 import { arrange, moves, sorted, wasMoved } from "./order.js";
@@ -11,6 +11,7 @@ import { generate, isGenerated } from "./passphrase.js";
 import {
   change, close, KEEP_CLOSED_MS, mendTimes, merge, observe, plan, relink, relinkByPlace, remember, windowNamed,
 } from "./shared.js";
+import { deleteAll, forgetTransfers, resumeTransfers, sweep, transferRequests, trashFile } from "./transfers.js";
 import { checkForUpdate, VERSION } from "./update.js";
 import { describeTab, isSyncable, readWaitingUrl, waitingUrl } from "./urls.js";
 
@@ -809,6 +810,7 @@ chrome.tabs.onReplaced.addListener(async (added, removed) => {
 chrome.alarms.onAlarm.addListener(() => {
   sync();
   checkForUpdate();
+  tendFiles().catch(console.warn);
 });
 
 chrome.runtime.onStartup.addListener(async () => {
@@ -830,6 +832,20 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   }
   await showBadge();
 })();
+
+// Files in Google Drive are only on their way: they are deleted after a while,
+// and their notes with them.
+async function tendFiles() {
+  await resumeTransfers();
+  const deleted = await sweep();
+  if (!deleted.length) return;
+  await withState((state) => {
+    for (const [id, { file }] of Object.entries(state.notes)) {
+      if (file && deleted.includes(file.id)) editNote(state.notes, id, { text: "" }, Date.now());
+    }
+  });
+  syncSoon();
+}
 
 // ---- Requests from the popup and the setup page ----
 
@@ -859,6 +875,7 @@ async function forgetAccount() {
   await loadWaiting();
   await whileJoining(async () => {
     await stopAsking();
+    await forgetTransfers();
     queue = queue.then(() => chrome.storage.local.clear());
     await queue;
   });
@@ -945,7 +962,9 @@ const requests = {
     const { files, gone } = await cloud.read();
     const left = await Promise.all(Object.keys(files).map(async (id) =>
       !(await isGone(account.key, id, gone[id]))));
-    if (!left.some(Boolean)) await cloud.clear();
+    if (left.some(Boolean)) return;
+    await cloud.clear();
+    await deleteAll().catch(console.warn);
   },
 
   // For a forgotten passphrase. The other computers then have to be let in again.
@@ -963,9 +982,14 @@ const requests = {
     return sync(true);
   },
 
-  async note({ id, text, url, done, at }) {
+  async note({ id, text, url, file, done, at }) {
     if (url !== undefined && !isSyncable(url)) throw new SyncError("internal");
-    await withState((state) => editNote(state.notes, id, { text, url, done, at }, Date.now()));
+    await withState(async (state) => {
+      const before = state.notes[id]?.file;
+      editNote(state.notes, id, { text, url, file, done, at }, Date.now());
+      const after = state.notes[id]?.file;
+      if (before?.id !== after?.id) await trashFile((after || before).id, !after);
+    });
     syncSoon(DONE_MS);
   },
 
@@ -1045,6 +1069,14 @@ const requests = {
     await sync(true);
   },
 };
+
+Object.assign(requests, transferRequests({
+  noteOf: (id) => withState((state) => state.notes[id]),
+  async addNote(id, text, file) {
+    await withState((state) => editNote(state.notes, id, { text, file }, Date.now()));
+    syncSoon(DONE_MS);
+  },
+}));
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || !Object.hasOwn(requests, message.type)) return;

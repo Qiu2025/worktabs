@@ -9,7 +9,7 @@
 // That a tab was closed is told until all computers have heard it, and for a day
 // at least, as one that is not known yet may have read of the open tab. Each
 // file says in `seen` which version of the others it knows.
-import { SyncError } from "./cloud.js";
+import { SyncError } from "./errors.js";
 import { asText, change, isTime } from "./shared.js";
 import { isSyncable } from "./urls.js";
 

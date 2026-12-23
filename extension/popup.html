@@ -77,7 +77,10 @@
     <div id="notes" hidden>
       <form id="add" class="field" data-icon="plus">
         <input id="newNote" maxlength="2000" autocomplete="off" data-label="newNote">
+        <button id="attach" type="button" class="bare" data-icon="attach" data-label="attach" hidden></button>
+        <input id="chosen" type="file" multiple hidden>
       </form>
+      <ul id="transfers"></ul>
       <ul id="noteList"></ul>
       <div id="removed" role="status" hidden>
         <span></span>
@@ -98,6 +101,8 @@
       <div id="features">
         <label><span data-t="closedFeature"></span><input name="closed" type="checkbox"></label>
         <label><span data-t="notesFeature"></span><input name="notes" type="checkbox"></label>
+        <label><span data-t="filesFeature"></span><input name="files" type="checkbox"></label>
+        <p data-t="filesNote"></p>
       </div>
 
       <div id="spare" hidden>

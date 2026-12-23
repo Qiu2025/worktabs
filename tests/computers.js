@@ -1,5 +1,5 @@
-// Two browser profiles stand in for two computers. The only difference from the
-// extension that ships is the address it asks for new versions.
+// Two browser profiles stand in for two computers. The only differences from the
+// extension that ships are the addresses of GitHub and Google Drive.
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -210,11 +210,12 @@ export function useTwoComputers(prepare) {
     web = await startServer();
     cloud = new Cloud();
     cpSync(fileURLToPath(new URL("../extension", import.meta.url)), extension, { recursive: true });
-    for (const file of ["manifest.json", "update.js"]) {
+    for (const [file, host] of [["manifest.json", "https://api.github.com"], ["update.js", "https://api.github.com"],
+      ["manifest.json", "https://www.googleapis.com;"], ["drive.js", "https://www.googleapis.com"]]) {
       const path = join(extension, file);
       const text = readFileSync(path, "utf8");
-      assert.ok(text.includes("https://api.github.com"));
-      writeFileSync(path, text.replaceAll("https://api.github.com", web.origin));
+      assert.ok(text.includes(host));
+      writeFileSync(path, text.replaceAll(host, web.origin + (host.endsWith(";") ? ";" : "")));
     }
     one = new Computer("Desktop");
     two = new Computer("Laptop");

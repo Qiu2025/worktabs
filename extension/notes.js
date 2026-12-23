@@ -1,19 +1,23 @@
-// One list for all computers. `notes` maps an id to { text, url?, done, at, t }
-// or, once deleted, { gone, t }. With `url` it stands for a page. The
-// latest `t` wins, as for shared tabs.
+// One list for all computers. `notes` maps an id to { text, url?, file?, done, at,
+// t } or, once deleted, { gone, t }. With `url` it stands for a page, with `file`
+// for a file in Google Drive: { id, key, size }, see drive.js. The latest `t`
+// wins, as for shared tabs.
 import { asText, isTime, KEEP_CLOSED_MS } from "./shared.js";
 
 const LONGEST = 2_000;
 
-const make = ({ text, url, done, at, t }) => ({
-  text: text.slice(0, LONGEST), ...(url && { url }), done: Boolean(done), at: Math.min(at, t), t,
+const make = ({ text, url, file, done, at, t }) => ({
+  text: text.slice(0, LONGEST), ...(url && { url }), ...(file && { file }), done: Boolean(done), at: Math.min(at, t), t,
 });
+
+const cleanFile = ({ id, key, size } = {}) =>
+  /^[\w-]{5,200}$/.test(id) && /^[A-Za-z0-9+/]{43}=$/.test(key) && Number.isSafeInteger(size) && size >= 0 && { id, key, size };
 
 function clean(note, isSyncable, now) {
   if (!note || !isTime(note.t, now)) return null;
   if (note.gone) return { gone: true, t: note.t };
   if (typeof note.text !== "string" || !Number.isFinite(note.at)) return null;
-  return make({ ...note, url: isSyncable(note.url) && note.url });
+  return make({ ...note, url: isSyncable(note.url) && note.url, file: cleanFile(note.file || undefined) });
 }
 
 export function mergeNotes(notes, copies, now, isSyncable) {
@@ -24,6 +28,10 @@ export function mergeNotes(notes, copies, now, isSyncable) {
       if (!note) continue;
       if (!note.gone) kept.add(id);
       const mine = Object.hasOwn(notes, id) ? notes[id] : null;
+      // An older version drops what it does not know, but a file stays one.
+      const file = note.file || mine?.file;
+      if (file && !note.gone) note.file = file;
+      if (mine && file && !mine.gone) mine.file = file;
       if (!mine || note.t > mine.t ||
           (note.t === mine.t && asText(note) > asText(mine))) notes[id] = note;
     }
@@ -34,11 +42,12 @@ export function mergeNotes(notes, copies, now, isSyncable) {
 }
 
 // Leaving the text empty deletes the note.
-export function editNote(notes, id, { text, url, done, at }, now) {
+export function editNote(notes, id, { text, url, file, done, at }, now) {
   const before = Object.hasOwn(notes, id) && !notes[id].gone ? notes[id] : null;
   const note = { text: "", done: false, at: at ?? now, ...before };
   if (text !== undefined) note.text = String(text).trim();
   if (url !== undefined) note.url = url;
+  if (file !== undefined) note.file = file;
   if (done !== undefined) note.done = Boolean(done);
   note.t = Math.max(now, (notes[id]?.t ?? 0) + 1);
   if (note.text) notes[id] = make(note);
