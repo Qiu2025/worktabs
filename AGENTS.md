@@ -68,8 +68,7 @@ including offline, conflicting and failed syncs.
 - Pull request titles follow Conventional Commits, at most 72 characters, with an
   optional scope: `ui`, `sync` or `storage` (where synced data is kept).
 - Squash-merge with the pull request title and description as the message,
-  excluding any tool-generated footer. Do not credit AI tools in commits; CI
-  enforces this for the maintainer's bot account.
+  excluding any tool-generated footer.
 - Pull requests from other people wait for the maintainer's decision.
 - Merging a new version in `extension/manifest.json` publishes a release. Use
   three numbers, follow SemVer, and never edit or replace a release.

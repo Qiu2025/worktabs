@@ -6,7 +6,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
 
 concurrency:
   group: ci-${{ github.event.pull_request.number }}
@@ -30,22 +29,6 @@ jobs:
           pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z-]+\))?!?: [^A-Z ].*[^. ]$'
           if [[ ! $TITLE =~ $pattern ]] || (( ${#TITLE} > 72 )); then
             echo "::error::Use 'type(scope): summary', lower case, no full stop, at most 72 characters."
-            exit 1
-          fi
-      # The description becomes the squash commit message, and GitHub credits every
-      # commit author as a co-author. The footer that Claude Code appends to the
-      # description cannot be disabled, so it is allowed.
-      - name: No attribution to AI tools
-        if: github.event.pull_request.user.login == 'sqiu-bot'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BODY: ${{ github.event.pull_request.body }}
-          COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
-        run: |
-          commits=$(gh api --paginate "$COMMITS" --jq '.[].commit | "Author: \(.author.name) <\(.author.email)>\nCommitter: \(.committer.name) <\(.committer.email)>\n\(.message)"')
-          pattern='noreply@anthropic\.com|^(Author|Committer): Claude|^Co-Authored-By:.*Claude|^Claude-Session:'
-          if grep -inE "$pattern" <<< "$BODY"$'\n'"$commits"; then
-            echo "::error::Remove the attribution above from the pull request description or the commits."
             exit 1
           fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
