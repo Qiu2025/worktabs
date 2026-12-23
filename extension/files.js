@@ -14,16 +14,16 @@ import { asText, change, isTime } from "./shared.js";
 import { isSyncable } from "./urls.js";
 
 const FORMAT = 2; // version 1 did not store which window a tab is in
-const RECENT = 50; // how many of the most recently used tabs to list
-const MOST_CLOSED = 1_000;
-const TELL_MS = 24 * 60 * 60 * 1000;
+const MAX_RECENT = 50; // how many of the most recently used tabs to list
+const MAX_CLOSED = 1_000;
+const ANNOUNCE_MS = 24 * 60 * 60 * 1000;
 const LAST_USED_MS = 2 * 60 * 1000;
 
 const own = (object, key) => (object && Object.hasOwn(object, key) ? object[key] : undefined);
-const alike = (a, b) => a?.t === b.t && ((a.closed && b.closed) || asText(a) === asText(b));
+const isSame = (a, b) => a?.t === b.t && ((a.closed && b.closed) || asText(a) === asText(b));
 
 // Whether this computer has to write an entry that other files may contain too.
-const keeps = (held, holders, me) => !holders.length || (held && holders.every((id) => id > me));
+const mustWrite = (held, holders, me) => !holders.length || (held && holders.every((id) => id > me));
 
 // Selects this computer's part of `all`. `held` maps the entries in its last file to
 // their `t`.
@@ -31,8 +31,8 @@ function part({ all, files, held, me }) {
   const mine = [];
   const theirs = {};
   for (const [id, entry] of Object.entries(all)) {
-    const holders = files.filter((file) => alike(own(file.entries, id), entry)).map((file) => file.id);
-    if (keeps(own(held, id) === entry.t, holders, me)) mine.push([id, entry]);
+    const holders = files.filter((file) => isSame(own(file.entries, id), entry)).map((file) => file.id);
+    if (mustWrite(own(held, id) === entry.t, holders, me)) mine.push([id, entry]);
     else theirs[id] = holders[0];
   }
   return { mine, theirs };
@@ -43,7 +43,7 @@ function part({ all, files, held, me }) {
 //   at    when this computer's file started announcing it
 //   by    the computer whose file last announced it
 //   done  all computers know, so it is no longer announced
-function untold(tombs, [id, entry], files, me, at) {
+function needsAnnouncing(tombs, [id, entry], files, me, at) {
   let tomb = own(tombs, id);
   if (tomb?.t !== entry.t) tomb = tombs[id] = { t: entry.t };
   // Another computer still lists it as open.
@@ -57,14 +57,14 @@ function untold(tombs, [id, entry], files, me, at) {
   if (tomb.done) return false;
   delete tomb.by;
   tomb.at ??= at;
-  tomb.done = at - tomb.at >= TELL_MS && files.every((file) => file.seen[me] >= tomb.at);
+  tomb.done = at - tomb.at >= ANNOUNCE_MS && files.every((file) => file.seen[me] >= tomb.at);
   return !tomb.done;
 }
 
 // If a computer lists a tab as open although all computers knew it was closed, it
 // joined later with the same page open and never heard about the closing. The user
 // didn't close that page, so keep it.
-function keepLateJoiners({ shared, tombs }, files, now) {
+function reopenForLateJoiners({ shared, tombs }, files, now) {
   for (const [id, { t, done }] of Object.entries(tombs)) {
     const entry = own(shared, id);
     if (!done || !entry?.closed || entry.t !== t) continue;
@@ -89,7 +89,7 @@ export function compose(state, { computerId: me, name }, now) {
   const files = everyone.filter(([, other]) => same && other.mode.t === state.mode.t)
     .map(([id, { sentAt, seen, shared, order }]) => ({ id, sentAt, seen, entries: shared, order }));
 
-  keepLateJoiners(state, files, now);
+  reopenForLateJoiners(state, files, now);
   const shared = part({ all: same ? state.shared : {}, files, held: before.shared, me });
   const tombs = {};
   for (const [id, tomb] of Object.entries(state.tombs)) {
@@ -100,8 +100,8 @@ export function compose(state, { computerId: me, name }, now) {
   }
   state.tombs = tombs;
   const open = shared.mine.filter(([, entry]) => !entry.closed);
-  const closed = shared.mine.filter((item) => item[1].closed && untold(tombs, item, files, me, at))
-    .sort(([, a], [, b]) => b.t - a.t).slice(0, MOST_CLOSED);
+  const closed = shared.mine.filter((item) => item[1].closed && needsAnnouncing(tombs, item, files, me, at))
+    .sort(([, a], [, b]) => b.t - a.t).slice(0, MAX_CLOSED);
   const notes = part({
     all: state.notes, held: before.notes, me,
     files: everyone.map(([id, other]) => ({ id, entries: other.notes })),
@@ -118,12 +118,12 @@ export function compose(state, { computerId: me, name }, now) {
     seen: Object.fromEntries(files.map((file) => [file.id, file.sentAt])),
     tabs: same ? [] : state.tabs.map((tab) =>
       [tab.url, tab.title, rank.get(tab), tab.pinned ? 1 : 0, windows.indexOf(tab.win) + 1]),
-    recent: same ? byUse.slice(0, RECENT).map((tab) => tab.id).filter(Boolean) : [],
+    recent: same ? byUse.slice(0, MAX_RECENT).map((tab) => tab.id).filter(Boolean) : [],
     shared: [
       ...open.map(([id, { t, url, title, pinned, win }]) => [id, t, url, title, pinned ? 1 : 0, win]),
       ...closed.map(([id, { t }]) => [id, t]),
     ],
-    order: same && order.ids.length && keeps(before.order === order.t, ordering, me) ? order : null,
+    order: same && order.ids.length && mustWrite(before.order === order.t, ordering, me) ? order : null,
     notes,
   };
 
@@ -142,17 +142,17 @@ export function compose(state, { computerId: me, name }, now) {
   ]);
   const last = byUse[0]?.url;
   const heard = closings(files);
-  const telling = closed.some(([id, { t }]) => own(before.shared, id) !== t);
-  const hearing = Object.entries(heard).some(([id, list]) => {
+  const announcing = closed.some(([id, { t }]) => own(before.shared, id) !== t);
+  const hasNewClosings = Object.entries(heard).some(([id, list]) => {
     const known = new Set(own(before.heard, id));
     return list.some((closing) => !known.has(closing));
   });
-  if (digest === before.digest && !telling && !hearing &&
+  if (digest === before.digest && !announcing && !hasNewClosings &&
       (last === before.last || Math.abs(now - before.at) < LAST_USED_MS)) return null;
   const times = (items) => Object.fromEntries(items.map(([id, { t }]) => [id, t]));
   return {
     data,
-    urgent: urgent !== before.urgent || telling,
+    urgent: urgent !== before.urgent || announcing,
     sent: {
       digest, urgent, last, heard, at, shared: times([...open, ...closed]), notes: times(notes),
       order: data.order ? order.t : null,

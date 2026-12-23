@@ -1,7 +1,7 @@
 import { keepClosed, windowOf } from "./closed.js";
 import * as cloud from "./cloud.js";
 import { checkProof, decrypt, deriveKey, encrypt, makeProof, newPair, newSalt, padding } from "./crypto.js";
-import { codeOf, findDoor, makeAsk, makeDoor, makeLet, openDoor, readAsk, readLet } from "./door.js";
+import { codeOf, findDoor, makeDoor, makeReply, makeRequest, openDoor, readReply, readRequest } from "./door.js";
 import { SyncError } from "./errors.js";
 import { compose, fillIn, parse } from "./files.js";
 import { editNote, mergeNotes } from "./notes.js";
@@ -9,27 +9,27 @@ import { arrange, movedWindows, moves, sorted } from "./order.js";
 import { spacing, spend } from "./pace.js";
 import { generate, isGenerated } from "./passphrase.js";
 import {
-  change, close, KEEP_CLOSED_MS, mendTimes, merge, observe, plan, relink, relinkByPlace, remember, windowNamed,
+  change, close, fixTimes, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPosition, remember, windowNamed,
 } from "./shared.js";
 import { deleteAll, forgetTransfers, resumeTransfers, sweep, transferRequests, trashFile } from "./transfers.js";
 import { checkForUpdate, VERSION } from "./update.js";
 import { describeTab, isSyncable, readWaitingUrl, waitingUrl } from "./urls.js";
 
 const EVENT_DELAY_MS = 1_000; // let redirects and bursts of tabs settle
-const DONE_MS = 200; // for events that need no settling
-const ARRIVAL_MS = 200; // let changes that arrive together be handled together
+const SHORT_DELAY_MS = 200; // for events that need no settling
+const INCOMING_DELAY_MS = 200; // let changes that arrive together be handled together
 const START_DELAY_MS = 5_000; // let the browser restore its own tabs first
 const STUCK_MS = 15_000; // a page still loading after this long may never finish
 const RELINK_MS = 500; // how often to look for restored tabs during the start delay
 const QUIT_DELAY_MS = 10_000; // tells closing a window apart from quitting the browser
 const CLOSE_WAIT_MS = 2_000; // for pages that ask the user before closing
-const LOADS_AT_ONCE = 4;
+const PARALLEL_LOADS = 4;
 const LOAD_WAIT_MS = 5_000; // per tab
 const AWAY_SECONDS = 60; // the user counts as away after this long without input
-const KEPT_CLOSED = 500;
-const KEPT_GONE = 20; // removal notices for computers that haven't read theirs yet
-const ASK_MS = 24 * 60 * 60 * 1000; // join requests expire after this
-const MOST_ASKING = 5;
+const MAX_CLOSED = 500;
+const MAX_NOTICES = 20; // removal notices for computers that haven't read theirs yet
+const REQUEST_EXPIRY_MS = 24 * 60 * 60 * 1000; // join requests expire after this
+const MAX_REQUESTS = 5;
 
 // Kept in chrome.storage.local:
 //   account  { key, index, computerId, name, passphrase }; the passphrase is only
@@ -96,18 +96,18 @@ async function currentSession() {
 }
 
 // Tabs the user has viewed since the last sync.
-const touched = new Set();
+const viewed = new Set();
 
 // The last known contents of each tab in a normal window. If a tab is closed before
 // it was ever synced, the browser only reports its id.
-const lastShown = new Map();
+const lastKnown = new Map();
 
 // Tabs whose close event has arrived but is still waiting for the lock. Maps the tab
 // id to whether its whole window was closed.
-const closedNow = new Map();
+const closingTabs = new Map();
 
 // The same for tabs whose id changed, for example because the browser unloaded them.
-const replacedNow = new Map();
+const replacedTabs = new Map();
 
 function follow(links, removed, added) {
   if (!links[removed]) return;
@@ -148,7 +148,7 @@ async function reconcile(state) {
   for (const tab of tabs) tab.active &&= tab.windowId === front;
   const now = Date.now();
   state.restored ??= tabs.map((tab) => tab.id);
-  settle(state, tabs, now);
+  markStuckTabs(state, tabs, now);
 
   const wait = session.readyAt - now;
   if (wait > 0 && wait <= START_DELAY_MS) {
@@ -157,7 +157,7 @@ async function reconcile(state) {
     return false;
   }
 
-  mendTimes(state, now);
+  fixTimes(state, now);
   for (const other of Object.values(state.others)) {
     if (other.mode.t > state.mode.t) setMode(state, other.mode);
   }
@@ -170,7 +170,7 @@ async function reconcile(state) {
   const restarted = state.reopen;
   if (state.reopen) {
     state.reopen = false;
-    await mendWaiting(tabs);
+    await reloadBrokenTabs(tabs);
     // Updating or disabling an extension closes its pages, so reopen them. After a
     // browser start, leave it to the browser to decide which tabs to restore.
     const { startup } = await chrome.storage.session.get("startup");
@@ -184,17 +184,17 @@ async function reconcile(state) {
 
   if (state.mode.value === "same") {
     const { shared, links } = state;
-    for (const [removed, added] of replacedNow) {
+    for (const [removed, added] of replacedTabs) {
       follow(links, removed, added);
       for (const tab of tabs) if (tab.id === removed) tab.id = added;
     }
     for (const [tabId, link] of Object.entries(links)) {
-      if (closedNow.get(Number(tabId))) link.closing ??= now;
+      if (closingTabs.get(Number(tabId))) link.closing ??= now;
       if (link.closing > now) link.closing = now; // the clock was set back
-      if (closedNow.get(Number(tabId)) === false || (link.closing && now - link.closing >= QUIT_DELAY_MS)) {
+      if (closingTabs.get(Number(tabId)) === false || (link.closing && now - link.closing >= QUIT_DELAY_MS)) {
         close(shared, link.id, now);
         delete links[tabId];
-        lastShown.delete(Number(tabId));
+        lastKnown.delete(Number(tabId));
       }
     }
     const joined = Object.values(state.others)
@@ -202,7 +202,7 @@ async function reconcile(state) {
     merge(shared, joined.map((other) => other.shared), now, isSyncable, links);
     if (state.previous.length) {
       relink({ ...state, tabs });
-      relinkByPlace({ ...state, tabs });
+      relinkByPosition({ ...state, tabs });
     }
     const addresses = state.joined ? [] : tabs.map((tab) => tab.url).filter(Boolean);
     const joinIds = new Map(await Promise.all(addresses.map(async (url) => [url, await shortId(url)])));
@@ -213,10 +213,10 @@ async function reconcile(state) {
       joinedAt: state.joined || now - state.mode.t > KEEP_CLOSED_MS ? 0 : state.mode.t,
       newId: () => toShort(crypto.getRandomValues(new Uint8Array(9))),
       joinId: (url) => joinIds.get(url),
-      touched,
-      userHere: (await chrome.idle.queryState(AWAY_SECONDS)) === "active",
+      viewed,
+      userActive: (await chrome.idle.queryState(AWAY_SECONDS)) === "active",
     });
-    touched.clear();
+    viewed.clear();
     state.joined = true;
     state.previous = [];
     // Tabs moved here count, unless another computer changed the order later.
@@ -257,11 +257,11 @@ async function reconcile(state) {
 
 // When the browser starts, it may restore tabs before this extension is ready.
 // Waiting tabs then show an error page and wouldn't load when viewed.
-async function mendWaiting(tabs) {
+async function reloadBrokenTabs(tabs) {
   const pages = await chrome.runtime.getContexts({ contextTypes: ["TAB"] });
   const alive = new Set(pages.map((page) => page.tabId));
-  for (const { id, waiting, asleep, loading } of tabs) {
-    if (waiting && !asleep && !loading && !alive.has(id)) await attempt(chrome.tabs.reload(id));
+  for (const { id, waiting, unloaded, loading } of tabs) {
+    if (waiting && !unloaded && !loading && !alive.has(id)) await attempt(chrome.tabs.reload(id));
   }
 }
 
@@ -271,7 +271,7 @@ const shortId = async (text) => toShort(new Uint8Array(
   await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).subarray(0, 9));
 
 // Remembers a closed tab and its last known contents.
-async function keepShown(state, { tab, url, title, pinned, used, win }) {
+async function rememberClosedTab(state, { tab, url, title, pinned, used, win }) {
   const session = await currentSession();
   if (state.session !== session.id || state.reopen) return;
   const shown = { tab, url, title, pinned, used, win };
@@ -292,7 +292,7 @@ async function keepShown(state, { tab, url, title, pinned, used, win }) {
 function setMode(state, mode) {
   state.closed = Object.fromEntries(Object.entries({ ...state.closed, ...state.shared })
     .filter(([, entry]) => entry.closed && entry.url)
-    .sort(([, a], [, b]) => b.t - a.t).slice(0, KEPT_CLOSED));
+    .sort(([, a], [, b]) => b.t - a.t).slice(0, MAX_CLOSED));
   Object.assign(state, {
     mode: { value: mode.value, t: mode.t }, joined: false, tombs: {},
     shared: {}, order: { ids: [], t: 0 }, unsorted: null, links: {}, windows: {}, previous: [],
@@ -337,7 +337,7 @@ async function openWaiting(entries, windows) {
 
 // Some pages never finish loading. Stop waiting for them after a while so that they
 // still sync.
-function settle(state, tabs, now) {
+function markStuckTabs(state, tabs, now) {
   const loading = {};
   for (const tab of tabs) {
     if (!tab.loading || !tab.committed) continue;
@@ -411,7 +411,7 @@ async function apply(state, redundant, tabs) {
     await chrome.tabs.create({});
   }
   await Promise.all(closing.map(async (tabId) => {
-    lastShown.delete(tabId);
+    lastKnown.delete(tabId);
     const result = await Promise.race([
       chrome.tabs.remove(tabId).then(() => "closed", () => "refused"),
       new Promise((done) => setTimeout(done, CLOSE_WAIT_MS, "asking")),
@@ -443,7 +443,7 @@ async function apply(state, redundant, tabs) {
 // ---- Other computers ----
 
 const fileName = (id) => `computer-${id}`;
-const goneName = (id) => `gone-${id}`;
+const noticeName = (id) => `gone-${id}`;
 
 // Returns null if the file wasn't encrypted with this key.
 async function readFile(key, id, text) {
@@ -457,17 +457,17 @@ async function readFile(key, id, text) {
 
 // Anyone with access to the storage could write a removal notice, so it only counts
 // if it was encrypted with the key.
-const isGone = async (key, id, text) => text !== undefined &&
-  Boolean(await decrypt(key, goneName(id), text).catch(() => false));
+const isRemoved = async (key, id, text) => text !== undefined &&
+  Boolean(await decrypt(key, noticeName(id), text).catch(() => false));
 
 // A computer that never comes back never clears its removal notice, so limit how
 // many are kept. Drop notices from an earlier passphrase first, then the oldest.
-async function limitGone(key, id) {
+async function pruneNotices(key, id) {
   const { gone } = await cloud.read();
   delete gone[id];
   const removed = await Promise.all(Object.entries(gone).map(async ([other, text]) =>
-    [other, Number((await decrypt(key, goneName(other), text).catch(() => null))?.removed) || 0]));
-  await cloud.forgetGone(removed.sort(([, a], [, b]) => b - a).slice(KEPT_GONE - 1).map(([other]) => other));
+    [other, Number((await decrypt(key, noticeName(other), text).catch(() => null))?.removed) || 0]));
+  await cloud.removeNotices(removed.sort(([, a], [, b]) => b - a).slice(MAX_NOTICES - 1).map(([other]) => other));
 }
 
 function parseIndex(index) {
@@ -490,7 +490,7 @@ async function unlock(index, passphrase) {
 }
 
 // Creates the door if needed and collects pending join requests. See door.js.
-async function answerDoor(state, { key }, { door: text, letters }) {
+async function updateRequests(state, { key }, { door: text, letters }) {
   let door = await openDoor(key, text);
   if (!door) {
     const made = await makeDoor(key);
@@ -502,8 +502,8 @@ async function answerDoor(state, { key }, { door: text, letters }) {
   const now = Date.now();
   state.letters = Object.fromEntries(Object.keys(letters)
     .map((name) => [name, Math.min(state.letters[name] ?? now, now)]));
-  const old = Object.keys(letters).filter((name) => now - state.letters[name] > ASK_MS);
-  if (old.length) await cloud.removeLetters(old);
+  const old = Object.keys(letters).filter((name) => now - state.letters[name] > REQUEST_EXPIRY_MS);
+  if (old.length) await cloud.removeMessages(old);
   for (const name of old) delete state.letters[name];
 
   const asking = [];
@@ -511,8 +511,8 @@ async function answerDoor(state, { key }, { door: text, letters }) {
   for (const name of names) {
     const id = name.slice(4);
     if (!name.startsWith("ask-") || letters[`let-${id}`] !== undefined) continue;
-    if (asking.length === MOST_ASKING) break;
-    const ask = await readAsk(door, id, letters[name]);
+    if (asking.length === MAX_REQUESTS) break;
+    const ask = await readRequest(door, id, letters[name]);
     if (!ask) continue;
     const known = state.asking.find((one) => one.id === id && one.pub === ask.pub && one.door === door.pub);
     asking.push(known || { ...ask, id, code: await codeOf(door.pub, ask.pub), door: door.pub });
@@ -521,7 +521,7 @@ async function answerDoor(state, { key }, { door: text, letters }) {
 }
 
 // Makes sure no two computers have the same name.
-async function nameApart(state, account) {
+async function makeNameUnique(state, account) {
   const taken = new Set(Object.values(state.others).map((other) => other.name));
   const { name } = account;
   for (let n = 2; taken.has(account.name); n++) account.name = `${name} ${n}`;
@@ -530,7 +530,7 @@ async function nameApart(state, account) {
 
 // Runs one sync: reads new data, updates the local tabs and uploads local changes.
 // Returns true if this computer was removed by another one.
-const round = (force) => withState(async (state, account) => {
+const runSync = (force) => withState(async (state, account) => {
   // Reconcile with the data already known first. After a restart, tabs must be
   // matched again before a mode change from another computer resets the shared set.
   if (!(await reconcile(state))) return false;
@@ -538,13 +538,13 @@ const round = (force) => withState(async (state, account) => {
   const stored = await cloud.read();
   const { index, files, gone } = stored;
   // Check this first, because the other computers may have been reset since.
-  if (await isGone(key, computerId, gone[computerId])) return true;
+  if (await isRemoved(key, computerId, gone[computerId])) return true;
   if (index === undefined) await cloud.writeIndex(account.index);
   else if (index !== account.index) {
-    Object.assign(state, { asking: [], error: "passphrase" }); // see goOnJoining
+    Object.assign(state, { asking: [], error: "passphrase" }); // see continueJoining
     return false;
   }
-  await answerDoor(state, account, stored).catch(console.warn);
+  await updateRequests(state, account, stored).catch(console.warn);
 
   const mine = files[computerId];
   if (state.sent && mine?.rev !== state.sent.rev || !mine?.text) {
@@ -566,7 +566,7 @@ const round = (force) => withState(async (state, account) => {
   const unreadable = [];
   for (const [id, { rev, text }] of Object.entries(files)) {
     if (id === computerId) continue;
-    if (await isGone(key, id, gone[id])) {
+    if (await isRemoved(key, id, gone[id])) {
       await cloud.remove(id);
       continue;
     }
@@ -600,7 +600,7 @@ const round = (force) => withState(async (state, account) => {
   Object.assign(state, { others, unreadable });
 
   if (!(await reconcile(state))) return false;
-  if (!state.sent) await nameApart(state, account);
+  if (!state.sent) await makeNameUnique(state, account);
   const now = Date.now();
   const outgoing = compose(state, account, now);
   const space = outgoing && spacing(state.budget, outgoing.urgent, now);
@@ -631,9 +631,9 @@ const round = (force) => withState(async (state, account) => {
 });
 
 async function sync(force = false) {
-  const entered = await goOnJoining().catch(console.warn);
+  const entered = await continueJoining().catch(console.warn);
   try {
-    if (await round(force || entered)) {
+    if (await runSync(force || entered)) {
       const { account } = await chrome.storage.local.get("account");
       await forgetAccount();
       await cloud.remove(account.computerId, true);
@@ -694,71 +694,71 @@ function whileJoining(work) {
   return result;
 }
 
-const writeAsk = async (joining) => cloud.writeLetter(`ask-${joining.id}`, await makeAsk(joining));
+const writeRequest = async (joining) => cloud.writeMessage(`ask-${joining.id}`, await makeRequest(joining));
 
-async function startAsking(name, door) {
+async function sendJoinRequest(name, door) {
   const pair = await newPair();
   const code = await codeOf(door, pair.pub);
   const joining = { id: crypto.randomUUID(), name, code, at: Date.now(), door, ...pair };
   await chrome.storage.local.remove("refused");
   await chrome.storage.local.set({ joining });
-  await writeAsk(joining);
+  await writeRequest(joining);
 }
 
-async function stopAsking() {
+async function cancelJoining() {
   const { joining } = await chrome.storage.local.get("joining");
   if (!joining) return;
   await chrome.storage.local.remove("joining");
-  await cloud.removeLetters([`ask-${joining.id}`, `let-${joining.id}`]);
+  await cloud.removeMessages([`ask-${joining.id}`, `let-${joining.id}`]);
 }
 
 // Continues joining from wherever it stopped, since approval may take days. If two
 // computers are set up before they see each other's data, they end up with different
 // keys and only one key survives. The other computer then sends a join request
 // automatically. Returns whether this computer was approved.
-const goOnJoining = () => whileJoining(async () => {
+const continueJoining = () => whileJoining(async () => {
   const { account, joining, refused } = await chrome.storage.local.get(["account", "joining", "refused"]);
   if (!account && !joining) return false;
   const { index, door: text, letters, gone } = await cloud.read();
   if (!index || account?.index === index ||
-      (account && await isGone(account.key, account.computerId, gone[account.computerId]))) {
-    await stopAsking();
+      (account && await isRemoved(account.key, account.computerId, gone[account.computerId]))) {
+    await cancelJoining();
     return false;
   }
   const door = await findDoor(text);
   if (!joining) {
-    if (door && refused !== index) await startAsking(account.name, door);
+    if (door && refused !== index) await sendJoinRequest(account.name, door);
     return false;
   }
-  if (!account && Math.abs(Date.now() - joining.at) > ASK_MS) {
-    await stopAsking();
+  if (!account && Math.abs(Date.now() - joining.at) > REQUEST_EXPIRY_MS) {
+    await cancelJoining();
     return false;
   }
   const [ask, reply] = [`ask-${joining.id}`, `let-${joining.id}`];
   if (letters[reply] !== undefined) {
-    const answer = await readLet(joining, letters[reply]);
+    const answer = await readReply(joining, letters[reply]);
     if (!answer) {
-      await cloud.removeLetters([reply]); // so that they can reply again
+      await cloud.removeMessages([reply]); // so that they can reply again
     } else if (!answer.key) {
       await chrome.storage.local.set({ refused: index });
-      await stopAsking();
+      await cancelJoining();
       return false;
     } else if (await checkProof(answer.key, parseIndex(index).proof)) {
-      await enter({ ...answer, index, name: joining.name });
+      await connectWith({ ...answer, index, name: joining.name });
       return true;
     }
   }
   if (door && door !== joining.door) {
-    await stopAsking();
-    await startAsking(joining.name, door);
+    await cancelJoining();
+    await sendJoinRequest(joining.name, door);
   } else if (letters[ask] === undefined) {
-    await writeAsk(joining);
+    await writeRequest(joining);
   }
   return false;
 });
 
 // Connects this computer to the ones that use this key.
-async function enter({ key, index, name, passphrase }) {
+async function connectWith({ key, index, name, passphrase }) {
   const { account } = await chrome.storage.local.get("account");
   const { gone } = await cloud.read();
   let computerId = account?.computerId;
@@ -776,32 +776,32 @@ async function enter({ key, index, name, passphrase }) {
   });
   await queue;
   await chrome.storage.local.remove("refused");
-  await stopAsking();
+  await cancelJoining();
 }
 
 // ---- Browser events ----
 
-chrome.storage.sync.onChanged.addListener(() => syncSoon(ARRIVAL_MS));
+chrome.storage.sync.onChanged.addListener(() => syncSoon(INCOMING_DELAY_MS));
 chrome.tabs.onCreated.addListener(() => syncSoon());
-chrome.tabs.onMoved.addListener(() => syncSoon(DONE_MS));
-chrome.tabs.onAttached.addListener(() => syncSoon(DONE_MS));
-chrome.tabs.onActivated.addListener(({ tabId }) => touched.add(tabId));
+chrome.tabs.onMoved.addListener(() => syncSoon(SHORT_DELAY_MS));
+chrome.tabs.onAttached.addListener(() => syncSoon(SHORT_DELAY_MS));
+chrome.tabs.onActivated.addListener(({ tabId }) => viewed.add(tabId));
 chrome.windows.onFocusChanged.addListener(async (windowId) => {
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;
   const [tab] = await chrome.tabs.query({ windowId, active: true });
-  if (tab) touched.add(tab.id);
+  if (tab) viewed.add(tab.id);
 });
 chrome.tabs.onUpdated.addListener(async (tabId, changed, tab) => {
   if (changed.url || changed.status === "complete" || "pinned" in changed) syncSoon();
   const { type } = await chrome.windows.get(tab.windowId).catch(() => ({}));
-  if (type === "normal") lastShown.set(tabId, describeTab(tab));
+  if (type === "normal") lastKnown.set(tabId, describeTab(tab));
 });
 
 chrome.tabs.onRemoved.addListener(async (tabId, { isWindowClosing, windowId }) => {
-  closedNow.set(tabId, isWindowClosing);
+  closingTabs.set(tabId, isWindowClosing);
   await withState(async (state) => {
-    const shown = lastShown.get(tabId);
-    if (shown?.url) await keepShown(state, { ...shown, tab: tabId, win: windowId });
+    const shown = lastKnown.get(tabId);
+    if (shown?.url) await rememberClosedTab(state, { ...shown, tab: tabId, win: windowId });
     const link = state.links[tabId];
     if (!link) return;
     if (isWindowClosing) {
@@ -811,9 +811,9 @@ chrome.tabs.onRemoved.addListener(async (tabId, { isWindowClosing, windowId }) =
       delete state.links[tabId];
     }
   });
-  closedNow.delete(tabId);
-  lastShown.delete(tabId);
-  syncSoon(DONE_MS);
+  closingTabs.delete(tabId);
+  lastKnown.delete(tabId);
+  syncSoon(SHORT_DELAY_MS);
   if (isWindowClosing) setTimeout(() => sync(), QUIT_DELAY_MS + 500);
 });
 
@@ -828,15 +828,15 @@ chrome.windows.onRemoved.addListener(() => withState(async (state) => {
 }));
 
 chrome.tabs.onReplaced.addListener(async (added, removed) => {
-  replacedNow.set(removed, added);
+  replacedTabs.set(removed, added);
   await withState((state) => follow(state.links, removed, added));
-  replacedNow.delete(removed);
+  replacedTabs.delete(removed);
 });
 
 chrome.alarms.onAlarm.addListener(() => {
   sync();
   checkForUpdate();
-  tendFiles().catch(console.warn);
+  cleanUpFiles().catch(console.warn);
 });
 
 chrome.runtime.onStartup.addListener(async () => {
@@ -861,7 +861,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 
 // Files are only stored in Google Drive temporarily. Once they expire, their notes
 // are deleted too.
-async function tendFiles() {
+async function cleanUpFiles() {
   await resumeTransfers();
   const deleted = await sweep();
   if (!deleted.length) return;
@@ -875,7 +875,7 @@ async function tendFiles() {
 
 // ---- Requests from the popup and the setup page ----
 
-async function loaded(tabId) {
+async function waitUntilLoaded(tabId) {
   const end = Date.now() + LOAD_WAIT_MS;
   while (Date.now() < end) {
     await new Promise((done) => setTimeout(done, 200));
@@ -890,9 +890,9 @@ async function loadWaiting() {
   const left = (await chrome.tabs.query({}))
     .map((tab) => ({ id: tab.id, page: readWaitingUrl(tab.pendingUrl || tab.url) }))
     .filter(({ page }) => page);
-  await Promise.all(Array.from({ length: LOADS_AT_ONCE }, async () => {
+  await Promise.all(Array.from({ length: PARALLEL_LOADS }, async () => {
     for (let tab; (tab = left.shift());) {
-      if (await attempt(chrome.tabs.update(tab.id, { url: tab.page.url }))) await loaded(tab.id);
+      if (await attempt(chrome.tabs.update(tab.id, { url: tab.page.url }))) await waitUntilLoaded(tab.id);
     }
   }));
 }
@@ -901,7 +901,7 @@ async function loadWaiting() {
 async function forgetAccount() {
   await loadWaiting();
   await whileJoining(async () => {
-    await stopAsking();
+    await cancelJoining();
     await forgetTransfers();
     queue = queue.then(() => chrome.storage.local.clear());
     await queue;
@@ -911,17 +911,17 @@ async function forgetAccount() {
 }
 
 // Waits until the browser has had time to restore its tabs.
-async function settled() {
+async function waitForRestore() {
   const wait = (await currentSession()).readyAt - Date.now();
   if (wait > 0 && wait <= START_DELAY_MS) await new Promise((done) => setTimeout(done, wait));
 }
 
-async function answerAsk(id, admit, answer) {
+async function answerRequest(id, admit, answer) {
   await withState(async (state, account) => {
     const ask = state.asking.find((one) => one.id === id);
     const door = await openDoor(account.key, (await cloud.read()).door);
     if (!ask || door?.pub !== ask.door) return;
-    await cloud.writeLetter(`let-${id}`, await makeLet(door, ask, answer(account)));
+    await cloud.writeMessage(`let-${id}`, await makeReply(door, ask, answer(account)));
     state.asking = state.asking.filter((one) => one !== ask);
     if (admit) state.admitted = { name: ask.name, known: Object.keys(state.others), t: Date.now() };
   });
@@ -936,38 +936,38 @@ const requests = {
       if (found) {
         const key = await unlock(found, passphrase);
         if (!key) throw new SyncError("wrong");
-        return enter({ key, index: found, name, passphrase });
+        return connectWith({ key, index: found, name, passphrase });
       }
       const made = generate();
       const salt = newSalt();
       const key = await deriveKey(made, salt);
       const index = JSON.stringify({ salt, proof: await makeProof(key) });
       await cloud.writeIndex(index, await makeDoor(key));
-      return enter({ key, index, name, passphrase: made });
+      return connectWith({ key, index, name, passphrase: made });
     });
-    await settled();
+    await waitForRestore();
     await sync(true);
   },
 
-  async askIn({ name }) {
+  async requestToJoin({ name }) {
     if (!(await cloud.read()).index) return requests.connect({ name });
     await whileJoining(async () => {
-      await stopAsking();
+      await cancelJoining();
       const door = await findDoor((await cloud.read()).door);
       if (!door) throw new SyncError("internal");
-      await startAsking(name, door).catch(async (error) => {
-        await stopAsking();
+      await sendJoinRequest(name, door).catch(async (error) => {
+        await cancelJoining();
         throw error;
       });
     });
   },
 
-  stopAsking: () => whileJoining(stopAsking),
+  cancelJoining: () => whileJoining(cancelJoining),
 
-  letIn: ({ id }) => answerAsk(id, true, ({ key, passphrase }) => ({ key, passphrase })),
-  turnAway: ({ id }) => answerAsk(id, false, () => ({})),
+  approve: ({ id }) => answerRequest(id, true, ({ key, passphrase }) => ({ key, passphrase })),
+  decline: ({ id }) => answerRequest(id, false, () => ({})),
   dismissLost: () => withState((state) => { state.lost = null; }),
-  welcomed: () => withState((state) => { state.admitted = null; }),
+  dismissAdmitted: () => withState((state) => { state.admitted = null; }),
 
   async rename({ name }) {
     queue = queue.then(async () => {
@@ -980,7 +980,7 @@ const requests = {
 
   // The last computer to disconnect deletes everything except the removal notices.
   async disconnect() {
-    await settled();
+    await waitForRestore();
     await sync(true); // restores any tabs the browser didn't
     const { account } = await chrome.storage.local.get("account");
     await forgetAccount();
@@ -988,16 +988,16 @@ const requests = {
     await cloud.remove(account.computerId);
     const { files, gone } = await cloud.read();
     const left = await Promise.all(Object.keys(files).map(async (id) =>
-      !(await isGone(account.key, id, gone[id]))));
+      !(await isRemoved(account.key, id, gone[id]))));
     if (left.some(Boolean)) return;
     await cloud.clear();
     await deleteAll().catch(console.warn);
   },
 
   // For a forgotten passphrase. The other computers then have to be approved again.
-  startOver: () => whileJoining(async () => {
-    await cloud.startOver();
-    await stopAsking();
+  reset: () => whileJoining(async () => {
+    await cloud.reset();
+    await cancelJoining();
   }),
 
   async version() {
@@ -1018,13 +1018,13 @@ const requests = {
       await trashFile(before.id);
       return before;
     });
-    if (file) tendFiles().catch(console.warn); // retried on the next alarm if this fails
-    syncSoon(DONE_MS);
+    if (file) cleanUpFiles().catch(console.warn); // retried on the next alarm if this fails
+    syncSoon(SHORT_DELAY_MS);
   },
 
   async mode({ value }) {
     if (!["same", "separate"].includes(value)) throw new SyncError("internal");
-    await settled();
+    await waitForRestore();
     // Sync first, so that the mode change uses the current tabs.
     await sync(true);
     await withState((state) => {
@@ -1089,10 +1089,10 @@ const requests = {
   async forget({ computerId }) {
     await withState(async (state, account) => {
       if (computerId === account.computerId) return;
-      await limitGone(account.key, computerId);
+      await pruneNotices(account.key, computerId);
       // The removed computer disconnects itself when it reads this.
-      await cloud.markGone(computerId,
-        await encrypt(account.key, goneName(computerId), { removed: Date.now() }));
+      await cloud.writeNotice(computerId,
+        await encrypt(account.key, noticeName(computerId), { removed: Date.now() }));
       await cloud.remove(computerId);
     });
     await sync(true);
@@ -1103,7 +1103,7 @@ Object.assign(requests, transferRequests({
   noteOf: (id) => withState((state) => state.notes[id]),
   async addNote(id, text, file) {
     await withState((state) => editNote(state.notes, id, { text, file }, Date.now()));
-    syncSoon(DONE_MS);
+    syncSoon(SHORT_DELAY_MS);
   },
 }));
 

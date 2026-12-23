@@ -35,7 +35,7 @@
   "remove": {
     "message": "Remove this computer"
   },
-  "removeSure": {
+  "removeConfirm": {
     "message": "Click again to remove"
   },
   "justNow": {
@@ -62,7 +62,7 @@
   "disconnect": {
     "message": "Disconnect"
   },
-  "disconnectSure": {
+  "disconnectConfirm": {
     "message": "Click again to disconnect"
   },
   "error_passphrase": {
@@ -101,10 +101,10 @@
   "offline": {
     "message": "You’re offline. Changes will sync when you reconnect"
   },
-  "startOver": {
+  "reset": {
     "message": "Forgot your passphrase? Reset"
   },
-  "startOverSure": {
+  "resetConfirm": {
     "message": "Click again to delete all synced data"
   },
   "stepSync": {
@@ -140,16 +140,16 @@
   "mirror": {
     "message": "Turn on"
   },
-  "wantsIn": {
+  "joinRequest": {
     "message": "“$1” wants to connect"
   },
   "compareCode": {
     "message": "Check that it shows the same code"
   },
-  "accept": {
+  "approve": {
     "message": "Approve"
   },
-  "refuse": {
+  "decline": {
     "message": "Decline"
   },
   "usePassphrase": {
@@ -158,7 +158,7 @@
   "copy": {
     "message": "Copy"
   },
-  "spareKey": {
+  "passphraseNote": {
     "message": "You only need this to add a computer when none of your connected computers can approve it"
   },
   "help": {
@@ -236,16 +236,16 @@
   "nameHint": {
     "message": "Name, e.g. Office laptop"
   },
-  "waitingToBeLetIn": {
+  "waitingNote": {
     "message": "Open Worktabs on a computer that’s already connected. If it shows the same code, approve this computer. The request can take up to a minute to appear"
   },
-  "stepLetIn": {
+  "stepApprove": {
     "message": "Approve the request that appears here"
   },
-  "apartNote": {
+  "alreadySetUpNote": {
     "message": "Already set up Worktabs on the other computer? Make sure sync is turned on for both, and the request will appear automatically"
   },
-  "turnedAway": {
+  "declined": {
     "message": "Your other computer declined the request"
   },
   "setupTitle": {

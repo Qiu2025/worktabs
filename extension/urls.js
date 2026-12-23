@@ -5,19 +5,19 @@ const WAITING_PAGE = chrome.runtime.getURL("waiting.html");
 
 // A page can make its address as long as it likes, and one long address must not
 // block syncing.
-const LONGEST = 8_000;
+const MAX_LENGTH = 8_000;
 
 export function isSyncable(url) {
-  return typeof url === "string" && url.length <= LONGEST &&
+  return typeof url === "string" && url.length <= MAX_LENGTH &&
     /^https?:\/\//i.test(url) && URL.canParse(url);
 }
 
 // Google sometimes shows a CAPTCHA page when it detects unusual traffic. Use the
 // address of the page behind it, which other computers may be able to open directly.
-function behindCheck(address) {
+function skipCaptcha(address) {
   const { hostname, pathname, searchParams } = new URL(address);
-  const isCheck = /(^|\.)google\.([a-z]{2,3}|com?\.[a-z]{2})$/.test(hostname) && pathname.startsWith("/sorry/");
-  const page = isCheck && searchParams.get("continue");
+  const isCaptcha = /(^|\.)google\.([a-z]{2,3}|com?\.[a-z]{2})$/.test(hostname) && pathname.startsWith("/sorry/");
+  const page = isCaptcha && searchParams.get("continue");
   return isSyncable(page) ? page : address;
 }
 
@@ -53,7 +53,7 @@ export function describeTab(tab) {
     id: tab.id,
     windowId: tab.windowId,
     index: tab.index,
-    url: waiting ? waiting.url : isSyncable(address) ? withoutLogin(behindCheck(address)) : null,
+    url: waiting ? waiting.url : isSyncable(address) ? withoutLogin(skipCaptcha(address)) : null,
     title: ((waiting ? waiting.title : tab.title) || "").slice(0, 100),
     pinned: Boolean(tab.pinned),
     active: Boolean(tab.active),
@@ -61,7 +61,7 @@ export function describeTab(tab) {
     loading: tab.status === "loading",
     committed: !tab.pendingUrl,
     waiting: Boolean(waiting),
-    asleep: Boolean(tab.discarded) || tab.status === "unloaded",
+    unloaded: Boolean(tab.discarded) || tab.status === "unloaded",
     grouped: tab.groupId >= 0,
   };
 }

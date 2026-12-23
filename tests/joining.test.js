@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { deriveKey, makeProof, newPair, newSalt } from "../extension/crypto.js";
-import { findDoor, makeAsk, openDoor } from "../extension/door.js";
+import { findDoor, makeRequest, openDoor } from "../extension/door.js";
 import { isGenerated } from "../extension/passphrase.js";
 import { cloud, one, shots, two, until, useTwoComputers } from "./computers.js";
 
@@ -33,7 +33,7 @@ async function shoot(computer, name) {
 }
 
 // Requests to join on the second computer and waits for the code.
-async function askIn() {
+async function requestToJoin() {
   await two.exchange();
   await two.openSetup();
   await seen("form");
@@ -98,7 +98,7 @@ test("the popup offers to add a computer as long as there is only one", async ()
 });
 
 test("another computer is approved with one click and connects by itself", async () => {
-  await askIn();
+  await requestToJoin();
   const { id, code } = await joining(two);
   assert.equal((await two.panel.textContent("#code")).replace(/\s/g, ""), code);
   await shoot(two, "waiting");
@@ -142,7 +142,7 @@ test("another computer can be added from the page that opened after installation
   await one.sync();
   await one.openSetup();
   await one.panel.waitForSelector("#connected:not([hidden])");
-  await askIn();
+  await requestToJoin();
   await one.sync();
   await one.panel.waitForSelector("#asking strong");
   assert.equal(await one.panel.isVisible("#connected"), false);
@@ -168,8 +168,8 @@ test("another computer can be added from the page that opened after installation
 
 test("a declined computer says so, and can ask again or stop", async () => {
   await two.ask({ type: "disconnect" });
-  await askIn();
-  await one.answer("turnAway");
+  await requestToJoin();
+  await one.answer("decline");
   assert.deepEqual((await one.state()).asking, []);
   await two.exchange();
   await seen("problem");
@@ -192,10 +192,10 @@ test("a declined computer says so, and can ask again or stop", async () => {
 });
 
 test("the approval may arrive after the browser was closed", async () => {
-  await askIn();
+  await requestToJoin();
   const { code } = await joining(two);
   await two.stop();
-  assert.equal((await one.answer("letIn")).code, code);
+  assert.equal((await one.answer("approve")).code, code);
   await two.start();
   await two.exchange();
   await until(async () => (await two.state())?.sent, "joining did not continue");
@@ -206,7 +206,7 @@ test("the approval may arrive after the browser was closed", async () => {
 
 test("the passphrase works when no other computer is available", async () => {
   await two.ask({ type: "disconnect" });
-  await askIn();
+  await requestToJoin();
   await two.panel.click("#usePassphrase");
   await seen("secret");
   await shoot(two, "passphrase");
@@ -226,7 +226,7 @@ test("the passphrase works when no other computer is available", async () => {
 
 test("invalid requests do no harm and are cleaned up", async () => {
   await two.ask({ type: "disconnect" });
-  await askIn();
+  await requestToJoin();
   const { id } = await joining(two);
   const { door } = cloud.items;
   const strange = ["7", "null", "{}", '{"pub":"AAAA","name":"AAAA"}'].map((text) => [crypto.randomUUID(), text]);
@@ -246,7 +246,7 @@ test("invalid requests do no harm and are cleaned up", async () => {
   const pub = await findDoor(door);
   for (let i = 0; i < 7; i++) {
     const asker = { id: crypto.randomUUID(), name: `Computer ${i}`, door: pub, ...await newPair() };
-    cloud.items[`ask-${asker.id}`] = await makeAsk(asker);
+    cloud.items[`ask-${asker.id}`] = await makeRequest(asker);
   }
   await one.sync();
   assert.equal((await one.state()).asking.length, 5);
@@ -268,7 +268,7 @@ test("invalid requests do no harm and are cleaned up", async () => {
   await one.sync();
   assert.ok(await openDoor((await one.account()).key, cloud.items.door));
   await two.sync();
-  assert.equal((await one.answer("letIn")).name, "Laptop");
+  assert.equal((await one.answer("approve")).name, "Laptop");
   await two.exchange();
   await seen("success");
 });
@@ -288,14 +288,14 @@ test("if two computers are set up separately, one asks to join and loses nothing
   assert.equal(await two.panel.isVisible("#cancel"), false);
   assert.equal(await two.badge(), "!");
   await two.exchange();
-  await one.answer("turnAway");
+  await one.answer("decline");
   await two.sync();
   await two.sync();
   await seen("form"); // it doesn't keep asking
   assert.deepEqual([await two.panel.inputValue("#name"), letters()], ["Laptop", []]);
   await two.panel.click("#connect");
   await requested();
-  await one.answer("letIn");
+  await one.answer("approve");
   await two.exchange();
   await seen("success");
   await two.sync();

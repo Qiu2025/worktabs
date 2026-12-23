@@ -6,10 +6,10 @@ import { SyncError } from "./errors.js";
 import { importKey } from "./crypto.js";
 
 const API = "https://www.googleapis.com";
-export const MOST_BYTES = 1e9;
+export const MAX_BYTES = 1e9;
 const PIECE = 4 * 1024 * 1024; // encrypted size; Drive requires multiples of 256 KB
 const TAG = 16; // bytes that encryption adds to each piece
-const TRIES = 5;
+const MAX_TRIES = 5;
 const PIECE_WAIT_MS = 5 * 60 * 1000;
 
 const PLAIN = PIECE - TAG;
@@ -78,7 +78,7 @@ export async function upload(getToken, blob, key, progress) {
     if (response.ok) return (await response.json()).id;
     let answer = response;
     if (response instanceof Error || response.status >= 500) {
-      if (++failed > TRIES) throw new SyncError("driveOffline");
+      if (++failed > MAX_TRIES) throw new SyncError("driveOffline");
       await new Promise((done) => setTimeout(done, 500 * 2 ** failed));
       answer = await put(`bytes */${total}`).catch(() => null); // ask how much has arrived
       if (!answer || answer.status >= 500) continue;
@@ -88,7 +88,7 @@ export async function upload(getToken, blob, key, progress) {
     const [, end] = /-(\d+)$/.exec(answer.headers.get("Range")) || [];
     const next = end === undefined ? 0 : Number(end) + 1;
     if (next > at) failed = 0;
-    else if (answer === response && ++failed > TRIES) throw new SyncError("driveOffline");
+    else if (answer === response && ++failed > MAX_TRIES) throw new SyncError("driveOffline");
     at = next;
     await progress(Math.min(blob.size, at));
   }

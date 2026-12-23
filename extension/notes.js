@@ -4,10 +4,10 @@
 // with shared tabs, the latest `t` wins.
 import { asText, isTime, KEEP_CLOSED_MS } from "./shared.js";
 
-const LONGEST = 2_000;
+const MAX_LENGTH = 2_000;
 
 const make = ({ text, url, file, done, at, t }) => ({
-  text: text.slice(0, LONGEST), ...(url && { url }), ...(file && { file }), done: Boolean(done), at: Math.min(at, t), t,
+  text: text.slice(0, MAX_LENGTH), ...(url && { url }), ...(file && { file }), done: Boolean(done), at: Math.min(at, t), t,
 });
 
 const cleanFile = ({ id, key, size } = {}) =>

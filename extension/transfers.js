@@ -41,10 +41,10 @@ const drop = (id) => withJobs((jobs) => {
   if (at >= 0) jobs.splice(at, 1);
 });
 
-const mayUse = () => chrome.permissions.contains({ permissions: ["identity", "offscreen"] });
+const hasPermission = () => chrome.permissions.contains({ permissions: ["identity", "offscreen"] });
 
 export async function getToken(stale) {
-  if (!(await mayUse())) throw new SyncError("driveAuth");
+  if (!(await hasPermission())) throw new SyncError("driveAuth");
   if (stale) await chrome.identity.removeCachedAuthToken({ token: stale });
   const { token } = await chrome.identity.getAuthToken({ interactive: false }).catch(() => ({}));
   if (!token) throw new SyncError("driveAuth");
@@ -70,7 +70,7 @@ const start = () => (starting = starting.then(async () => {
 
 // Resumes interrupted jobs and retries those that failed because of the connection.
 export async function resumeTransfers() {
-  if (!(await mayUse())) return;
+  if (!(await hasPermission())) return;
   await withJobs((jobs) => {
     for (const job of jobs) {
       if (job.error === "driveOffline") Object.assign(job, { state: "waiting", error: undefined });
@@ -91,7 +91,7 @@ export async function trashFile(id) {
 // expired ones.
 export async function sweep() {
   const { trash = {}, swept } = await chrome.storage.local.get(["trash", "swept"]);
-  if (swept === undefined || !(await mayUse())) return [];
+  if (swept === undefined || !(await hasPermission())) return [];
   const now = Date.now();
   const removed = Object.keys(trash);
   const isDue = Math.abs(now - swept) > SWEEP_MS;
@@ -105,7 +105,7 @@ export async function sweep() {
 }
 
 export async function deleteAll() {
-  if (!(await mayUse())) return;
+  if (!(await hasPermission())) return;
   for (const { id } of await listAges(getToken)) await remove(getToken, id);
 }
 

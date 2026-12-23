@@ -70,27 +70,27 @@ export async function write(id, rev, text) {
 // without the other.
 export const writeIndex = (index, door) => set({ [INDEX]: index, ...(door && { [DOOR]: door }) });
 export const writeDoor = (door) => set({ [DOOR]: door });
-export const writeLetter = (name, text) => set({ [name]: text });
-export const removeLetters = (names) => area.remove(names);
-export const markGone = (id, text) => set({ [`gone-${id}`]: text });
+export const writeMessage = (name, text) => set({ [name]: text });
+export const removeMessages = (names) => area.remove(names);
+export const writeNotice = (id, text) => set({ [`gone-${id}`]: text });
 
 // Deletes a computer's file and, with `mark`, its removal notice.
 export async function remove(id, mark = false) {
   await area.remove([...await namesOf(id), ...(mark ? [`gone-${id}`] : [])]);
 }
 
-export const forgetGone = (ids) => area.remove(ids.map((id) => `gone-${id}`));
+export const removeNotices = (ids) => area.remove(ids.map((id) => `gone-${id}`));
 
 // Keeps the removal notices. A lost computer may not have read its notice yet and
 // still needs to, even after the others were reset.
-async function clearBut(...kept) {
+async function clearExcept(...kept) {
   await area.remove(Object.keys(await area.get(null)).filter((name) => !kept.includes(name) && !GONE.test(name)));
 }
 
-export const clear = () => clearBut();
+export const clear = () => clearExcept();
 
 // The other computers restore a missing index, but not an empty one.
-export async function startOver() {
+export async function reset() {
   await writeIndex("");
-  await clearBut(INDEX);
+  await clearExcept(INDEX);
 }

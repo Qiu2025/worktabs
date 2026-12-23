@@ -27,6 +27,6 @@ li div { display: grid; gap: 8px; justify-items: start; }
 li p { padding-top: 2px; }
 li .secondary { min-height: 36px; }
 a { color: var(--accent); }
-#apart { padding-top: 16px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }
+#alreadySetUp { padding-top: 16px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }
 #pin { color: var(--dim); font-size: 13px; }
 #waiting .busy { color: var(--dim); line-height: 0; }

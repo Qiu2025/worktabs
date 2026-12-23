@@ -38,7 +38,7 @@ export const isTime = (t, now) =>
 
 // Corrects local changes made while the clock was far ahead. The other computers
 // would reject them otherwise.
-export function mendTimes({ mode, order, shared, notes }, now) {
+export function fixTimes({ mode, order, shared, notes }, now) {
   for (const item of [mode, order, ...Object.values(shared), ...Object.values(notes)]) {
     if (!isTime(item.t, now)) item.t = now;
   }
@@ -107,7 +107,7 @@ const page = (url) => url.replace(/[?#].*/, "");
 function linker({ shared, links, previous }) {
   const linked = new Set(Object.values(links).map((link) => link.id));
   const free = (id) => shared[id] && !shared[id].closed && !linked.has(id);
-  const linkTo = (tab, id, fresh = tab.waiting || tab.asleep) => {
+  const linkTo = (tab, id, fresh = tab.waiting || tab.unloaded) => {
     links[tab.id] = {
       id, url: shared[id].url, seen: tab.url, pinned: tab.pinned, active: tab.active, fresh,
     };
@@ -145,7 +145,7 @@ export function relink({ shared, links, previous, tabs }) {
 // the other tabs of a window are back in their old positions, the remaining ones are
 // matched by position. `restored` lists the tabs that were open right after the
 // browser started.
-export function relinkByPlace({ shared, links, previous, tabs, restored }) {
+export function relinkByPosition({ shared, links, previous, tabs, restored }) {
   const { linkTo, free } = linker({ shared, links, previous });
   const windows = new Map(); // old window id -> current window id
   for (const tab of tabs) {
@@ -215,12 +215,12 @@ export function windowNamed(win, windows, tabs) {
 // Updates `shared` and `links` from the tabs that are open here. `previous` lists
 // the links from before a browser restart, because tab ids change. `joinedAt` is set
 // the first time a computer joins a shared set, and `joinId` returns the same short
-// id for an address on every computer. `touched` lists the tabs viewed since the
-// last call, and `userHere` says whether the user is active. Returns the ids of
+// id for an address on every computer. `viewed` lists the tabs viewed since the
+// last call, and `userActive` says whether the user is active. Returns the ids of
 // waiting tabs that are no longer needed because another tab shows the same page.
 export function observe({
   shared, links, previous, windows, tabs, now, joinedAt, newId, joinId = (url) => url,
-  touched = new Set(), userHere = true,
+  viewed = new Set(), userActive = true,
 }) {
   const redundant = [];
   const present = new Map(tabs.map((tab) => [String(tab.id), tab]));
@@ -242,7 +242,7 @@ export function observe({
       if (entry.closed || entry.url !== link.url) delete links[tab.id];
       continue;
     }
-    if (tab.asleep) {
+    if (tab.unloaded) {
       // Unloaded by the browser. When it reloads, it may redirect to a sign-in page.
       link.fresh = true;
     } else if (link.fresh && !tab.waiting) {
@@ -253,7 +253,7 @@ export function observe({
     } else if (tab.url !== link.seen) {
       // The same applies to pages that navigate by themselves, for example when they
       // sign the user out, and to further steps of signing in on another site.
-      const byUser = userHere && (tab.active || link.active || touched.has(tab.id));
+      const byUser = userActive && (tab.active || link.active || viewed.has(tab.id));
       const away = link.seen !== link.url && host(tab.url) === host(link.seen) &&
         host(tab.url) !== host(link.url);
       // Some pages change their address on every load. If one is open on two

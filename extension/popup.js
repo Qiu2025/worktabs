@@ -1,4 +1,4 @@
-import { MOST_BYTES } from "./drive.js";
+import { MAX_BYTES } from "./drive.js";
 import { icon } from "./icons.js";
 import { editNote, listNotes } from "./notes.js";
 import { putFile } from "./outbox.js";
@@ -20,13 +20,13 @@ const FEATURES = { closed: true, notes: true, files: false };
 
 let account, state, update, joining, features;
 let chosen = null; // the computer whose tabs are listed
-const unfolded = new Set(); // names of its windows that are expanded
+const expanded = new Set(); // names of its windows that are expanded
 let explaining = false; // Mirrored was clicked but not confirmed yet
 // Can also be "closed", "notes", "search" or "settings". The help page may request a
 // view.
 let { show: view = "tabs" } = await chrome.storage.session.get("show");
 chrome.storage.session.remove("show");
-let wanted = null; // the mode just chosen, until it is stored
+let pendingMode = null; // the mode just chosen, until it is stored
 let wasSame = null;
 let actionError = null;
 let jobs = []; // file uploads and downloads; see transfers.js
@@ -46,21 +46,21 @@ async function act(type, values) {
     worked = false;
     fail(error);
   }
-  if (type === "mode") wanted = null;
+  if (type === "mode") pendingMode = null;
   await load();
   return worked;
 }
 
 function setMode(value) {
-  wanted = value;
+  pendingMode = value;
   act("mode", { value });
 }
 
 const forget = (id) => act("forget", { computerId: id });
 
-function binButton(id, text, remove, quick) {
+function deleteButton(id, text, remove, quick) {
   const sure = isArmed(id);
-  const button = iconButton("trash", sure ? t("removeSure") : text,
+  const button = iconButton("trash", sure ? t("removeConfirm") : text,
     (event) => pressTwice(event, id, render, remove, quick));
   button.classList.add("bin");
   button.classList.toggle("armed", sure);
@@ -91,13 +91,13 @@ function row({ url, title }, note, onOpen) {
 // Don't replace a button between press and release, even if it changed, or the click
 // would be lost.
 let pressed = false;
-let late = false;
+let renderPending = false;
 addEventListener("pointerdown", () => { pressed = true; }, true);
 for (const type of ["pointerup", "pointercancel", "blur"]) {
   addEventListener(type, (event) => {
     if (type === "blur" && event.target !== window) return;
     pressed = false;
-    if (late) setTimeout(render);
+    if (renderPending) setTimeout(render);
   }, true);
 }
 
@@ -124,18 +124,18 @@ const closedTabs = () => Object.entries({ ...state.closed, ...state.shared })
 const lostTabs = () => (features.closed && state.lost
   ? Object.entries(state.closed).filter(([, entry]) => entry.t === state.lost) : []);
 
-function choose(id) {
+function selectComputer(id) {
   // In Separate mode, one computer is always selected.
   chosen = wasSame && view === "tabs" && chosen === id ? null : id;
   view = "tabs";
   explaining = false;
-  unfolded.clear();
+  expanded.clear();
   render();
 }
 
 // Shows computers that want to connect, or the code if this one is waiting for
 // approval.
-function renderAsking(waiting) {
+function renderRequests(waiting) {
   const added = addedComputer(state);
   const boxes = requestBoxes(state, act, render);
   if (added) boxes.push(addedBox(added));
@@ -163,7 +163,7 @@ function renderComputers(same) {
   const readable = others().map(([id, other]) => {
     const button = element("button", {
       type: "button", className: "computer", title: other.name,
-      onclick: () => choose(id),
+      onclick: () => selectComputer(id),
     }, element("span", { className: "screen", textContent: other.tabs.length }),
     element("span", { className: "name", textContent: other.name }));
     button.setAttribute("aria-pressed", id === shown);
@@ -184,12 +184,12 @@ function renderComputers(same) {
 
 // A window as a single row, with its tabs listed below when expanded.
 function windowRows(key, inside, show, onOpenAll) {
-  const open = unfolded.has(key);
+  const open = expanded.has(key);
   const text = inside[0].title || inside[0].url;
   const button = element("button", {
     type: "button", className: "tab window", title: text,
     onclick: () => {
-      if (!unfolded.delete(key)) unfolded.add(key);
+      if (!expanded.delete(key)) expanded.add(key);
       render();
     },
   }, element("span", { className: "frame", textContent: inside.length }),
@@ -240,7 +240,7 @@ function computerRows(id, same, show) {
       !same && (() => act("openAll", { computerId: id, win })))));
 }
 
-const nothing = (text) => element("li", { className: "nothing", textContent: text });
+const emptyRow = (text) => element("li", { className: "emptyRow", textContent: text });
 
 function renderList(same) {
   const closed = features.closed ? closedTabs() : [];
@@ -256,22 +256,22 @@ function renderList(same) {
       tabs.filter((tab) => matches(tab) && !here.has(tab.url)).map((tab) => show(tab, name)));
     results = [...elsewhere, ...state.tabs.filter(matches).map((tab) => show(tab)),
       ...closed.filter(([, entry]) => matches(entry)).map((item) => reopen(item, ago(item[1].t)))];
-    if (!results.length) results = [nothing(t("noResults"))];
+    if (!results.length) results = [emptyRow(t("noResults"))];
   }
 
   let rows = [];
   if (chosen) {
     rows = computerRows(chosen, same, show);
-    if (!rows.length) rows = [nothing(t("noTabs"))];
+    if (!rows.length) rows = [emptyRow(t("noTabs"))];
     const { sentAt } = state.others[chosen];
-    if (Date.now() - sentAt > OLD_MS) rows.unshift(nothing(t("synced", ago(sentAt))));
+    if (Date.now() - sentAt > OLD_MS) rows.unshift(emptyRow(t("synced", ago(sentAt))));
   } else if (same) {
     const behind = others().map(([, other]) => other)
       .findLast(({ tabs }) => tabs.length !== state.tabs.length);
-    rows = [nothing(behind ? t("behind", behind.name, ago(behind.sentAt)) : t("mirroredNote"))];
+    rows = [emptyRow(behind ? t("behind", behind.name, ago(behind.sentAt)) : t("mirroredNote"))];
   }
   for (const [id, key, nodes] of [["list", chosen, rows], ["results", null, results], ["closed", null,
-    closed.length ? closedRows(closed, reopen) : [nothing(t("noClosed"))]]]) {
+    closed.length ? closedRows(closed, reopen) : [emptyRow(t("noClosed"))]]]) {
     const { scrollTop } = $(id);
     draw(id, [closed.map(([entry]) => entry), key], nodes);
     $(id).scrollTop = scrollTop;
@@ -310,7 +310,7 @@ async function changeNote(id, values) {
 
 // Users often delete several notes in a row, so a double-click counts as two clicks,
 // and the next note moves up right away.
-const noteBin = (id) => binButton(id, t("removeNote"), () => {
+const deleteNoteButton = (id) => deleteButton(id, t("removeNote"), () => {
   changeNote(id, { text: "" });
   render();
 }, true);
@@ -337,7 +337,7 @@ async function sendFiles(files) {
   $("attach").disabled = true;
   try {
     for (const file of files) {
-      if (file.size > MOST_BYTES) throw new Error(t("fileBig"));
+      if (file.size > MAX_BYTES) throw new Error(t("fileBig"));
       // A folder looks like a file until it is read.
       await putFile({ id: crypto.randomUUID(), name: file.name, blob: file, at: Date.now() })
         .catch(() => { throw new Error(t("fileRead")); });
@@ -382,7 +382,7 @@ function noteRow([id, { text, url, file, done }]) {
     return fileRow({
       name: text, size: file.size, job,
       onOpen: () => !isRunning(job) && (features.files ? act("getFile", { id }) : useDrive(id)),
-      bin: isRunning(job) ? cancelButton(job) : noteBin(id),
+      bin: isRunning(job) ? cancelButton(job) : deleteNoteButton(id),
     });
   }
   const box = element("input", {
@@ -397,7 +397,7 @@ function noteRow([id, { text, url, file, done }]) {
     },
   });
   field.setAttribute("aria-label", text);
-  const bin = noteBin(id);
+  const bin = deleteNoteButton(id);
   const parts = [box, field, bin];
   const address = url || (isSyncable(text.trim()) && text.trim());
   if (address) parts.splice(1, 0, pageButton({ url: address }, text, () => open(address)));
@@ -421,16 +421,16 @@ function renderSettings() {
   const computers = [...others(), ...state.unreadable.map((id) => [id, { name: t("unknown") }])];
   draw("computerList", null, computers.map(([id, { name, sentAt }]) => element("li", {}, icon("computer"),
     element("span", { textContent: name, title: name }),
-    element("small", isArmed(id) ? { className: "bad", textContent: t("removeSure") }
+    element("small", isArmed(id) ? { className: "bad", textContent: t("removeConfirm") }
       : { textContent: sentAt ? t("synced", ago(sentAt)) : "" }),
-    binButton(id, t("remove"), () => forget(id)))));
+    deleteButton(id, t("remove"), () => forget(id)))));
   for (const box of $("features").querySelectorAll("input")) box.checked = features[box.name];
-  $("spare").hidden = !account.passphrase;
+  $("passphraseSection").hidden = !account.passphrase;
   if (account.passphrase) $("passphrase").value = account.passphrase;
   const sure = isArmed("disconnect");
   $("disconnect").classList.toggle("armed", sure);
   draw("disconnect", null, [icon($("disconnect").disabled ? "sync" : "unlink"),
-    element("span", { textContent: t(sure ? "disconnectSure" : "disconnect") })]);
+    element("span", { textContent: t(sure ? "disconnectConfirm" : "disconnect") })]);
 }
 
 function reveal(visible) {
@@ -464,9 +464,9 @@ async function disconnect() {
 }
 
 function render() {
-  late = pressed;
+  renderPending = pressed;
   if (pressed) return;
-  const same = (wanted || state.mode.value) === "same";
+  const same = (pendingMode || state.mode.value) === "same";
   if (same !== wasSame) chosen = null;
   wasSame = same;
   if (!state.others[chosen]) chosen = null;
@@ -484,7 +484,7 @@ function render() {
   for (const [id, name] of VIEWS) $(id).hidden = view !== name;
   for (const [button, name] of BUTTONS) $(button).setAttribute("aria-pressed", view === name);
   for (const [button, name] of BUTTONS) $(button).hidden = features[name] === false;
-  renderAsking(waiting);
+  renderRequests(waiting);
   renderLost();
   renderMode(same);
   renderComputers(same);
@@ -537,12 +537,12 @@ if (!account) {
   $("addComputer").onclick = $("addFirst").onclick = $("reconnect").onclick = () => chrome.runtime.openOptionsPage();
   for (const type of ["online", "offline"]) addEventListener(type, render);
   $("separate").onclick = () => {
-    if (wanted) return;
+    if (pendingMode) return;
     if (state.mode.value === "same") setMode("separate");
     show("tabs");
   };
   $("mirrored").onclick = () => {
-    if (wanted) return;
+    if (pendingMode) return;
     view = "tabs";
     explaining = state.mode.value !== "same";
     render();
