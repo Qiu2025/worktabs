@@ -61,6 +61,24 @@ test("syncing continues after the clock was set back", async () => {
   await until(async () => (await one.state()).sent.digest.includes("later"), "nothing was sent");
 });
 
+test("a failed rename can be retried right away", async () => {
+  await one.worker.evaluate(() => {
+    const { set } = chrome.storage.local;
+    chrome.storage.local.set = async (items) => {
+      if (!items.account) return set.call(chrome.storage.local, items);
+      chrome.storage.local.set = set;
+      throw new Error("broken");
+    };
+  });
+  const [failed, retried] = await one.panel.evaluate(async () => {
+    const rename = () => chrome.runtime.sendMessage({ type: "rename", name: "Office" });
+    return [await rename(), await rename()];
+  });
+  assert.equal(failed.error, "internal");
+  assert.equal(retried.error, undefined);
+  assert.equal((await one.account()).name, "Office");
+});
+
 test("waiting tabs survive disabling and enabling the extension", async () => {
   await one.ask({ type: "mode", value: "separate" });
   await both(two, two);

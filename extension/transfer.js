@@ -50,17 +50,21 @@ async function work() {
   if (working) return;
   working = true;
   clearTimeout(idle);
-  for (let job; (job = await ask("nextJob")) || again;) {
-    again = false;
-    if (!job) continue;
-    await run(job).catch((error) => {
-      if (error === CANCELLED) return ask("cancelFile", { id: job.id });
-      if (!(error instanceof SyncError)) console.error(error);
-      return ask("jobFailed", { id: job.id, error: error instanceof SyncError ? error.code : "internal" });
-    });
+  try {
+    for (let job; (job = await ask("nextJob")) || again;) {
+      again = false;
+      if (!job) continue;
+      await run(job).catch((error) => {
+        if (error === CANCELLED) return ask("cancelFile", { id: job.id });
+        if (!(error instanceof SyncError)) console.error(error);
+        return ask("jobFailed", { id: job.id, error: error instanceof SyncError ? error.code : "internal" });
+      });
+    }
+  } finally {
+    // If the background didn't answer, it starts the remaining jobs again later.
+    working = false;
+    idle = setTimeout(() => window.close(), IDLE_MS);
   }
-  working = false;
-  idle = setTimeout(() => window.close(), IDLE_MS);
 }
 
 chrome.runtime.onMessage.addListener(({ type }) => {
