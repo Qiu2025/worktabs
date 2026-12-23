@@ -3,7 +3,7 @@
 const LATEST = "https://api.github.com/repos/Qiu2025/worktabs/releases/latest";
 // Must match the manifest. After the files are replaced, the browser may keep
 // running the old background while already reporting the new manifest's version.
-export const VERSION = "0.9.4";
+export const VERSION = "0.10.0";
 const EVERY_MS = 24 * 60 * 60 * 1000;
 
 export const isNewer = (version, than) =>
