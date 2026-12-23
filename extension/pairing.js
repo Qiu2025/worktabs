@@ -1,17 +1,17 @@
-// What a computer that is connected shows while another one is being added, in the
-// popup and on the setup page alike.
+// Shows the progress of adding a computer on one that is already connected. Used in
+// the popup and on the setup page.
 import { icon } from "./icons.js";
 import { ask, element, t } from "./ui.js";
 
 const ADDING_MS = 10 * 60 * 1000;
-const answering = new Set(); // the requests that were just answered
-let added = null; // remembered, as the state forgets it once it was shown
+const answering = new Set(); // ids of requests that are being answered
+let added = null; // kept here because `state.admitted` is cleared once shown
 
 const box = (title, ...rest) => element("section", {}, element("p", { textContent: title }), ...rest);
 
 export const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
 
-// The computer that was approved last, and whether it is there yet.
+// The computer that was approved last, and whether it has connected yet.
 export function addedComputer({ admitted, others }) {
   if (admitted && Math.abs(Date.now() - admitted.t) < ADDING_MS) added = admitted;
   if (!added) return null;
@@ -20,7 +20,7 @@ export function addedComputer({ admitted, others }) {
   return { name: added.name, done };
 }
 
-// Shown for each computer that wants to connect. `act` sends the answer.
+// One box for each computer that wants to connect. `act` sends the answer.
 export function requestBoxes({ asking = [] }, act, render) {
   return asking.map(({ id, name, code }) => {
     const button = (type, className, textContent) => element("button", {

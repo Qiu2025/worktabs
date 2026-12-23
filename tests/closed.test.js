@@ -1,4 +1,4 @@
-// Windows that were closed, or did not come back after a shutdown, can be brought back.
+// Restoring windows that were closed or didn't come back after a shutdown.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -16,12 +16,12 @@ const keep = (closed, values) => keepClosed(closed, {
 });
 const urls = ({ closed }) => Object.values(closed).map(({ url }) => url.split("/").at(-1)).sort();
 
-test("closing keeps a tab; going to another page, moving and duplicates do not", () => {
+test("closed tabs are kept, but not after navigating, moving or closing a duplicate", () => {
   const before = [page("a", 1), page("b", 2), page("c", 3), page("d", 4), page("d", 5)];
   assert.deepEqual(urls(keep({}, { before, tabs: [here("a", 1), here("other", 2), here("d", 4)] })), ["c"]);
 });
 
-test("what a restart lost is kept through later ones, until it is open again or a month old", () => {
+test("tabs lost in a restart are kept through later restarts until reopened or a month old", () => {
   const first = keep({}, { before: [page("a", 1), page("b", 2, 2)], tabs: [here("new", 1)], restarted: true });
   assert.equal(first.lost, true);
   assert.deepEqual(urls(first), ["a", "b"]);
@@ -37,7 +37,7 @@ test("what a restart lost is kept through later ones, until it is open again or 
 
 useTwoComputers(() => connectBoth("separate", "mail"));
 
-test("windows lost in a shutdown come back with one press, even after another one", async () => {
+test("windows lost in a shutdown can be restored with one click, even after another shutdown", async () => {
   await one.openWindow("hotel", "train", "museum");
   await one.openWindow("lecture", "exercise");
   await one.sync();
@@ -45,16 +45,16 @@ test("windows lost in a shutdown come back with one press, even after another on
   for (const wait of [false, true, true]) {
     await one.stop();
     await one.start();
-    if (!wait) continue; // off again before it could look
+    if (!wait) continue; // closed again before it could sync
     await until(async () => {
       await one.sync();
       const { closed, reopen } = await one.state();
       return !reopen && Object.keys(closed).length === 6;
-    }, "they are not kept");
+    }, "the tabs were not kept");
     assert.deepEqual(await one.tabs(), []);
   }
   await one.popup();
-  await one.panel.waitForSelector("#lost:not([hidden])"); // first thing to see
+  await one.panel.waitForSelector("#lost:not([hidden])"); // the first thing shown
   assert.match(await one.panel.textContent("#lost p"), /^6 tabs/);
   await look("lost");
   await one.panel.click("#showClosed");
@@ -63,16 +63,17 @@ test("windows lost in a shutdown come back with one press, even after another on
   assert.equal(await one.panel.locator("#closed .tab.all").count(), 1);
   await one.panel.click("#showTabs");
   await one.panel.click("#lostYes");
-  await until(async () => (await one.tabs()).length === 6, "they did not come back");
-  // The page that was alone joins the window that is in use.
+  await until(async () => (await one.tabs()).length === 6, "the tabs did not come back");
+  // The page that was alone in its window joins the current window.
   assert.deepEqual(await one.windows(), windows);
   await one.sync();
   assert.deepEqual((await one.state()).closed, {});
   assert.equal(await one.panel.isVisible("#lost"), false);
 });
 
-test("windows are lost, too, when Chrome goes on without any", async () => {
-  // The browser would quit here, so it is told that there are no windows.
+test("tabs also count as lost if Chrome keeps running without any windows", async () => {
+  // Closing the last window would quit the browser here, so pretend there are no
+  // windows.
   const tabs = (await one.state()).tabs.length;
   await one.worker.evaluate(() => {
     const { getAll } = chrome.windows;
@@ -95,9 +96,9 @@ test("windows are lost, too, when Chrome goes on without any", async () => {
   assert.equal(Object.keys((await one.state()).closed).length, tabs);
   await one.panel.click("#showClosed");
   await one.panel.click("#closed .tab.all");
-  await until(async () => (await one.tabs()).length === tabs, "they did not come back");
+  await until(async () => (await one.tabs()).length === tabs, "the tabs did not come back");
   await one.sync();
-  // Closing the only tab is no such case.
+  // Closing the only tab doesn't count.
   await one.onTab("mail", "close");
   await one.sync();
   assert.equal((await one.state()).lost, null);
@@ -105,10 +106,10 @@ test("windows are lost, too, when Chrome goes on without any", async () => {
   await one.sync();
 });
 
-test("a window closed to save memory opens again with one press", async () => {
+test("a window closed to save memory can be reopened with one click", async () => {
   const windows = await one.windows();
   await one.panel.evaluate(async () => {
-    // This page must not go with it.
+    // This page must not close with it.
     await chrome.windows.create({ tabId: (await chrome.tabs.getCurrent()).id });
     const tab = (await chrome.tabs.query({})).find(({ url }) => decodeURIComponent(url).includes("/page/hotel"));
     await chrome.windows.remove(tab.windowId);
@@ -117,17 +118,17 @@ test("a window closed to save memory opens again with one press", async () => {
   await one.popup();
   await one.panel.click("#showClosed");
   await one.panel.locator(".windowRow .bare").click();
-  await until(async () => (await one.tabs()).length === 6, "it did not come back");
+  await until(async () => (await one.tabs()).length === 6, "the window did not come back");
   assert.deepEqual(await one.windows(), windows);
 });
 
-// The background knows of a tab only once it changes after it was started.
-test("a window closed while a round runs stays one window in the list", async () => {
+// The background only knows about tabs that changed after it started.
+test("a window closed during a sync is listed as one window", async () => {
   const tries = [[2, 10], [2, 20], [3, 20], [3, 40], [4, 40]];
   for (const [i] of tries.entries()) await one.openWindow(`k${i}a`, `k${i}b`, `k${i}c`);
   await one.sync();
   await one.worker.evaluate(() => chrome.runtime.reload()).catch(() => {});
-  await until(() => one.context.serviceWorkers().some((worker) => worker !== one.worker), "it did not start again");
+  await until(() => one.context.serviceWorkers().some((worker) => worker !== one.worker), "the background did not restart");
   one.panel = await one.context.newPage();
   await one.popup();
   await one.panel.waitForTimeout(6_000);
@@ -149,7 +150,7 @@ test("a window closed while a round runs stays one window in the list", async ()
   }
 });
 
-test("a page that was open only for a moment is listed as closed, but not one in a pop-up window", async () => {
+test("a briefly opened page is listed as closed, but not one from a pop-up window", async () => {
   await one.sync();
   const listed = async () => (({ closed, shared }) => [...Object.values(closed), ...Object.values(shared)])(await one.state())
     .filter((entry) => entry.closed).map(({ url }) => decodeURIComponent(url).split("/").at(-1)).sort();

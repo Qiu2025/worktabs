@@ -8,7 +8,7 @@
     <rect id="b" x="25" y="16" width="10" height="10" rx="2"/>
     <path id="c" d="M45 16.5l5.5 9.5h-11Z" stroke-linejoin="round"/>
   </defs>
-  <!-- Two computers with tabs of their own, and then with the tabs of both. -->
+  <!-- Two computers, first with their own tabs and then with the tabs of both. -->
   <symbol id="mirror" viewBox="0 0 300 50">
     <g style="color: var(--dim)">
       <use href="#screen"/>

@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Dependabot writes its own titles, with a capital letter.
+      # Dependabot titles start with a capital letter.
       - name: Pull request title
         if: github.event.pull_request.user.login != 'dependabot[bot]'
         env:
@@ -28,7 +28,7 @@ jobs:
         run: |
           pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z-]+\))?!?: [^A-Z ].*[^. ]$'
           if [[ ! $TITLE =~ $pattern ]] || (( ${#TITLE} > 72 )); then
-            echo "::error::Use 'type(scope): summary', lower case, no full stop, at most 72 characters."
+            echo "::error::Use 'type(scope): summary', lower case, no full stop at the end, at most 72 characters."
             exit 1
           fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

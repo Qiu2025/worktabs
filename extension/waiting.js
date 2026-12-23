@@ -8,8 +8,8 @@ if (page) {
   icon.href = faviconUrl(page.url);
   document.head.append(icon);
 
-  // A window opened by syncing shows a tab too, and so does a computer nobody is
-  // at. Neither may visit a site.
+  // Only load the page if the user is actually looking at it. Windows opened by
+  // syncing also have an active tab, and the user may be away.
   const { id } = await chrome.tabs.getCurrent();
   const look = async () => {
     const { active, windowId } = await chrome.tabs.get(id);

@@ -1,8 +1,8 @@
-// The background's part in sending files: what there is to do, and access to
-// Google Drive. The files themselves pass through transfer.js.
+// The background's part of file transfers: the list of jobs and access to Google
+// Drive. The files themselves are handled by transfer.js.
 //
 // A job is { id, kind, name, size, file?, state, done, error?, t }:
-//   id     of the note it belongs to, or will
+//   id     the id of its note, which may not exist yet
 //   kind   "send" or "get"
 //   state  "waiting", "active", "failed" or "done"
 import { SyncError } from "./errors.js";
@@ -13,13 +13,13 @@ export const KEEP_FILES_MS = 7 * 24 * 60 * 60 * 1000;
 const SWEEP_MS = 24 * 60 * 60 * 1000;
 const SHOW_DONE_MS = 10_000;
 
-// Changes the list of jobs, one change after the other.
+// Updates the list of jobs, one change at a time.
 let queue = Promise.resolve();
 function withJobs(change) {
   const result = queue.then(async () => {
     let { jobs } = await chrome.storage.session.get("jobs");
     const before = JSON.stringify(jobs);
-    // After a start of the browser: what has not been sent yet.
+    // After a browser start, begin with the files that weren't uploaded yet.
     jobs ??= (await listFiles()).map(({ id, name, blob, at }) =>
       ({ id, kind: "send", name, size: blob.size, state: "waiting", done: 0, t: at }));
     const value = await change(jobs);
@@ -57,18 +57,18 @@ const isWorking = async () =>
 let starting = Promise.resolve();
 const start = () => (starting = starting.then(async () => {
   if (await isWorking()) return chrome.runtime.sendMessage({ type: "work" });
-  // Whoever was at it is gone.
+  // The page that was running these jobs is gone, so start them again.
   const left = await withJobs((jobs) => {
     for (const job of jobs) if (job.state === "active") job.state = "waiting";
     return jobs.some((job) => job.state === "waiting");
   });
   if (!left) return;
   await chrome.offscreen.createDocument({
-    url: "transfer.html", reasons: ["BLOBS"], justification: "Encrypts and transfers files the user chose.",
+    url: "transfer.html", reasons: ["BLOBS"], justification: "Encrypts and transfers files chosen by the user.",
   });
 }).catch(console.warn));
 
-// Goes on with what was interrupted, and sends again what did not get through.
+// Resumes interrupted jobs and retries those that failed because of the connection.
 export async function resumeTransfers() {
   if (!(await mayUse())) return;
   await withJobs((jobs) => {
@@ -81,13 +81,14 @@ export async function resumeTransfers() {
   await start();
 }
 
-// Remembers that nobody needs a file any more.
+// Marks a file for deletion.
 export async function trashFile(id) {
   const { trash = {} } = await chrome.storage.local.get("trash");
   await chrome.storage.local.set({ trash: { ...trash, [id]: Date.now() } });
 }
 
-// Deletes files that were removed or are too old, and returns the ids of those.
+// Deletes files that were removed or have expired, and returns the ids of the
+// expired ones.
 export async function sweep() {
   const { trash = {}, swept } = await chrome.storage.local.get(["trash", "swept"]);
   if (swept === undefined || !(await mayUse())) return [];
@@ -113,10 +114,10 @@ export async function forgetTransfers() {
   await dropFiles();
 }
 
-// `noteOf` finds a note, and `addNote` makes one for a file that was sent.
+// `noteOf` finds a note, and `addNote` creates one for an uploaded file.
 export const transferRequests = ({ noteOf, addNote }) => ({
-  // Asks for access to Google Drive if there is none yet. The popup may be
-  // closed by the window for that, so the rest is done here.
+  // Asks for access to Google Drive if needed. The sign-in window may close the
+  // popup, so the remaining steps run here.
   async useDrive({ get }) {
     const { token } = await chrome.identity.getAuthToken({ interactive: true }).catch((error) => {
       console.warn(error);
@@ -158,7 +159,7 @@ export const transferRequests = ({ noteOf, addNote }) => ({
     await dropFile(id);
   },
 
-  // From transfer.js
+  // Requests from transfer.js
   token: ({ stale }) => getToken(stale),
   nextJob: () => withJobs((jobs) => {
     const job = jobs.find(({ state }) => state === "waiting");
@@ -171,7 +172,7 @@ export const transferRequests = ({ noteOf, addNote }) => ({
     const { jobs = [] } = await chrome.storage.session.get("jobs");
     const job = jobs.find((one) => one.id === id);
     if (job) await addNote(id, job.name, file);
-    else await trashFile(file.id); // cancelled at the last moment
+    else await trashFile(file.id); // cancelled just before it finished
     await drop(id);
   },
   async jobFailed({ id, error }) {

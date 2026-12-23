@@ -1,14 +1,14 @@
-// Storage in the user's own Chrome sync, which carries it to their other
-// computers. Reading and writing is local; the browser does the rest whenever
-// it is online. Each computer writes only its own file.
+// Stores data in the user's own Chrome sync, which copies it to their other
+// computers. Reads and writes are local, and the browser syncs them whenever it is
+// online. Each computer only writes its own file.
 //
-//   index        { salt, proof } as JSON, the same for all; empty after starting
-//                over, until a computer is set up anew
+//   index        { salt, proof } as JSON, the same for all computers; empty after
+//                a reset, until a computer is set up again
 //   pc-<id>-<n>  part n of a computer's file: "<revision> <count> <text>"
-//   gone-<id>    says that the computer was removed; stays until it has read that
-//   door, ask-<id>, let-<id>  for letting a computer in; see door.js
+//   gone-<id>    a notice that the computer was removed; kept until it reads it
+//   door, ask-<id>, let-<id>  for approving new computers; see door.js
 //
-// All of it together may take 100 KB, and one item 8 KB with its name.
+// The total limit is 100 KB, and each item can be up to 8 KB including its name.
 import { SyncError } from "./errors.js";
 
 const INDEX = "index";
@@ -20,9 +20,9 @@ const LETTER = new RegExp(`^(?:ask|let)-${ID}$`);
 const DOOR = "door";
 const area = chrome.storage.sync;
 
-// Returns { index, files, gone, door, letters }. A file is { rev, text }, with null
-// as the text while its parts do not belong together, as when some are still on
-// their way. The letters are all of ask- and let-, by their names.
+// Returns { index, files, gone, door, letters }. A file is { rev, text }, where text
+// is null if its parts don't match, for example because some haven't arrived yet.
+// `letters` holds all ask- and let- items by name.
 export async function read() {
   const parts = {};
   const gone = {};
@@ -62,33 +62,34 @@ export async function write(id, rev, text) {
   const items = Object.fromEntries(texts.map((part, n) =>
     [`pc-${id}-${n}`, `${rev} ${texts.length} ${part}`]));
   await set(items);
-  // The file is whole already. What is left over goes the next time at the latest.
+  // The file is already complete. If this cleanup fails, the next write repeats it.
   await area.remove((await namesOf(id)).filter((name) => !Object.hasOwn(items, name))).catch(console.warn);
 }
 
-// A new index comes with its door, so that nobody sees the one without the other.
+// A new index is written together with its door, so that no computer sees one
+// without the other.
 export const writeIndex = (index, door) => set({ [INDEX]: index, ...(door && { [DOOR]: door }) });
 export const writeDoor = (door) => set({ [DOOR]: door });
 export const writeLetter = (name, text) => set({ [name]: text });
 export const removeLetters = (names) => area.remove(names);
 export const markGone = (id, text) => set({ [`gone-${id}`]: text });
 
-// Deletes a computer's file, and with `mark` the word that it was removed.
+// Deletes a computer's file and, with `mark`, its removal notice.
 export async function remove(id, mark = false) {
   await area.remove([...await namesOf(id), ...(mark ? [`gone-${id}`] : [])]);
 }
 
 export const forgetGone = (ids) => area.remove(ids.map((id) => `gone-${id}`));
 
-// All but the word to the computers that were removed. One that was lost may not
-// have read it yet, and has to even after the others were set up anew.
+// Keeps the removal notices. A lost computer may not have read its notice yet and
+// still needs to, even after the others were reset.
 async function clearBut(...kept) {
   await area.remove(Object.keys(await area.get(null)).filter((name) => !kept.includes(name) && !GONE.test(name)));
 }
 
 export const clear = () => clearBut();
 
-// Unlike a missing index, an empty one is not put back by the other computers.
+// The other computers restore a missing index, but not an empty one.
 export async function startOver() {
   await writeIndex("");
   await clearBut(INDEX);

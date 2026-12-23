@@ -1,5 +1,4 @@
-// The web pages being browsed, the one address of GitHub that is asked for, and
-// an imitation of Google Drive.
+// The web pages used for browsing, and mocks of the GitHub request and Google Drive.
 import { createServer } from "node:http";
 
 export async function startServer() {
@@ -22,7 +21,7 @@ export async function startServer() {
         await new Promise((done) => setTimeout(done, 300));
         self.loading--;
       }
-      // Like a page with an endless stream in it.
+      // Like a page with an endless stream.
       if (name.startsWith("endless")) return response.write(`<title>Page ${name}</title>`);
       return response.end(`<title>Page ${name}</title><h1>${name}</h1>`);
     }
@@ -41,7 +40,7 @@ export async function startServer() {
   return self;
 }
 
-// Keeps files, takes them in pieces and hands them out, as the real one does.
+// Stores files and handles partial uploads like the real service.
 function startDrive() {
   const drive = { files: new Map(), uploads: new Map(), token: "token-1", failures: [], cut: 0 };
   let ids = 0;
@@ -70,12 +69,12 @@ function startDrive() {
       const upload = drive.uploads.get(session);
       const [, from, total] = /^bytes (\*|\d+)(?:-\d+)?\/(\d+)$/.exec(request.headers["content-range"]);
       if (from !== "*") {
-        // What it has already is ignored; the browser may send a piece again.
+        // Skip bytes that already arrived, since the browser may send a piece again.
         if (Number(from) > upload.length) return answer(400, {});
         const taken = Buffer.concat([upload, body.subarray(upload.length - from)]);
         if (taken.length < total && taken.length % (256 * 1024)) return answer(400, {});
         if (drive.cut-- > 0) {
-          // Only a part of it arrives before the connection breaks.
+          // Only part of it arrives before the connection breaks.
           drive.uploads.set(session, taken.subarray(0, upload.length + 256 * 1024));
           return request.socket.destroy();
         }

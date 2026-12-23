@@ -12,7 +12,7 @@ const both = (one, two, now) => {
   assert.deepEqual(one, two);
 };
 
-test("edits on two computers settle on the latest, and nothing else is lost", () => {
+test("for edits on two computers, the latest wins and nothing else is lost", () => {
   const one = {};
   const two = {};
   editNote(one, "a", { text: " milk " }, 1);
@@ -26,7 +26,7 @@ test("edits on two computers settle on the latest, and nothing else is lost", ()
   assert.deepEqual(texts(one), ["oat milk"]);
 });
 
-test("a deleted note does not come back from an old copy", () => {
+test("an old copy doesn't bring back a deleted note", () => {
   const one = {};
   editNote(one, "a", { text: "milk" }, 1);
   const old = structuredClone(one);
@@ -37,13 +37,13 @@ test("a deleted note does not come back from an old copy", () => {
   assert.deepEqual(one, {});
 });
 
-test("damaged notes are ignored", () => {
+test("invalid notes are ignored", () => {
   const one = {};
   mergeNotes(one, [{ a: null, b: { text: 5, at: 1, t: 1 }, c: { text: "x", at: 1 } }], 1, isSyncable);
   assert.deepEqual(one, {});
 });
 
-test("a page stays with its note, but only a web address is taken over", () => {
+test("a note keeps its page, but only web addresses are accepted", () => {
   const url = "https://example.com/";
   const one = {};
   const two = {};
@@ -56,14 +56,14 @@ test("a page stays with its note, but only a web address is taken over", () => {
   assert.equal(one.b.url, undefined);
 });
 
-test("a note from the end of time is left out, and one here can still be changed", () => {
+test("a note from the far future is ignored, and a local one can still be edited", () => {
   const now = Date.now();
   const one = {};
   editNote(one, "a", { text: "milk" }, now);
   const last = { text: "x", done: false, at: 1, t: 1.7e308 };
   mergeNotes(one, [{ a: last, b: { ...last, t: 8.64e15 }, c: { gone: true, t: -1 } }], now, isSyncable);
   assert.deepEqual(texts(one), ["milk"]);
-  // A date of its own cannot be later than its last change.
+  // A note can't be newer than its last change.
   mergeNotes(one, [{ d: { ...last, at: 1.7e308, t: now } }], now, isSyncable);
   assert.equal(one.d.at, now);
 });

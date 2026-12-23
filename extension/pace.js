@@ -1,12 +1,12 @@
-// How often to write. Chrome sends the changes of all extensions within a budget:
-// a hundred times, and one more every 100 seconds. Once that is used up, it sends
-// and even fetches only every 100 seconds, for as long as changes keep coming. So
-// this keeps count, and saves some for what somebody may be waiting for. Every
-// write takes all changes along, so the others are seldom as late as they may be.
+// Decides how often to write. Chrome gives all extensions a shared budget of 100
+// changes, plus one more every 100 seconds. When it runs out, Chrome only syncs
+// every 100 seconds for as long as changes keep coming, and that includes downloads.
+// So this tracks the budget and reserves part of it for urgent changes. Each write
+// includes all pending changes, so the others rarely wait for the full interval.
 const MOST = 100;
 const REFILL_MS = 100_000;
-const SAVED = 60; // for what is urgent
-const LAST = 10; // not to be used up by anything
+const SAVED = 60; // reserved for urgent changes
+const LAST = 10; // never used up
 
 const left = (budget, now) => (budget && budget.at <= now
   ? Math.min(MOST, budget.left + (now - budget.at) / REFILL_MS) : budget?.left ?? MOST);

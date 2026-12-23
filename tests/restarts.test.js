@@ -1,4 +1,5 @@
-// What a browser does around a start: crash, restore, sign out, switch modes.
+// What happens around a browser start: crashes, restored tabs, sign-outs and mode
+// changes.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cloud, connectBoth, one, two, until, useTwoComputers, web } from "./computers.js";
@@ -10,7 +11,7 @@ const settle = async () => {
   for (const computer of [two, one, two]) await computer.sync();
 };
 
-test("tabs the browser restores after Worktabs reopened them do not double", async () => {
+test("tabs that Worktabs reopened aren't duplicated when the browser restores them", async () => {
   const tabs = await two.tabs();
   const waiting = await two.panel.evaluate(async () =>
     (await chrome.tabs.query({})).map((tab) => tab.url).filter((url) => url.includes("waiting.html#")));
@@ -26,7 +27,7 @@ test("tabs the browser restores after Worktabs reopened them do not double", asy
   assert.deepEqual(await one.tabs(), tabs);
 });
 
-test("a restored page that leads to a sign-in page does not spread it", async () => {
+test("a restored page that redirects to a sign-in page doesn't share it", async () => {
   await two.onTab("work", "update", { active: true });
   await two.panel.waitForTimeout(1_000);
   await two.sync();
@@ -38,7 +39,7 @@ test("a restored page that leads to a sign-in page does not spread it", async ()
   assert.deepEqual(await two.tabs(), ["alpha", "beta", "login"]);
 });
 
-test("tabs opened offline survive a switch to separate tabs made meanwhile", async () => {
+test("tabs opened offline survive a switch to separate tabs made in the meantime", async () => {
   cloud.down = true;
   await two.open("offline");
   await two.ask({ type: "sync" });

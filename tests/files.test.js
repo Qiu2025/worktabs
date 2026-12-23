@@ -1,5 +1,5 @@
-// Files sent from one computer to the other through Google Drive, which is
-// imitated here, and so is the user who allows access to it.
+// Sending files from one computer to the other through a mock of Google Drive. The
+// user granting access is simulated too.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,7 +16,7 @@ useTwoComputers(async () => {
   for (const computer of [one, two]) await allow(computer);
 });
 
-// The permissions are real ones, but there is no Google account in a test browser.
+// The permissions are real, but test browsers have no Google Account.
 async function allow(computer) {
   const session = await computer.context.newCDPSession(computer.panel);
   await session.send("Runtime.evaluate", {
@@ -59,7 +59,7 @@ async function choose(computer, ...list) {
 const small = randomBytes(300);
 const big = randomBytes(9_500_000);
 
-test("files are off until access to Google Drive is allowed", async () => {
+test("files are off until access to Google Drive is granted", async () => {
   await one.popup();
   await one.panel.click("#showNotes");
   assert.equal(await one.panel.isVisible("#attach"), false);
@@ -71,10 +71,10 @@ test("files are off until access to Google Drive is allowed", async () => {
   assert.ok(await one.panel.isVisible("#attach"));
 });
 
-test("a file goes to the other computer, whole and unreadable on the way", async () => {
+test("a file reaches the other computer intact and is encrypted in transit", async () => {
   await choose(one, ["small.txt", small], ["big.bin", big], ["empty.txt", Buffer.alloc(0)]);
-  await until(async () => (await files(one)).length === 3, "they were not sent");
-  await until(async () => !(await jobs(one)).length, "something is left to do");
+  await until(async () => (await files(one)).length === 3, "the files were not sent");
+  await until(async () => !(await jobs(one)).length, "some jobs did not finish");
   await one.panel.waitForSelector(".file:has-text('9.5 MB')");
   await look("sent");
   assert.equal(web.drive.files.size, 3);
@@ -83,7 +83,7 @@ test("a file goes to the other computer, whole and unreadable on the way", async
   await two.sync();
   await two.popup();
   await two.panel.click("#showNotes");
-  // It never used this before, and is asked the first time.
+  // The other computer hasn't used Google Drive yet, so it asks for access first.
   await two.panel.click(".file .tab:has-text('small.txt')");
   await saved(two, "small.txt", small);
   assert.equal((await two.worker.evaluate(() => asked))[0], true);
@@ -94,28 +94,28 @@ test("a file goes to the other computer, whole and unreadable on the way", async
   await two.panel.waitForSelector(".file:has-text('Saved')");
 });
 
-test("sending survives a broken connection, an old token and a closed popup", async () => {
+test("uploads survive a broken connection, an expired token and a closed popup", async () => {
   await one.worker.evaluate(() => tokens.push("token-2"));
   web.drive.token = "token-2";
   web.drive.cut = 2;
   await choose(one, ["cut.bin", big]);
-  await until(async () => (await jobs(one)).length, "it did not start");
+  await until(async () => (await jobs(one)).length, "the upload did not start");
   await one.openSetup();
-  await until(async () => (await files(one)).some(({ text }) => text === "cut.bin"), "it was not sent");
+  await until(async () => (await files(one)).some(({ text }) => text === "cut.bin"), "the file was not sent");
   await one.popup();
   await one.panel.click("#showNotes");
   await one.panel.click(".file .tab:has-text('cut.bin')");
   await saved(one, "cut.bin", big);
 });
 
-test("what goes wrong is said, and can be tried again or left", async () => {
+test("errors are shown, and the transfer can be retried or cancelled", async () => {
   web.drive.failures.push([403, "storageQuotaExceeded"]);
   await choose(one, ["full.txt", small]);
   await one.panel.waitForSelector("#transfers .file p:has-text('Your Google Drive is full')");
   await look("full");
   await one.panel.click("#transfers .file .tab");
-  await until(async () => (await files(one)).some(({ text }) => text === "full.txt"), "it was not sent again");
-  // Changed or cut off by whoever stores it.
+  await until(async () => (await files(one)).some(({ text }) => text === "full.txt"), "the file was not sent again");
+  // Modified or truncated by the storage host.
   const [{ file }] = (await files(one)).filter(({ text }) => text === "full.txt");
   web.drive.files.get(file.id).bytes[5] ^= 1;
   await one.panel.click(".file .tab:has-text('full.txt')");
@@ -129,14 +129,14 @@ test("what goes wrong is said, and can be tried again or left", async () => {
   await choose(one, ["never.txt", small]);
   await one.panel.hover("#transfers .file");
   await one.panel.click("#transfers .file .bare");
-  await until(async () => !(await jobs(one)).some(({ name }) => name === "never.txt"), "it was not cancelled");
+  await until(async () => !(await jobs(one)).some(({ name }) => name === "never.txt"), "the upload was not cancelled");
   web.drive.failures.length = 0;
   assert.equal((await files(one)).some(({ text }) => text === "never.txt"), false);
 });
 
-test("a file that is removed goes from Google Drive as well, at once", async () => {
+test("deleting a file also deletes it from Google Drive right away", async () => {
   const [small] = (await files(one)).filter(({ text }) => text === "small.txt");
-  // The button takes the place of the size, for which no room is kept.
+  // The button replaces the size instead of having its own space.
   const row = one.panel.locator(".file:has-text('small.txt')");
   const shown = () => row.evaluate((node) =>
     [getComputedStyle(node.querySelector("small")).visibility, getComputedStyle(node.querySelector(".bin")).opacity]);
@@ -147,13 +147,13 @@ test("a file that is removed goes from Google Drive as well, at once", async () 
   await row.hover();
   assert.deepEqual(await shown(), ["hidden", "1"]);
   await one.panel.dblclick(".file:has-text('small.txt') .bare");
-  await until(() => !web.drive.files.has(small.file.id), "it is still there");
+  await until(() => !web.drive.files.has(small.file.id), "the file was not deleted");
   assert.equal((await files(one)).some(({ text }) => text === "small.txt"), false);
 });
 
 const tend = (computer) => computer.worker.evaluate(() => chrome.alarms.onAlarm.dispatch({ name: "sync" }));
 
-test("it goes, too, if it was removed offline or on a computer that does not use Google Drive", async () => {
+test("a file is also deleted if it was removed offline or on a computer without Google Drive", async () => {
   await one.sync();
   await two.sync();
   const [empty] = (await files(two)).filter(({ text }) => text === "empty.txt");
@@ -165,19 +165,19 @@ test("it goes, too, if it was removed offline or on a computer that does not use
   web.drive.failures.push([500]);
   await one.sync();
   await tend(one);
-  await until(() => !web.drive.failures.length, "it was not tried");
+  await until(() => !web.drive.failures.length, "no deletion was attempted");
   assert.ok(web.drive.files.has(empty.file.id));
   await tend(one);
-  await until(() => !web.drive.files.has(empty.file.id), "it is still there");
+  await until(() => !web.drive.files.has(empty.file.id), "the file was not deleted");
 });
 
-test("an old file goes, and its note", async () => {
+test("expired files are deleted along with their notes", async () => {
   const [old] = (await files(one)).filter(({ text }) => text === "big.bin");
   const kept = web.drive.files.size;
   await one.worker.evaluate(() => chrome.storage.local.set({ swept: 0 }));
   web.drive.files.get(old.file.id).createdTime = new Date(Date.now() - 8 * 86_400_000).toISOString();
   await tend(one);
-  await until(() => !web.drive.files.has(old.file.id), "it is still there");
-  await until(async () => !(await files(one)).some(({ text }) => text === "big.bin"), "its note is still there");
+  await until(() => !web.drive.files.has(old.file.id), "the file was not deleted");
+  await until(async () => !(await files(one)).some(({ text }) => text === "big.bin"), "the note was not deleted");
   assert.equal(web.drive.files.size, kept - 1);
 });

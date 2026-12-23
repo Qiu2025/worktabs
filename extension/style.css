@@ -38,7 +38,7 @@ button:disabled { opacity: .5; cursor: default; }
 .actions { display: flex; gap: 8px; align-items: center; justify-content: end; }
 .actions > * { min-height: 36px; }
 
-/* About a computer that is being added */
+/* Shown while a computer is being added */
 #asking section { display: grid; gap: 2px; justify-items: center; padding: 14px 20px; background: var(--soft); text-align: center; }
 #asking p { display: flex; gap: 8px; align-items: center; max-width: 100%; overflow-wrap: anywhere; font-weight: 600; }
 #asking strong { color: var(--accent); font-size: 28px; font-variant-numeric: tabular-nums; letter-spacing: .04em; }

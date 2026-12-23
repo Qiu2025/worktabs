@@ -1,13 +1,13 @@
-// A small imitation of Chrome sync. Like the real one, a browser new to it takes
-// what is there, and what was there first wins over a change made meanwhile.
+// A small mock of Chrome sync. As in the real service, a new browser receives the
+// existing data, and if two browsers change the same item, the first change wins.
 export class Cloud {
   items = {};
   writes = 0;
   down = false;
 
-  // `local` is what a browser holds and `base` what it held after the last
-  // exchange. Only names that match are carried. Returns the new `base` and what
-  // has to change in the browser.
+  // `local` is the browser's current data, and `base` is its data after the last
+  // exchange. Only names that match are synced. Returns the new `base` and the
+  // changes to apply in the browser.
   exchange(local, base, match = () => true) {
     const { items } = this;
     if (base || !Object.keys(items).length) {

@@ -1,4 +1,4 @@
-// What is kept in Chrome sync, and the list.
+// Data in Chrome sync, and the notes.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { decrypt, deriveKey, encrypt, newSalt } from "../extension/crypto.js";
@@ -8,7 +8,7 @@ useTwoComputers(() => connectBoth("separate", "alpha"));
 
 const NOBODY = "00000000-0000-4000-8000-000000000000";
 
-test("what is written is padded, which the others do not keep", async () => {
+test("files are padded, and other computers discard the padding", async () => {
   const { key, computerId } = await one.account();
   const [, , text] = cloud.items[`pc-${computerId}-0`].split(" ");
   assert.equal(typeof (await decrypt(key, `computer-${computerId}`, text)).pad, "string");
@@ -16,7 +16,7 @@ test("what is written is padded, which the others do not keep", async () => {
   assert.ok(!Object.hasOwn((await two.state()).others[computerId], "pad"));
 });
 
-test("the list is shared: adding, ticking, rewriting and deleting", async () => {
+test("notes are shared: adding, ticking, editing and deleting", async () => {
   await one.popup();
   await one.panel.click("#showNotes");
   for (const text of ["buy milk", "call home"]) {
@@ -46,7 +46,7 @@ test("the list is shared: adding, ticking, rewriting and deleting", async () => 
   assert.equal(await two.panel.inputValue(".note textarea"), "call mum");
 });
 
-test("what Chrome sync loses is written again, and closes nothing", async () => {
+test("data lost from Chrome sync is written again and closes nothing", async () => {
   const tabs = [await one.tabs(), await two.tabs()];
   cloud.items = {};
   for (const computer of [one, two, one, two]) await computer.sync();
@@ -58,7 +58,7 @@ test("what Chrome sync loses is written again, and closes nothing", async () => 
   }
 });
 
-test("too much for Chrome sync is said, and goes by itself when there is room", async () => {
+test("exceeding the Chrome sync limit is reported, and syncing resumes once there is room", async () => {
   const names = Array.from({ length: 20 }, (_, i) => `other-${i + 10}`);
   await one.panel.evaluate(async (list) => {
     const { sync } = chrome.storage;
@@ -67,12 +67,13 @@ test("too much for Chrome sync is said, and goes by itself when there is room", 
       if (left > 0) await sync.set({ [name]: "x".repeat(Math.min(left, 8_000)) });
     }
   }, names);
-  // More than what a file may shrink by because its padding happens to be shorter.
+  // More than a file can shrink by having shorter padding.
   await one.open(`much?${Array.from({ length: 30 }, () => crypto.randomUUID())}`);
   await one.open("eta");
   await one.ask({ type: "sync" });
   assert.equal((await one.state()).error, "large");
-  // Something arrives right after a write. The next one waits, still with too much.
+  // Data arrives right after a write. The next write waits, and the data is still
+  // too large.
   await one.patch("local", "state", { sent: { ...(await one.state()).sent, at: Date.now() } });
   await one.panel.evaluate(async (name) => {
     const { [name]: text } = await chrome.storage.sync.get(name);
@@ -89,10 +90,10 @@ test("too much for Chrome sync is said, and goes by itself when there is room", 
   assert.ok(other.tabs.some((tab) => tab.url.endsWith("/eta")));
 });
 
-test("a file in many parts arrives whole, and leaves no old parts behind", async () => {
+test("a file with many parts arrives complete and leaves no old parts behind", async () => {
   const id = await one.computerId();
   const parts = () => Object.keys(cloud.items).filter((name) => name.startsWith(`pc-${id}-`)).length;
-  // Random text, as nothing else keeps its size when compressed.
+  // Random text, because anything else would shrink when compressed.
   const ids = Array.from({ length: 120 }, (_, i) => `long${i}`);
   await one.panel.evaluate(async (names) => {
     for (const name of names) {
@@ -112,7 +113,7 @@ test("a file in many parts arrives whole, and leaves no old parts behind", async
   await two.sync();
 });
 
-test("a page with an endless address or a password in it does no harm", async () => {
+test("a page with a very long address or a password in it does no harm", async () => {
   await one.panel.evaluate(async (origin) => {
     await chrome.tabs.create({ url: `${origin}/page/long?${"x".repeat(9_000)}`, active: false });
     await chrome.tabs.create({
@@ -127,7 +128,7 @@ test("a page with an endless address or a password in it does no harm", async ()
   assert.doesNotMatch(text, /secret|xxxxx/);
 });
 
-test("a removed computer disconnects itself, keeps its tabs and stays away", async () => {
+test("a removed computer disconnects itself, keeps its tabs and stays removed", async () => {
   const tabs = await two.tabs();
   const [id] = Object.keys((await one.state()).others);
   assert.equal((await one.ask({ type: "forget", computerId: id })).error, undefined);
@@ -142,7 +143,7 @@ test("a removed computer disconnects itself, keeps its tabs and stays away", asy
   assert.equal(Object.keys((await one.state()).others).length, 1);
 });
 
-test("what is left from an earlier setup goes by itself", async () => {
+test("data left over from an earlier setup is cleaned up", async () => {
   const id = NOBODY;
   Object.assign(cloud.items, { "pc-constructor-0": "a 1 AAAA", [`pc-${id}-0`]: "a 1 AAAA" });
   await one.sync();
@@ -152,7 +153,7 @@ test("what is left from an earlier setup goes by itself", async () => {
   assert.ok(Object.hasOwn(cloud.items, `pc-${await two.computerId()}-0`));
 });
 
-test("a computer with a newer Worktabs is shown, kept, and can be removed", async () => {
+test("a computer with a newer version is shown, kept and can be removed", async () => {
   const id = NOBODY;
   const key = await one.panel.evaluate(async () => (await chrome.storage.local.get("account")).account.key);
   cloud.items[`pc-${id}-0`] = `a 1 ${await encrypt(key, `computer-${id}`, { format: 99 })}`;
@@ -162,20 +163,20 @@ test("a computer with a newer Worktabs is shown, kept, and can be removed", asyn
   assert.deepEqual((await one.state()).unreadable, [id]);
   await one.popup();
   assert.ok(await one.panel.isVisible("#update"));
-  await one.panel.click(".computer.bad"); // leads to where it can be removed
+  await one.panel.click(".computer.bad"); // opens the settings, where it can be removed
   const bin = one.panel.locator("#computerList li", { hasText: "Unknown computer" }).locator("button");
   await bin.click();
   await one.panel.waitForSelector("#computerList .armed");
-  await one.panel.waitForTimeout(600); // or it would be a double-click
+  await one.panel.waitForTimeout(600); // avoids a double-click
   await bin.click();
-  await until(async () => (await one.state()).error === null, "still unreadable");
+  await until(async () => (await one.state()).error === null, "the error was not cleared");
 });
 
-// The computer removed above never was there to read it. The word to it stays, as
-// a lost computer has to read it even if all others disconnected meanwhile.
+// The computer removed above never existed, so its removal notice stays. A lost
+// computer has to read its notice even if all others have disconnected.
 const LEFT = [`gone-${NOBODY}`];
 
-test("disconnecting takes the data out of Chrome sync, the last computer all of it", async () => {
+test("disconnecting deletes the computer's data from Chrome sync, and the last one deletes all of it", async () => {
   assert.equal((await two.ask({ type: "disconnect" })).error, undefined);
   await one.sync();
   assert.deepEqual((await one.state()).others, {});
@@ -183,7 +184,7 @@ test("disconnecting takes the data out of Chrome sync, the last computer all of 
   assert.deepEqual(Object.keys(cloud.items), LEFT);
 });
 
-test("a forgotten passphrase is no dead end, and costs no tabs", async () => {
+test("a forgotten passphrase can be reset without losing tabs", async () => {
   for (const computer of [one, two]) assert.equal(await computer.connect(), "");
   const tabs = await two.tabs();
   await two.ask({ type: "disconnect" });
@@ -195,7 +196,7 @@ test("a forgotten passphrase is no dead end, and costs no tabs", async () => {
   await two.panel.click("#startOver");
   await two.panel.click("#startOver");
   await two.panel.waitForSelector("#secret", { state: "hidden" });
-  // The other computer hears of it first, and does not bring the old data back.
+  // The other computer sees the reset first and doesn't restore the old data.
   await two.exchange();
   await one.exchange();
   await one.ask({ type: "sync" });
@@ -208,10 +209,10 @@ test("a forgotten passphrase is no dead end, and costs no tabs", async () => {
   await two.sync();
   await one.sync();
   assert.equal((await one.state()).error, "passphrase");
-  // It asked by itself, and goes on with the name it had.
+  // It asked to join automatically and kept its name.
   assert.equal((await two.answer("letIn")).name, one.name);
   await one.exchange();
-  await until(async () => (await one.state()).sent, "it did not go on");
+  await until(async () => (await one.state()).sent, "joining did not continue");
   await one.sync();
   await two.sync();
   assert.equal(Object.keys((await two.state()).others).length, 1);
@@ -227,19 +228,19 @@ test("computers with the same name can be told apart", async () => {
   assert.equal(Object.values((await one.state()).others)[0].name, "Desktop 2");
 });
 
-test("a new version is shown, and asked for without saying who asks", async () => {
-  await until(() => web.askedForVersion.length > 0, "nobody asked for the version");
+test("a new version is shown, and the check doesn't identify the user", async () => {
+  await until(() => web.askedForVersion.length > 0, "the version was not checked");
   await one.popup();
   await one.panel.waitForSelector("#update:visible");
   await one.sync();
   assert.ok(web.askedForVersion.every((said) => said === undefined));
-  assert.ok(web.askedForVersion.length <= 10); // at most once for each time it connected
+  assert.ok(web.askedForVersion.length <= 10); // at most once per connection
 });
 
 for (const way of ["disconnecting", "starting over"]) {
-  test(`a lost computer disconnects itself even after the others were set up anew by ${way}`, async () => {
+  test(`a lost computer disconnects itself even after the others were reset by ${way}`, async () => {
     const tabs = await two.tabs();
-    // It is away until all of this is done.
+    // It stays offline until all of this is done.
     await one.ask({ type: "forget", computerId: await two.computerId() });
     await one.ask({ type: "disconnect" });
     if (way === "starting over") await one.ask({ type: "startOver" });
@@ -259,7 +260,7 @@ for (const way of ["disconnecting", "starting over"]) {
   });
 }
 
-test("words to removed computers of another passphrase do no harm and do not pile up", async () => {
+test("removal notices from another passphrase do no harm and don't pile up", async () => {
   const other = await deriveKey("another passphrase", newSalt());
   const ids = [await one.computerId(), await two.computerId(), ...Array.from({ length: 40 }, () => crypto.randomUUID())];
   for (const id of ids) cloud.items[`gone-${id}`] = await encrypt(other, `gone-${id}`, { removed: true });

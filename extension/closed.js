@@ -1,16 +1,17 @@
-// With separate tabs, what was closed on this computer is kept here, on its disk
-// only. That includes the windows that did not come back after a shutdown, however
-// long ago it was noticed: they stay until they are opened again or too old.
+// In Separate mode, tabs closed on this computer are kept here and stored only on
+// its disk. This includes windows that didn't come back after a shutdown. They stay
+// until they are reopened or expire.
 import { KEEP_CLOSED_MS } from "./shared.js";
 
 const MOST = 2_000;
 
-// Closed tabs with the same time and window are one window, or part of it.
+// Closed tabs with the same time and window were closed together.
 export const windowOf = (session, windowId) => `${session} ${windowId}`;
 
-// `before` are the tabs of the last time and `tabs` those of now. After a restart
-// they have new ids, so only the address tells. Returns the new list, in which each
-// address is once and nothing that is open, and whether it got longer.
+// `before` lists the tabs from the last sync and `tabs` the current ones. Tab ids
+// change after a restart, so then only the address can be compared. Returns the new
+// list, which has each address once and leaves out open tabs, and whether anything
+// was added.
 export function keepClosed(closed, { before, tabs, session, restarted, now, newId }) {
   const open = new Set(tabs.map(({ url }) => url));
   const ids = new Set(tabs.map(({ id }) => id));

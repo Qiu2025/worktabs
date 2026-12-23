@@ -1,9 +1,10 @@
-// A tab opened by syncing starts as a light "waiting" page that loads the real
-// address only when it is looked at, so a hundred tabs can open at once and no
-// site is visited unasked.
+// Tabs opened by syncing start as a lightweight "waiting" page, which loads the real
+// address once the user views it. This way, a hundred tabs can open at once, and no
+// site is visited unless the user wants to.
 const WAITING_PAGE = chrome.runtime.getURL("waiting.html");
 
-// Any page can give itself an endless address; one must not stop all syncing.
+// A page can make its address as long as it likes, and one long address must not
+// block syncing.
 const LONGEST = 8_000;
 
 export function isSyncable(url) {
@@ -11,8 +12,8 @@ export function isSyncable(url) {
     /^https?:\/\//i.test(url) && URL.canParse(url);
 }
 
-// When a network looks busy, Google shows a check in place of the page. What the
-// tab is about is still that page, and other computers may see it at once.
+// Google sometimes shows a CAPTCHA page when it detects unusual traffic. Use the
+// address of the page behind it, which other computers may be able to open directly.
 function behindCheck(address) {
   const { hostname, pathname, searchParams } = new URL(address);
   const isCheck = /(^|\.)google\.([a-z]{2,3}|com?\.[a-z]{2})$/.test(hostname) && pathname.startsWith("/sorry/");
@@ -20,7 +21,7 @@ function behindCheck(address) {
   return isSyncable(page) ? page : address;
 }
 
-// A name and password in the address stay on this computer.
+// User names and passwords in addresses never leave this computer.
 function withoutLogin(address) {
   const url = new URL(address);
   if (!url.username && !url.password) return address;
@@ -43,8 +44,8 @@ export function faviconUrl(url) {
   return chrome.runtime.getURL(`/_favicon/?${new URLSearchParams({ pageUrl: url, size: "32" })}`);
 }
 
-// What syncing needs to know about a browser tab. `url` is null for a page that
-// is not synced, such as a browser page or a local file.
+// The details of a browser tab that syncing needs. `url` is null for pages that
+// aren't synced, such as browser pages and local files.
 export function describeTab(tab) {
   const address = tab.pendingUrl || tab.url || "";
   const waiting = readWaitingUrl(address);

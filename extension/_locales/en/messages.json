@@ -3,7 +3,7 @@
     "message": "Worktabs"
   },
   "appDescription": {
-    "message": "Keeps your open tabs in sync across your computers automatically"
+    "message": "Automatically syncs your open tabs across your computers"
   },
   "language": {
     "message": "en"
@@ -66,19 +66,19 @@
     "message": "Click again to disconnect"
   },
   "error_passphrase": {
-    "message": "This computer is not connected to your other computers"
+    "message": "This computer isn’t connected to your other computers"
   },
   "error_unreadable": {
-    "message": "The data from one of your computers can't be read"
+    "message": "Worktabs can’t read the data from one of your computers"
   },
   "error_newer": {
-    "message": "Another computer is using a newer version of Worktabs. Please update this one"
+    "message": "Another computer has a newer version of Worktabs. Update this one to keep syncing"
   },
   "error_large": {
-    "message": "There are too many tabs to sync. The limit is about 600 in total. Close some tabs to continue syncing"
+    "message": "You have too many tabs to sync. The limit is about 600 across all computers. Close some to keep syncing"
   },
   "error_internal": {
-    "message": "Something went wrong. Your latest changes may not have been synced"
+    "message": "Something went wrong. Your latest changes may not have synced"
   },
   "notes": {
     "message": "Notes"
@@ -96,10 +96,10 @@
     "message": "Chrome sync settings"
   },
   "passphraseJoin": {
-    "message": "Enter the passphrase used by your other computers"
+    "message": "Enter the passphrase from your other computers"
   },
   "offline": {
-    "message": "You are offline. Changes will sync when you reconnect"
+    "message": "You’re offline. Changes will sync when you reconnect"
   },
   "startOver": {
     "message": "Forgot your passphrase? Reset"
@@ -111,10 +111,10 @@
     "message": "On both computers, sign in to Chrome with the same Google Account and turn on sync for extensions"
   },
   "stepInstall": {
-    "message": "On the other computer, install Worktabs:"
+    "message": "Install Worktabs on the other computer:"
   },
   "error_wrong": {
-    "message": "Incorrect passphrase. Enter the one used by your other computers"
+    "message": "Incorrect passphrase. Enter the one from your other computers"
   },
   "separate": {
     "message": "Separate"
@@ -129,10 +129,10 @@
     "message": "All your computers have the same tabs"
   },
   "behind": {
-    "message": "“$1” does not have the latest tabs yet. Last synced: $2"
+    "message": "“$1” doesn’t have the latest tabs yet. Last synced: $2"
   },
   "mirrorWhat": {
-    "message": "All your computers will have the same tabs and windows. Opening or closing a tab on one computer also opens or closes it on the others"
+    "message": "All your computers will have the same tabs and windows. When you open or close a tab on one, it opens or closes on the others too"
   },
   "mirrorNow": {
     "message": "No tabs will be closed. Each computer will have $1 tabs after syncing"
@@ -144,7 +144,7 @@
     "message": "“$1” wants to connect"
   },
   "compareCode": {
-    "message": "Make sure that computer shows the same code"
+    "message": "Check that it shows the same code"
   },
   "accept": {
     "message": "Approve"
@@ -159,76 +159,76 @@
     "message": "Copy"
   },
   "spareKey": {
-    "message": "You need this only to add a computer when no connected computer is available to approve it"
+    "message": "You only need this to add a computer when none of your connected computers can approve it"
   },
   "help": {
     "message": "Help"
   },
   "askModes": {
-    "message": "What is the difference between Separate and Mirrored?"
+    "message": "What’s the difference between Separate and Mirrored?"
   },
   "answerModes": {
-    "message": "In {separate} mode, each computer keeps its own tabs, and you can view and open the tabs from your other computers. In {mirrored} mode, all computers have the same tabs and windows. The mode applies to all your computers"
+    "message": "In {separate} mode, each computer keeps its own tabs, and you can see and open the tabs from your other computers. In {mirrored} mode, all your computers have the same tabs and windows. The mode applies to all of them"
   },
   "askSwitch": {
     "message": "Will switching modes close any of my tabs?"
   },
   "answerSwitch": {
-    "message": "No. When you switch to {mirrored}, the tabs from all your computers are combined, so you may see more tabs than before. When you switch back to {separate}, each computer keeps the tabs it has at that time"
+    "message": "No. When you switch to {mirrored}, the tabs from all your computers are combined, so you may see more tabs than before. When you switch back to {separate}, each computer keeps the tabs it has at that point"
   },
   "askClose": {
     "message": "What happens when I close a tab or window?"
   },
   "answerClose": {
-    "message": "In {separate} mode, only this computer is affected. In {mirrored} mode, the tab or window also closes on your other computers. Closing a whole window takes about 30 seconds to sync, because Worktabs first checks that you were not quitting Chrome. Quitting Chrome does not close anything on your other computers"
+    "message": "In {separate} mode, it only closes on this computer. In {mirrored} mode, it also closes on your other computers. Closing a whole window takes about 30 seconds to sync, because Worktabs first makes sure you weren’t quitting Chrome. Quitting Chrome doesn’t close anything on your other computers"
   },
   "askBack": {
     "message": "How do I restore a closed tab?"
   },
   "answerBack": {
-    "message": "Open {closed} and select the tab, or restore an entire window at once. Closed tabs are kept for 30 days. If Chrome does not reopen your tabs after a restart, Worktabs offers to restore them"
+    "message": "Open {closed} and click the tab, or restore a whole window at once. Closed tabs are kept for 30 days. If Chrome doesn’t reopen your tabs after a restart, Worktabs offers to restore them"
   },
   "askTime": {
     "message": "How quickly do changes sync, and what if a computer is offline?"
   },
   "answerTime": {
-    "message": "Changes usually sync within a few seconds. Turning on {mirrored} mode takes longer, because all computers exchange their tabs first. If a computer is turned off or offline, its tabs stay as they are and are updated when it reconnects"
+    "message": "Changes usually sync within a few seconds. Turning on {mirrored} mode takes longer, because your computers have to exchange all their tabs first. If a computer is off or offline, its tabs stay as they are and update when it reconnects"
   },
   "askPrivate": {
     "message": "Who can see my tabs?"
   },
   "answerPrivate": {
-    "message": "Only you. Your tabs, notes and computer names are encrypted before they leave your computer, so Google cannot read them. However, anyone who can use Chrome on your computer can also see your tabs there"
+    "message": "Only you. Your tabs, notes and computer names are encrypted before they leave your computer, so Google can’t read them. But anyone who can use Chrome on your computer can see your tabs there"
   },
   "askAdd": {
     "message": "How do I add a computer?"
   },
   "answerAdd": {
-    "message": "Install Worktabs on the new computer. Make sure Chrome is signed in to the same Google Account and that extensions are turned on in {syncSettings}. The new computer displays a code, and a request appears on all your connected computers. Check that the codes match and approve the request on any one of them"
+    "message": "Install Worktabs on the new computer. Make sure Chrome is signed in to the same Google Account and that extensions are turned on in {syncSettings}. The new computer shows a code, and your connected computers show a request. Check that the codes match, then approve the request on any of them"
   },
   "askPassphrase": {
     "message": "What is the passphrase for, and what if I forget it?"
   },
   "answerPassphrase": {
-    "message": "The passphrase lets you add a computer when no connected computer is available to approve it. If you have forgotten it and have no connected computer, you can reset Worktabs. This deletes the synced data and creates a new passphrase, but your open tabs are not affected"
+    "message": "You can use the passphrase to add a computer when none of your connected computers can approve it. If you’ve forgotten it and have no connected computer, you can reset Worktabs. This deletes the synced data and creates a new passphrase, but your open tabs aren’t affected"
   },
   "askLost": {
     "message": "What should I do if I lose or sell a computer?"
   },
   "answerLost": {
-    "message": "On another computer, open {settings} and click the trash icon next to the lost computer. It will be disconnected the next time it syncs. If someone else may have access to it, also follow the steps on the {projectPage}. Before selling a computer, open {settings} on it and click Disconnect"
+    "message": "On another computer, open {settings} and click the trash icon next to the lost computer. It will be disconnected the next time it syncs. If someone else may have access to it, also follow the steps on the {projectPage}. Before you sell a computer, open {settings} on it and click Disconnect"
   },
   "askKept": {
     "message": "What is synced, and is there a limit?"
   },
   "answerKept": {
-    "message": "Worktabs syncs web pages, including their windows and whether they are pinned. It does not sync incognito windows, tab groups, or pages that exist only on one computer, such as local files and Chrome settings. The limit is about 600 tabs in total, and Worktabs notifies you when it is reached"
+    "message": "Worktabs syncs web pages, the windows they’re in and whether they’re pinned. It doesn’t sync incognito windows, tab groups or pages that only exist on one computer, such as local files and Chrome settings. The limit is about 600 tabs across all your computers, and Worktabs tells you when you reach it"
   },
   "askCost": {
     "message": "Is Worktabs free, and who runs it?"
   },
   "answerCost": {
-    "message": "Worktabs is free and open source. It uses Chrome’s built-in sync, so you do not need another account, and the project does not operate any servers"
+    "message": "Worktabs is free and open source. It uses Chrome’s built-in sync, so you don’t need another account, and the project doesn’t run any servers"
   },
   "projectPage": {
     "message": "Project page"
@@ -237,16 +237,16 @@
     "message": "Name, e.g. Office laptop"
   },
   "waitingToBeLetIn": {
-    "message": "Open Worktabs on a computer that is already connected. If it shows the same code, approve this computer. The request can take up to a minute to appear"
+    "message": "Open Worktabs on a computer that’s already connected. If it shows the same code, approve this computer. The request can take up to a minute to appear"
   },
   "stepLetIn": {
     "message": "Approve the request that appears here"
   },
   "apartNote": {
-    "message": "Already set up Worktabs on the other computer? Make sure sync is turned on for both. The request then appears automatically"
+    "message": "Already set up Worktabs on the other computer? Make sure sync is turned on for both, and the request will appear automatically"
   },
   "turnedAway": {
-    "message": "The request was declined on your other computer"
+    "message": "Your other computer declined the request"
   },
   "setupTitle": {
     "message": "Set up Worktabs"
@@ -255,7 +255,7 @@
     "message": "Connect this computer"
   },
   "setupIntro": {
-    "message": "Keep your open tabs in sync across your computers. Name this computer to get started"
+    "message": "Keep your open tabs in sync across your computers. To get started, name this one"
   },
   "waitingTitle": {
     "message": "Waiting for approval"
@@ -273,7 +273,7 @@
     "message": "Your computers now sync automatically"
   },
   "pinHint": {
-    "message": "To keep Worktabs in the toolbar, click the Extensions icon and then the pin next to Worktabs"
+    "message": "To keep Worktabs in the toolbar, click the Extensions icon, then the pin next to Worktabs"
   },
   "done": {
     "message": "Done"
@@ -315,10 +315,10 @@
     "message": "No results"
   },
   "lostOne": {
-    "message": "1 tab from your last session was not reopened"
+    "message": "1 tab from your last session wasn’t reopened"
   },
   "lostMany": {
-    "message": "$1 tabs from your last session were not reopened"
+    "message": "$1 tabs from your last session weren’t reopened"
   },
   "restore": {
     "message": "Restore"
@@ -330,13 +330,13 @@
     "message": "How do I update Worktabs?"
   },
   "answerUpdate": {
-    "message": "Worktabs does not update itself. It checks GitHub once a day and shows a download icon when a new version is available. To install it, follow the steps on the {projectPage}. The check does not send your tabs or any other personal data"
+    "message": "Worktabs doesn’t update itself. It checks GitHub once a day and shows a download icon when there’s a new version. To install it, follow the steps on the {projectPage}. The check doesn’t send your tabs or any other personal data"
   },
   "filesFeature": {
     "message": "Files (Google Drive)"
   },
   "filesNote": {
-    "message": "Add a file to Notes, and your other computers can download it seconds later. Files can be up to 1 GB. They are encrypted, stored in your Google Drive and deleted after 7 days"
+    "message": "Add a file to Notes and download it on your other computers seconds later. Files can be up to 1 GB. They’re encrypted, stored in your Google Drive and deleted after 7 days"
   },
   "attach": {
     "message": "Attach files"
@@ -348,10 +348,10 @@
     "message": "Saved"
   },
   "error_driveAuth": {
-    "message": "Worktabs could not access your Google Drive. Make sure you are signed in to Chrome and allow access when asked"
+    "message": "Worktabs couldn’t access your Google Drive. Make sure you’re signed in to Chrome and allow access when asked"
   },
   "error_driveOffline": {
-    "message": "Google Drive cannot be reached. Worktabs will try again automatically"
+    "message": "Can’t reach Google Drive. Worktabs will try again automatically"
   },
   "error_driveFull": {
     "message": "Your Google Drive is full"
@@ -360,18 +360,18 @@
     "message": "This file is no longer available. Files are deleted after 7 days"
   },
   "error_driveDamaged": {
-    "message": "This file is damaged and cannot be opened"
+    "message": "This file is damaged and can’t be opened"
   },
   "fileBig": {
     "message": "Files can be up to 1 GB"
   },
   "fileRead": {
-    "message": "This file could not be read. Folders cannot be added"
+    "message": "Couldn’t read this file. Folders can’t be added"
   },
   "askFiles": {
-    "message": "How do I share files between my computers?"
+    "message": "How do I send files between my computers?"
   },
   "answerFiles": {
-    "message": "Add a file to {notes}: click the paper clip, or paste or drop the file. A few seconds after it is uploaded, it appears in Worktabs on your other computers, where you can click it to download it. To use this, turn on {filesFeature} in {settings} and allow access to your Google Drive. All computers must be signed in to the same Google Account. Files are encrypted and deleted after 7 days. Worktabs cannot see the other files in your Google Drive"
+    "message": "Turn on {filesFeature} in {settings} and allow access to your Google Drive. Then add a file to {notes}: click the paper clip, or paste or drop the file. A few seconds after it’s uploaded, you can download it from Worktabs on your other computers. They must all be signed in to the same Google Account. Files are encrypted and deleted after 7 days. Worktabs can’t see the other files in your Google Drive"
   }
 }

@@ -1,7 +1,7 @@
-// One list for all computers. `notes` maps an id to { text, url?, file?, done, at,
-// t } or, once deleted, { gone, t }. With `url` it stands for a page, with `file`
-// for a file in Google Drive: { id, key, size }, see drive.js. The latest `t`
-// wins, as for shared tabs.
+// A single list for all computers. `notes` maps an id to { text, url?, file?, done,
+// at, t } or, once deleted, { gone, t }. A note with `url` stands for a page, and
+// one with `file` for a file in Google Drive: { id, key, size }, see drive.js. As
+// with shared tabs, the latest `t` wins.
 import { asText, isTime, KEEP_CLOSED_MS } from "./shared.js";
 
 const LONGEST = 2_000;
@@ -28,7 +28,7 @@ export function mergeNotes(notes, copies, now, isSyncable) {
       if (!note) continue;
       if (!note.gone) kept.add(id);
       const mine = Object.hasOwn(notes, id) ? notes[id] : null;
-      // An older version drops what it does not know, but a file stays one.
+      // Older versions drop fields they don't know, so restore the file.
       const file = note.file || mine?.file;
       if (file && !note.gone) note.file = file;
       if (mine && file && !mine.gone) mine.file = file;
@@ -41,7 +41,7 @@ export function mergeNotes(notes, copies, now, isSyncable) {
   }
 }
 
-// Leaving the text empty deletes the note.
+// Clearing the text deletes the note.
 export function editNote(notes, id, { text, url, file, done }, now) {
   const before = Object.hasOwn(notes, id) && !notes[id].gone ? notes[id] : null;
   const note = { text: "", done: false, at: now, ...before };
@@ -54,6 +54,6 @@ export function editNote(notes, id, { text, url, file, done }, now) {
   else if (before) notes[id] = { gone: true, t: note.t };
 }
 
-// Open ones first, the newest at the top.
+// Unfinished notes first, newest at the top.
 export const listNotes = (notes) => Object.entries(notes).filter(([, note]) => !note.gone)
   .sort(([, a], [, b]) => a.done - b.done || b.at - a.at);

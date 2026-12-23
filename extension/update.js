@@ -1,8 +1,8 @@
-// Installed from a ZIP, the extension is not updated by the browser. It asks
-// GitHub once a day for the latest version, and sends nothing else.
+// The browser doesn't update extensions that were installed from a ZIP file. This
+// asks GitHub for the latest version once a day and sends no user data.
 const LATEST = "https://api.github.com/repos/Qiu2025/worktabs/releases/latest";
-// As in the manifest. The browser may go on running the old background after
-// the files were replaced, while telling it the new manifest's version.
+// Must match the manifest. After the files are replaced, the browser may keep
+// running the old background while already reporting the new manifest's version.
 export const VERSION = "0.9.4";
 const EVERY_MS = 24 * 60 * 60 * 1000;
 
@@ -13,7 +13,7 @@ export const isNewer = (version, than) =>
 export async function checkForUpdate(now = Date.now()) {
   const { account, update } = await chrome.storage.local.get(["account", "update"]);
   if (!account || Math.abs(now - (update?.checked || 0)) < EVERY_MS) return;
-  // Written first, so that a failure is not followed by another try at once.
+  // Save the time first, so that a failed check isn't retried right away.
   await chrome.storage.local.set({ update: { ...update, checked: now } });
   const { tag_name: tag } = await fetch(LATEST, {
     credentials: "omit", signal: AbortSignal.timeout(20_000),

@@ -1,13 +1,14 @@
-// Files on their way from one computer to another, in the part of the user's own
-// Google Drive that only this extension can see. Each is encrypted here with a
-// key of its own, which travels in the synced notes and never reaches Google.
+// Transfers files between computers through the app data folder of the user's own
+// Google Drive, which only this extension can access. Each file is encrypted here
+// with its own key. The key is stored in the synced notes and never sent to Google
+// Drive.
 import { SyncError } from "./errors.js";
 import { importKey } from "./crypto.js";
 
 const API = "https://www.googleapis.com";
 export const MOST_BYTES = 1e9;
-const PIECE = 4 * 1024 * 1024; // as it is sent; Drive wants multiples of 256 KB
-const TAG = 16; // what encryption adds to each piece
+const PIECE = 4 * 1024 * 1024; // encrypted size; Drive requires multiples of 256 KB
+const TAG = 16; // bytes that encryption adds to each piece
 const TRIES = 5;
 const PIECE_WAIT_MS = 5 * 60 * 1000;
 
@@ -15,8 +16,8 @@ const PLAIN = PIECE - TAG;
 const countPieces = (size) => Math.max(1, Math.ceil(size / PLAIN));
 const sealedSize = (size) => size + TAG * countPieces(size);
 
-// The number of a piece and whether it is the last one are part of the
-// encryption: none can be left out, moved or cut off without that being noticed.
+// The nonce contains the piece's index and whether it is the last one, so missing,
+// reordered or truncated pieces are detected.
 function nonce(index, last) {
   const bytes = new Uint8Array(12);
   bytes[0] = last ? 1 : 0;
@@ -29,7 +30,7 @@ async function failure(response) {
   if (response.status === 401) return new SyncError("driveAuth");
   if (response.status === 404) return new SyncError("driveGone");
   if (reason === "storageQuotaExceeded") return new SyncError("driveFull");
-  // Too many requests, or trouble at Google: worth another try later.
+  // Rate limiting or a server error, so try again later.
   if (response.status === 429 || response.status >= 500 || /rateLimit/i.test(reason)) return new SyncError("driveOffline");
   console.warn("Google Drive", response.status, reason);
   return new SyncError("driveAuth");
@@ -39,7 +40,8 @@ const request = (address, options) => fetch(address, {
   credentials: "omit", signal: AbortSignal.timeout(PIECE_WAIT_MS), ...options,
 }).catch(() => { throw new SyncError("driveOffline"); });
 
-// `getToken` returns a token, a new one if it is given one that no longer works.
+// `getToken` returns an access token. If it is given a token that no longer works,
+// it returns a new one.
 async function call(getToken, path, options = {}) {
   let token = await getToken();
   for (let again = true; ; again = false) {
@@ -52,8 +54,8 @@ async function call(getToken, path, options = {}) {
   }
 }
 
-// Sends a file and returns its id there. `progress` is told how much of it has
-// arrived. After a broken connection it goes on where it stopped.
+// Uploads a file and returns its Drive id. `progress` is called with the number of
+// bytes uploaded. Resumes after a broken connection.
 export async function upload(getToken, blob, key, progress) {
   const cipher = await importKey(key);
   const total = sealedSize(blob.size);
@@ -78,7 +80,7 @@ export async function upload(getToken, blob, key, progress) {
     if (response instanceof Error || response.status >= 500) {
       if (++failed > TRIES) throw new SyncError("driveOffline");
       await new Promise((done) => setTimeout(done, 500 * 2 ** failed));
-      answer = await put(`bytes */${total}`).catch(() => null); // how much is there?
+      answer = await put(`bytes */${total}`).catch(() => null); // ask how much has arrived
       if (!answer || answer.status >= 500) continue;
       if (answer.ok) return (await answer.json()).id;
     }
@@ -92,7 +94,7 @@ export async function upload(getToken, blob, key, progress) {
   }
 }
 
-// Returns the file as it was before it was sent.
+// Downloads and decrypts a file.
 export async function download(getToken, { id, key, size }, progress) {
   const cipher = await importKey(key);
   const { body } = await call(getToken, `/drive/v3/files/${encodeURIComponent(id)}?alt=media`);
@@ -121,7 +123,7 @@ export async function download(getToken, { id, key, size }, progress) {
   return new Blob(parts);
 }
 
-// The files there with their age, by Google's clock.
+// Lists the stored files with their age, based on Google's clock.
 export async function listAges(getToken) {
   const response = await call(getToken,
     "/drive/v3/files?spaces=appDataFolder&pageSize=1000&fields=files(id,createdTime)");
