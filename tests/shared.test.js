@@ -43,7 +43,7 @@ function computer(tabs = []) {
     }
     for (const { tabId, entry } of actions.navigate) {
       Object.assign(self.tabs.find((t) => t.id === tabId), { url: entry.url, waiting: true });
-      Object.assign(self.links[tabId], { url: entry.url, seen: entry.url, fresh: true });
+      Object.assign(self.links[tabId], { url: entry.url, seen: entry.url, fresh: true, arrived: true });
     }
     for (const { tabId, entry } of actions.pin) {
       self.tabs.find((t) => t.id === tabId).pinned = entry.pinned;
@@ -155,6 +155,38 @@ test("a redirect on one computer stays there", () => {
   two.round(one);
   one.round(two);
   assert.deepEqual(one.urls(), [A, B, C]);
+});
+
+test("a page that rewrites its address on each load does not go back and forth", () => {
+  const [one, two] = joined();
+  const load = (self, url) => {
+    // It loads what arrived, and changes its address a moment later.
+    const shown = self.tabs.find((t) => t.url.startsWith(A));
+    shown.waiting = false;
+    self.round();
+    shown.url = url;
+    self.round();
+  };
+  load(one, `${A}?n=1`);
+  two.round(one);
+  load(two, `${A}?n=2`);
+  one.round(two);
+  assert.ok(one.at(`${A}?n=2`));
+  load(one, `${A}?n=3`);
+  assert.deepEqual(two.round(one).navigate, []);
+  assert.deepEqual(one.round(two).navigate, []);
+  // Another page is not one the page made up itself.
+  one.at(`${A}?n=3`).url = `${A}next`;
+  one.round();
+  two.round(one);
+  assert.ok(two.at(`${A}next`));
+  // And neither is one much later.
+  load(two, `${A}next?n=4`);
+  one.round(two);
+  clock += 61_000;
+  load(one, `${A}next?n=5`);
+  two.round(one);
+  assert.ok(two.at(`${A}next?n=5`));
 });
 
 test("a restart keeps the tabs, restored or not, redirected or not", () => {

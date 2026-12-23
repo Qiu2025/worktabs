@@ -5,7 +5,7 @@ import { codeOf, findDoor, makeAsk, makeDoor, makeLet, openDoor, readAsk, readLe
 import { SyncError } from "./errors.js";
 import { compose, fillIn, parse } from "./files.js";
 import { editNote, mergeNotes } from "./notes.js";
-import { arrange, moves, sorted, wasMoved } from "./order.js";
+import { arrange, movedWindows, moves, sorted } from "./order.js";
 import { spacing, spend } from "./pace.js";
 import { generate, isGenerated } from "./passphrase.js";
 import {
@@ -43,6 +43,7 @@ const freshState = () => ({
   joined: false, // whether this computer's tabs are in the shared set yet
   shared: {},
   order: { ids: [], t: 0 }, // of the shared tabs
+  unsorted: null, // the tabs here, when they could not be put in that order yet
   closed: {}, // here or in shared sets that were left, to open them again
   lost: null, // the time of the closed tabs that did not come back with the browser
   notes: {},
@@ -219,13 +220,18 @@ async function reconcile(state) {
     const latest = joined.map((other) => other.order)
       .reduce((a, b) => (b.t > a.t || (b.t === a.t && b.ids.join() > a.ids.join()) ? b : a), state.order);
     if (latest !== state.order) state.order = latest;
-    else updateOrder(state, tabs, now);
+    else updateOrder(state, tabs, now, state.unsorted && movedWindows(state.unsorted, tabs));
     await apply(state, redundant, tabs);
     const before = tabs;
     tabs = await allTabs();
-    if (wasMoved(before, tabs)) updateOrder(state, tabs, now);
-    await putInOrder(state, tabs);
-    updateOrder(state, tabs = await allTabs(), now);
+    updateOrder(state, tabs, now, movedWindows(before, tabs));
+    const done = await putInOrder(state, tabs);
+    tabs = await allTabs();
+    // Chrome moves no tab while the user drags one. What is left to do then must not
+    // look like the user's own order, which would undo that of the other computer.
+    state.unsorted = done ? null
+      : tabs.map(({ id, windowId, index, pinned }) => ({ id, windowId, index, pinned }));
+    if (done) updateOrder(state, tabs, now);
   }
 
   const syncable = tabs.filter((tab) => tab.url);
@@ -285,7 +291,7 @@ function setMode(state, mode) {
     .sort(([, a], [, b]) => b.t - a.t).slice(0, KEPT_CLOSED));
   Object.assign(state, {
     mode: { value: mode.value, t: mode.t }, joined: false, tombs: {},
-    shared: {}, order: { ids: [], t: 0 }, links: {}, windows: {}, previous: [],
+    shared: {}, order: { ids: [], t: 0 }, unsorted: null, links: {}, windows: {}, previous: [],
   });
 }
 
@@ -352,15 +358,18 @@ function sharedWindows(state, tabs) {
   return windows;
 }
 
-function updateOrder(state, tabs, now) {
-  const ids = arrange(state.order.ids, [...sharedWindows(state, tabs).values()],
+// `only` names the windows to look at, if not all.
+function updateOrder(state, tabs, now, only) {
+  const windows = [...sharedWindows(state, tabs)].filter(([id]) => !only || only.includes(id));
+  const ids = arrange(state.order.ids, windows.map(([, window]) => window),
     (id) => state.shared[id] && !state.shared[id].closed);
   if (ids.join("\n") !== state.order.ids.join("\n")) {
     state.order = { ids, t: Math.max(now, state.order.t + 1) };
   }
 }
 
-// Shared tabs trade places among themselves; others stay where they are.
+// Shared tabs trade places among themselves; others stay where they are. Returns
+// whether all could be moved.
 async function putInOrder(state, tabs) {
   for (const [windowId, window] of sharedWindows(state, tabs)) {
     const tabOf = new Map(window.map((tab) => [tab.id, tab.tabId]));
@@ -368,9 +377,10 @@ async function putInOrder(state, tabs) {
     const all = tabs.filter((tab) => tab.windowId === windowId)
       .sort((a, b) => a.index - b.index).map((tab) => tab.id);
     for (const [tabId, index] of moves(all, wanted)) {
-      if (!(await attempt(chrome.tabs.move(tabId, { index })))) return;
+      if (!(await attempt(chrome.tabs.move(tabId, { index })))) return false;
     }
   }
+  return true;
 }
 
 async function apply(state, redundant, tabs) {
@@ -408,7 +418,7 @@ async function apply(state, redundant, tabs) {
 
   for (const { tabId, entry } of actions.navigate) {
     if (await attempt(chrome.tabs.update(tabId, { url: waitingUrl(entry) }))) {
-      Object.assign(state.links[tabId], { url: entry.url, seen: entry.url, fresh: true });
+      Object.assign(state.links[tabId], { url: entry.url, seen: entry.url, fresh: true, arrived: true });
     }
   }
   for (const { tabId, entry } of actions.pin) {

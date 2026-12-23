@@ -16,11 +16,14 @@
 //   win      as `url`, for the window
 //   fresh    the tab has not shown yet where its page leads
 //   active   it was the tab being looked at
+//   changed  when this tab last gave the entry a new address
+//   arrived  the address it has came from another computer since then
 //   closing  when its window was closed; it may be the browser quitting
 //   gone     the tab was missing once, with no word yet that it was closed
 //   kept     closed elsewhere, but its page asked the user before leaving
 
 export const KEEP_CLOSED_MS = 30 * 24 * 60 * 60 * 1000;
+const ECHO_MS = 60 * 1000;
 // Of so many closed tabs the address is kept, to open them again.
 export const REOPENABLE = 500;
 
@@ -98,6 +101,7 @@ export function merge(shared, copies, now, isSyncable, links = {}) {
 }
 
 const host = (url) => new URL(url).host;
+const page = (url) => url.replace(/[?#].*/, "");
 
 function linker({ shared, links, previous }) {
   const linked = new Set(Object.values(links).map((link) => link.id));
@@ -249,11 +253,17 @@ export function observe({
       const byUser = userHere && (tab.active || link.active || touched.has(tab.id));
       const away = link.seen !== link.url && host(tab.url) === host(link.seen) &&
         host(tab.url) !== host(link.url);
-      if (byUser && !away) {
+      // Some pages add something to their address each time they load. Open on two
+      // computers, they would make each other load for ever. Nobody goes back and
+      // forth between computers that fast.
+      const echo = link.arrived && now - link.changed < ECHO_MS && page(tab.url) === page(link.url);
+      if (byUser && !away && !echo) {
         change(entry, { url: tab.url, title: tab.title }, now);
         delete entry.closed;
         delete link.kept;
         link.url = tab.url;
+        link.changed = now;
+        link.arrived = false;
       }
       link.seen = tab.url;
     } else if (!entry.title && tab.title && link.seen === entry.url) {
