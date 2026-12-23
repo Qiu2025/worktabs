@@ -52,8 +52,9 @@ export class Computer {
     this.panel = await this.context.newPage();
     await this.panel.goto(`chrome-extension://${this.id}/setup.html`);
   }
-  popup() {
-    return this.panel.goto(`chrome-extension://${this.id}/popup.html`);
+  async popup() {
+    await this.panel.goto(`chrome-extension://${this.id}/popup.html`);
+    await this.panel.waitForSelector("#nav:not([hidden])"); // the popup draws after loading
   }
   stop() {
     return this.context.close();
