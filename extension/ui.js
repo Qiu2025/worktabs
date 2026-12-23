@@ -43,7 +43,7 @@ export function iconButton(name, text, onclick) {
 
 // What removes something is pressed twice: the first press arms it, and anything
 // but a second one disarms it. `show` draws the change, `act` returns false if
-// it failed, which leaves it armed.
+// it failed, which leaves it armed. With `quick` a double-click is two presses.
 let armed = null;
 export const isArmed = (id) => armed?.id === id;
 
@@ -53,8 +53,8 @@ function arm(next) {
   show();
 }
 
-export async function pressTwice(event, id, show, act) {
-  if (event.detail > 1) return; // a double-click is one press
+export async function pressTwice(event, id, show, act, quick = false) {
+  if (event.detail > 1 && !quick) return; // a double-click is one press
   if (!isArmed(id)) return arm({ id, show });
   arm(null);
   if (await act() === false) arm({ id, show });

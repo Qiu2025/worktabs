@@ -118,6 +118,8 @@ async function normalWindows() {
 
 const allTabs = async () => (await chrome.tabs.query({ windowType: "normal" })).map(describeTab);
 
+const noteFiles = ({ notes }) => Object.values(notes).map(({ file }) => file?.id).filter(Boolean);
+
 // Brings the state, the tabs here and the other computers' data together.
 // Returns whether the tabs here could be read.
 async function reconcile(state) {
@@ -156,7 +158,11 @@ async function reconcile(state) {
   for (const other of Object.values(state.others)) {
     if (other.mode.t > state.mode.t) setMode(state, other.mode);
   }
+  const files = noteFiles(state);
   mergeNotes(state.notes, Object.values(state.others).map((other) => other.notes), now, isSyncable);
+  // The computer it was removed on may not use Google Drive itself.
+  const left = noteFiles(state);
+  for (const id of files) if (!left.includes(id)) await trashFile(id);
 
   const restarted = state.reopen;
   if (state.reopen) {
@@ -982,14 +988,16 @@ const requests = {
     return sync(true);
   },
 
-  async note({ id, text, url, file, done, at }) {
+  async note({ id, text, url, done }) {
     if (url !== undefined && !isSyncable(url)) throw new SyncError("internal");
-    await withState(async (state) => {
+    const file = await withState(async (state) => {
       const before = state.notes[id]?.file;
-      editNote(state.notes, id, { text, url, file, done, at }, Date.now());
-      const after = state.notes[id]?.file;
-      if (before?.id !== after?.id) await trashFile((after || before).id, !after);
+      editNote(state.notes, id, { text, url, done }, Date.now());
+      if (!before || state.notes[id].file) return null;
+      await trashFile(before.id);
+      return before;
     });
+    if (file) tendFiles().catch(console.warn); // or else with the next alarm
     syncSoon(DONE_MS);
   },
 
