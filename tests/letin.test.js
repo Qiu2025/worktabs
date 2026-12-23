@@ -85,13 +85,13 @@ test("another one is let in with one press, and connects by itself", async () =>
   assert.equal((await one.panel.textContent("#asking strong")).replace(/\s/g, ""), code);
   await shoot(one, "asked");
   await one.panel.click("#asking .primary");
-  await one.panel.waitForSelector("#asking strong", { state: "detached" });
+  await one.panel.waitForSelector("#asking .added");
   await until(async () => await one.badge() === "", "the badge stays");
   await one.exchange();
   assert.deepEqual((await one.state()).asking, []);
   await assertSecret();
   await two.exchange(); // nobody asks it to go on
-  await seen("connected");
+  await seen("success");
   await until(async () => (await two.state()).sent, "it did not go on");
   assert.equal((await two.account()).passphrase, (await one.account()).passphrase);
   assert.equal(await joining(two), undefined);
@@ -99,6 +99,44 @@ test("another one is let in with one press, and connects by itself", async () =>
   await one.sync();
   assert.deepEqual([await others(one), await others(two)], [["Laptop"], ["Desktop"]]);
   assert.deepEqual(letters(), []);
+  // Both sides are told that it worked.
+  await one.panel.waitForSelector("#asking .added.done");
+  assert.equal(await one.panel.textContent("#asking"), "“Laptop” is connected");
+  await shoot(one, "added");
+  await until(async () => !(await one.state()).admitted, "told again and again");
+  await shoot(two, "success");
+  assert.equal(await two.panel.textContent("#title"), "This computer is connected");
+  await two.openSetup();
+  await seen("connected");
+});
+
+test("the page that opened first is enough to add another one", async () => {
+  await two.ask({ type: "disconnect" });
+  await one.sync();
+  await one.openSetup();
+  await one.panel.waitForSelector("#connected:not([hidden])");
+  await askIn();
+  await one.sync();
+  await one.panel.waitForSelector("#asking strong");
+  assert.equal(await one.panel.isVisible("#connected"), false);
+  await shoot(one, "request");
+  await one.panel.click("#asking .primary");
+  await one.panel.waitForSelector("#asking .busy");
+  await shoot(one, "adding");
+  await one.exchange();
+  await two.exchange();
+  await seen("success");
+  await until(async () => (await two.state()).sent, "nothing was sent");
+  await two.exchange();
+  await one.sync();
+  await one.panel.waitForSelector("#success:not([hidden])");
+  assert.equal(await one.panel.textContent("#title"), "“Laptop” is connected");
+  await shoot(one, "finished");
+  const closed = one.panel.waitForEvent("close");
+  await one.panel.click("#done");
+  await closed;
+  one.panel = await one.context.newPage();
+  await one.popup();
 });
 
 test("one that is turned away says so, and may ask again or stop", async () => {
@@ -155,7 +193,7 @@ test("the passphrase does instead, when no other computer is at hand", async () 
   await two.panel.click("#usePassphrase");
   await two.panel.fill("#passphrase", (await one.account()).passphrase);
   await two.panel.press("#passphrase", "Enter");
-  await seen("connected");
+  await seen("success");
   await two.sync();
   assert.deepEqual(letters(), []);
 });
@@ -205,7 +243,7 @@ test("nothing anyone leaves there does harm, and it does not stay", async () => 
   await two.sync();
   assert.equal((await one.answer("letIn")).name, "Laptop");
   await two.exchange();
-  await seen("connected");
+  await seen("success");
 });
 
 test("two computers set up apart from each other: one asks by itself, and loses nothing", async () => {
@@ -233,7 +271,7 @@ test("two computers set up apart from each other: one asks by itself, and loses 
   await two.exchange();
   await one.answer("letIn");
   await two.exchange();
-  await seen("connected");
+  await seen("success");
   await two.sync();
   await one.sync();
   assert.deepEqual([await others(one), await others(two)], [["Laptop"], ["Desktop"]]);

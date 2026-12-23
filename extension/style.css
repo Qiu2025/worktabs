@@ -23,14 +23,29 @@ button { cursor: pointer; }
 .bare:hover { background: var(--soft); color: var(--text); }
 .primary { display: inline-flex; gap: 8px; align-items: center; justify-content: center; min-height: 40px; padding: 0 20px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .primary:hover { filter: brightness(1.08); }
+.secondary { display: inline-flex; gap: 8px; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
+.secondary:hover { background: var(--soft); }
+.secondary .icon { width: 18px; height: 18px; color: var(--dim); }
 button:disabled { opacity: .5; cursor: default; }
 .bad, .bad.bare:hover { color: var(--bad); }
-.armed, .armed:hover { background: var(--bad); color: var(--bg); }
+.armed, .armed:hover { border-color: var(--bad); background: var(--bad); color: var(--bg); }
+.armed .icon { color: inherit; }
 .field { display: flex; gap: 10px; align-items: center; padding: 0 12px; border-radius: 10px; background: var(--soft); color: var(--dim); }
 .field:focus-within { outline: 2px solid var(--accent); }
 .field input { flex: 1; min-width: 0; height: 40px; border: 0; outline: 0; background: none; color: var(--text); }
 .field input::placeholder { color: var(--dim); opacity: 1; }
 .field input::-webkit-search-cancel-button { display: none; }
+.actions { display: flex; gap: 8px; align-items: center; justify-content: end; }
+.actions > * { min-height: 36px; }
+
+/* About a computer that is being added */
+#asking section { display: grid; gap: 2px; justify-items: center; padding: 14px 20px; background: var(--soft); text-align: center; }
+#asking p { display: flex; gap: 8px; align-items: center; max-width: 100%; overflow-wrap: anywhere; font-weight: 600; }
+#asking strong { color: var(--accent); font-size: 28px; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+#asking small { color: var(--dim); font-size: 12px; text-wrap: balance; }
+#asking .actions { margin-top: 8px; }
+#asking .done .icon { color: var(--accent); }
+
 .busy .icon { animation: turn 1s linear infinite; }
 @keyframes turn { to { transform: rotate(-360deg); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

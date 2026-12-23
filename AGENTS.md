@@ -69,6 +69,12 @@ by text.
   same, or a status nobody acts on goes.
 - Before adding a control, look for one that can be removed or can do both. A new
   setting is the last resort; choose a good default.
+- What not everyone needs is a feature that can be switched off in the settings, and
+  is off by default unless most people will use it.
+- A button with text is `primary` for the main action and `secondary` for any other;
+  one with only an icon is `bare`. Text that can be pressed never looks like plain
+  text.
+- What the user waits for says so, and says when it is done.
 - One main action per view. A symbol without text has a label for its tooltip and
   for screen readers.
 - What removes something asks for a second press in place, not in a dialog. What

@@ -51,6 +51,7 @@ test("same tabs: closing a window closes its tabs elsewhere, but not at once", a
 test("same tabs: tabs closed with their window come back together, everywhere", async () => {
   const before = await two.tabs();
   await one.popup();
+  await one.panel.click("#showClosed");
   await one.panel.locator(".windowRow .bare").first().click();
   await until(async () => (await one.tabs()).includes("zeta"), "nothing came back");
   await one.sync();
@@ -81,8 +82,8 @@ test("going back to separate tabs closes nothing, and tabs stop following", asyn
 
 test("what was closed while the tabs were the same can still be opened", async () => {
   await one.popup();
-  await one.panel.click("#here");
-  await one.panel.click("#list .tab:has-text('zeta')");
+  await one.panel.click("#showClosed");
+  await one.panel.click("#closed .tab:has-text('zeta')");
   await until(async () => (await one.tabs()).includes("zeta"), "it did not open");
   await until(async () => !Object.values((await one.state()).closed)
     .some(({ url }) => url.endsWith("/zeta")), "it is still listed as closed");

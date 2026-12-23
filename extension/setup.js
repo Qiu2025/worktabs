@@ -1,10 +1,12 @@
 import { findDoor } from "./door.js";
 import { icon } from "./icons.js";
-import { ask, errorText, isArmed, label, matchVersions, prepare, pressTwice, t } from "./ui.js";
+import { addedBox, addedComputer, requestBoxes, spaced } from "./pairing.js";
+import { ask, draw as put, errorText, isArmed, label, matchVersions, prepare, pressTwice, t } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 let byPassphrase = false; // chosen instead of waiting to be let in
 let problem = null; // of what was pressed last
+let joins = false; // this computer is being added to others, seen on this page
 
 function setBusy(busy) {
   $("connect").disabled = busy;
@@ -37,6 +39,8 @@ async function attempt(act) {
   return worked;
 }
 
+const act = (type, values) => attempt(() => ask(type, values));
+
 async function draw() {
   const { account, joining, refused, state } =
     await chrome.storage.local.get(["account", "joining", "refused", "state"]);
@@ -50,15 +54,26 @@ async function draw() {
   const secret = Boolean(index) && (byPassphrase || !canWait || Boolean($("passphrase").value));
   const waiting = Boolean(joining) && !connected && !secret;
 
-  $("connected").hidden = !connected;
+  // What just happened is told once; after that the page helps to add another.
+  if (waiting) joins = true;
+  if (!index) joins = false; // it is the first one now
+  const requests = connected ? requestBoxes(state, act, render) : [];
+  const added = connected && !joins ? addedComputer(state) : null;
+  const success = connected && !requests.length && (joins || added?.done);
+  put("asking", (state?.asking || []).map(({ id }) => id),
+    added && !added.done ? [...requests, addedBox(added)] : requests);
+  $("asking").hidden = !$("asking").childElementCount;
+  $("success").hidden = !success;
+  $("connected").hidden = !connected || success || Boolean(requests.length || added);
+  $("title").textContent = success ? added ? t("addedDone", added.name) : t("successTitle")
+    : connected ? t("addTitle") : waiting ? t("waitingTitle") : t("setupTitle");
   $("waiting").hidden = !waiting;
   $("form").hidden = connected || waiting;
   $("secret").hidden = $("startOver").hidden = !secret;
   $("passphrase").required = secret;
   // One that has been connected before asks again by itself.
   $("cancel").hidden = connected || !(waiting ? !account : byPassphrase);
-  if (connected) $("self").querySelector("span").textContent = account.name;
-  if (joining) $("code").textContent = joining.code.replace(/(?=...$)/, "\u2009");
+  if (joining) $("code").textContent = spaced(joining.code);
   $("name").value ||= joining?.name || account?.name || "";
 
   const text = problem || (!connected && !waiting && (index && refused === index ? t("turnedAway")
@@ -91,6 +106,7 @@ $("form").onsubmit = async (event) => {
   setBusy(true);
   const worked = await attempt(async () => {
     await (passphrase ? ask("connect", { name, passphrase }) : ask("askIn", { name }));
+    if (passphrase) joins = true;
     $("passphrase").value = "";
   });
   if (worked) reveal(false);
@@ -108,6 +124,7 @@ $("cancel").onclick = () => {
   byPassphrase = false;
   return attempt(async () => { if (!back) await ask("stopAsking"); });
 };
+$("done").onclick = () => window.close();
 $("syncSettings").onclick = () => chrome.tabs.create({ url: "chrome://settings/syncSetup" });
 askTwice($("startOver"), t("startOver"), t("startOverSure"), async () => {
   await ask("startOver");

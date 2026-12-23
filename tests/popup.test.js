@@ -89,33 +89,47 @@ test("ticking with the keyboard keeps the place", async () => {
   assert.equal(await one.panel.evaluate(() => document.activeElement.type), "checkbox");
 });
 
-test("the page being looked at goes on the list, and opens from it elsewhere", async () => {
-  // The popup is a tab of its own here, so it is told what lies under it.
-  await one.panel.addInitScript((url) => {
-    const query = chrome.tabs?.query.bind(chrome.tabs);
-    if (query) chrome.tabs.query = async (filter) => query(filter.active ? { url } : filter);
-  }, `${web.origin}/page/alpha`);
+test("a note that is an address opens it, whether added today or by an older version", async () => {
+  await one.ask({ type: "note", id: "old", text: "Alpha", url: `${web.origin}/page/alpha` });
   await one.popup();
   await one.panel.click("#showNotes");
-  await look("add-page");
-  await one.panel.click("#addPage button");
-  await one.panel.waitForSelector(".note .page");
-  await until(() => one.panel.locator("#addPage button").count().then((n) => !n), "still offered");
+  await one.panel.fill("#newNote", `${web.origin}/page/linked`);
+  await one.panel.keyboard.press("Enter");
+  await until(() => one.panel.locator(".note .page").count().then((n) => n === 2), "no way to open them");
   await look("page");
   await one.sync();
   await two.sync();
   await two.popup();
   await two.panel.click("#showNotes");
-  await two.panel.click(".note .page");
-  await until(async () => (await two.tabs()).includes("alpha"), "the page did not open");
+  await two.panel.locator(".note .page").first().click();
+  await until(async () => (await two.tabs()).includes("linked"), "the page did not open");
+  await two.onTab("linked", "close");
+});
+
+test("a feature that is switched off is gone, until it is switched on again", async () => {
+  await one.popup();
+  const seen = () => one.panel.locator("#nav > button:visible").count();
+  assert.equal(await seen(), 4);
+  assert.equal(await one.panel.isVisible("#find"), false);
+  await one.panel.click("#settings");
+  await look("settings");
+  for (const name of ["closed", "notes", "search"]) await one.panel.click(`#features [name=${name}]`);
+  assert.equal(await seen(), 2);
+  await one.popup();
+  assert.equal(await seen(), 2);
+  assert.ok(await one.panel.isVisible("#find"));
+  await one.panel.click("#settings");
+  for (const name of ["closed", "notes"]) await one.panel.click(`#features [name=${name}]`);
+  assert.equal(await seen(), 4);
 });
 
 test("a double-click does not remove a computer, and a failed removal can be repeated", async () => {
   await one.popup();
   const { width } = await one.panel.locator("#others").boundingBox();
   assert.ok(width < 100, "one computer takes the room of two");
-  await one.panel.locator("#heading button").last().dblclick();
-  await one.panel.waitForSelector("#heading .armed");
+  await one.panel.click("#settings");
+  await one.panel.locator("#computerList button").dblclick();
+  await one.panel.waitForSelector("#computerList .armed");
   await look("sure");
   const { worker } = one;
   await worker.evaluate(() => {
@@ -125,9 +139,9 @@ test("a double-click does not remove a computer, and a failed removal can be rep
     Object.assign(chrome.storage.sync, { get: fail, set: fail });
   });
   await one.panel.waitForTimeout(600); // a new click, not a third one
-  await one.panel.click("#heading .armed");
+  await one.panel.click("#computerList .armed");
   await one.panel.waitForSelector("#problem:not([hidden])");
-  await one.panel.waitForSelector("#heading .armed");
+  await one.panel.waitForSelector("#computerList .armed");
   assert.equal(Object.keys((await one.state()).others).length, 1);
 });
 
@@ -156,8 +170,8 @@ test("notes belong to no computer, and pressing one always shows that one", asyn
   await second.click();
   assert.deepEqual(await pressed(), ["Second"]);
   await one.panel.click("#showNotes");
-  assert.deepEqual(await pressed(), []);
-  await second.click();
+  assert.equal(await one.panel.isVisible("#computers"), false);
+  await one.panel.click("#showTabs");
   assert.deepEqual(await pressed(), ["Second"]);
   assert.equal(await one.panel.isVisible("#notes"), false);
 });
@@ -198,10 +212,11 @@ test("mirroring is explained before it starts, and leaving that changes nothing"
   await look("explain");
   const all = new Set([...(await one.state()).tabs, ...Object.values((await one.state()).others)
     .flatMap(({ tabs }) => tabs)].map(({ url }) => url));
-  assert.ok((await one.panel.textContent("#mirrorNow")).includes(` ${all.size}.`));
+  assert.ok((await one.panel.textContent("#mirrorNow")).includes(` ${all.size} `));
   assert.equal(await one.panel.getAttribute("#mirrored", "aria-pressed"), "false");
-  for (const leave of ["#mirrorNo", "#separate", "#others button", "#showNotes"]) {
+  for (const leave of ["#mirrorNo", "#separate", "#showNotes"]) {
     if (!await explained()) await one.panel.click("#mirrored");
+    assert.equal(await one.panel.isVisible("#computers"), false);
     await one.panel.click(leave);
     assert.equal(await explained(), false, leave);
   }
@@ -275,7 +290,7 @@ test("a computer that wants in is shown in every view, and let in or turned away
   await page.evaluate(() => { globalThis.broken = false; });
   await page.locator("#asking .primary").first().click();
   await until(async () => (await codes()).join() === "000 042", "still asking");
-  await page.locator("#asking .bare").click();
+  await page.locator("#asking .secondary").click();
   await until(async () => !(await codes()).length, "still asking");
   assert.deepEqual(await page.evaluate(() => globalThis.asked), [
     { type: "letIn", id: "x" }, { type: "letIn", id: "x" }, { type: "turnAway", id: "y" }]);
@@ -303,7 +318,7 @@ test("the passphrase is hidden until asked for, can be copied, and may be missin
   await page.click("#show");
   assert.equal(await type(), "text");
   if (shots) await page.screenshot({ path: join(shots, "popup-settings.png") });
-  await page.click("#settings");
+  await page.click("#showTabs");
   await page.click("#settings");
   assert.equal(await type(), "password");
   await page.click("#copy");
@@ -317,7 +332,7 @@ test("the passphrase is hidden until asked for, can be copied, and may be missin
 test("the help has an answer to every question, and works by keyboard", async () => {
   await one.popup();
   const [page] = await Promise.all([
-    one.context.waitForEvent("page"), one.panel.click("footer a[href='help.html']")]);
+    one.context.waitForEvent("page"), one.panel.click("#nav a[href='help.html']")]);
   await page.waitForFunction(() => document.querySelector("summary")?.textContent);
   const texts = await page.locator("summary, details p").allTextContents();
   assert.equal(texts.length % 2, 0);

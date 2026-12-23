@@ -28,7 +28,6 @@ test("the list is shared: adding, ticking, rewriting and deleting", async () => 
   await two.sync();
   await two.popup();
   await two.panel.click("#showNotes");
-  assert.equal(await two.panel.textContent("#showNotes"), "2");
   await two.panel.check("[aria-label='buy milk'][type=checkbox]");
   await two.panel.fill("[aria-label='call home'][type=text]", "call mum");
   await two.panel.press("[aria-label='call home'][type=text]", "Enter");

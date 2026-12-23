@@ -10,7 +10,7 @@ export const windowOf = (session, windowId) => `${session} ${windowId}`;
 
 // `before` are the tabs of the last time and `tabs` those of now. After a restart
 // they have new ids, so only the address tells. Returns the new list, in which each
-// address is once and nothing that is open, and whether a restart lost something.
+// address is once and nothing that is open, and whether it got longer.
 export function keepClosed(closed, { before, tabs, session, restarted, now, newId }) {
   const open = new Set(tabs.map(({ url }) => url));
   const ids = new Set(tabs.map(({ id }) => id));
@@ -23,6 +23,6 @@ export function keepClosed(closed, { before, tabs, session, restarted, now, newI
   }]);
   return {
     closed: Object.fromEntries([...added, ...kept.sort(([, a], [, b]) => b.t - a.t)].slice(0, MOST)),
-    lost: restarted && added.length > 0,
+    lost: added.length > 0,
   };
 }

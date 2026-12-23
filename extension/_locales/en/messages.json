@@ -32,9 +32,6 @@
   "removeSure": {
     "message": "Click again to remove"
   },
-  "recentlyClosed": {
-    "message": "Recently closed"
-  },
   "justNow": {
     "message": "just now"
   },
@@ -66,7 +63,7 @@
     "message": "This computer is not connected to your other computers."
   },
   "error_unreadable": {
-    "message": "The data from one of your computers could not be read."
+    "message": "The data from one of your computers can't be read."
   },
   "error_newer": {
     "message": "Another computer is using a newer version of Worktabs. Please update this one."
@@ -78,13 +75,10 @@
     "message": "Something went wrong. Your latest changes may not have been synced."
   },
   "notes": {
-    "message": "Notes and tasks"
-  },
-  "addPage": {
-    "message": "Add this page"
+    "message": "Notes"
   },
   "newNote": {
-    "message": "Add"
+    "message": "Add a note or task"
   },
   "removeNote": {
     "message": "Delete"
@@ -108,10 +102,10 @@
     "message": "Click again to delete all synced data"
   },
   "stepSync": {
-    "message": "Sign in to the same Google Account and turn on sync"
+    "message": "On the other computer, sign in to Chrome with the same Google Account and turn on sync"
   },
   "stepInstall": {
-    "message": "Install Worktabs on the other computer"
+    "message": "Install Worktabs, enter a name and click Connect"
   },
   "error_wrong": {
     "message": "Incorrect passphrase. Enter the one used by your other computers."
@@ -126,25 +120,25 @@
     "message": "Each computer keeps its own tabs"
   },
   "mirroredNote": {
-    "message": "All computers have the same tabs"
+    "message": "All your computers have the same tabs."
   },
   "mirrorWhat": {
-    "message": "All your computers will have the same tabs and windows. When you open or close a tab on one computer, it also opens or closes on the others."
+    "message": "All your computers will have the same tabs and windows. Opening or closing a tab on one computer also opens or closes it on the others."
   },
   "mirrorNow": {
-    "message": "No tabs will be closed. The tabs from all your computers will be combined, for a total of $1."
+    "message": "No tabs will be closed. Each computer will have $1 tabs after syncing."
   },
   "mirror": {
-    "message": "Start mirroring"
+    "message": "Turn on"
   },
   "wantsIn": {
     "message": "“$1” wants to connect"
   },
   "compareCode": {
-    "message": "Accept only if the same code is shown on that computer."
+    "message": "Make sure that computer shows the same code."
   },
   "accept": {
-    "message": "Accept"
+    "message": "Approve"
   },
   "refuse": {
     "message": "Decline"
@@ -156,7 +150,7 @@
     "message": "Copy"
   },
   "spareKey": {
-    "message": "Use this passphrase to add a computer when none of your connected computers is available."
+    "message": "You need this only to add a computer when no connected computer is available to approve it."
   },
   "help": {
     "message": "Help"
@@ -183,13 +177,13 @@
     "message": "How do I restore a closed tab?"
   },
   "answerBack": {
-    "message": "Open Worktabs and look under “Recently closed”. In Separate mode, select “This computer” first. You can restore a single tab or an entire window, including windows that Chrome did not reopen after a restart. Closed tabs are kept for 30 days."
+    "message": "Open Worktabs and select Closed. You can restore a single tab or an entire window. Closed tabs are kept for 30 days. If Chrome does not reopen your tabs after a restart, Worktabs offers to restore them."
   },
   "askTime": {
     "message": "How quickly do changes sync, and what if a computer is offline?"
   },
   "answerTime": {
-    "message": "Changes usually sync within a minute. If a computer is turned off or offline, its tabs stay as they are and are updated when it reconnects."
+    "message": "Changes usually sync within a few seconds. Turning on Mirrored mode takes longer, because all computers exchange their tabs first. If a computer is turned off or offline, its tabs stay as they are and are updated when it reconnects."
   },
   "askPrivate": {
     "message": "Who can see my tabs?"
@@ -201,19 +195,19 @@
     "message": "How do I add a computer?"
   },
   "answerAdd": {
-    "message": "Install Worktabs on the new computer. Make sure Chrome is signed in to the same Google Account and that sync is turned on for extensions. The new computer displays a code. Open Worktabs on a computer that is already connected, check that the codes match, and click Accept."
+    "message": "Install Worktabs on the new computer. Make sure Chrome is signed in to the same Google Account and that sync is turned on for extensions. The new computer displays a code, and a request appears on all your connected computers. Check that the codes match and approve the request on any one of them."
   },
   "askPassphrase": {
     "message": "What is the passphrase for, and what if I forget it?"
   },
   "answerPassphrase": {
-    "message": "The passphrase lets you add a computer when none of your connected computers is available. If you have forgotten it and have no connected computer, you can reset Worktabs. This deletes the synced data and creates a new passphrase, but your open tabs are not affected."
+    "message": "The passphrase lets you add a computer when no connected computer is available to approve it. If you have forgotten it and have no connected computer, you can reset Worktabs. This deletes the synced data and creates a new passphrase, but your open tabs are not affected."
   },
   "askLost": {
     "message": "What should I do if I lose or sell a computer?"
   },
   "answerLost": {
-    "message": "Open Worktabs on another computer, select the lost computer and click the trash icon. It will be disconnected the next time it syncs. If someone else may have access to it, follow the steps on the project page linked below. Before selling a computer, disconnect it in its Worktabs settings."
+    "message": "On another computer, open the Worktabs settings and click the trash icon next to the lost computer. It will be disconnected the next time it syncs. If someone else may have access to it, follow the steps on the project page linked below. Before selling a computer, disconnect it in its Worktabs settings."
   },
   "askKept": {
     "message": "What is synced, and is there a limit?"
@@ -231,7 +225,7 @@
     "message": "Is Worktabs free, and who runs it?"
   },
   "answerCost": {
-    "message": "Worktabs is free and open source. It uses Chrome’s built-in sync, so you do not need another account, and the project does not operate any servers. Worktabs checks GitHub once a day for new versions. This request does not include your tabs or any other personal data."
+    "message": "Worktabs is free and open source. It uses Chrome’s built-in sync, so you do not need another account, and the project does not operate any servers."
   },
   "projectPage": {
     "message": "Project page"
@@ -240,12 +234,93 @@
     "message": "Name, e.g. Office laptop"
   },
   "waitingToBeLetIn": {
-    "message": "Open Worktabs on a connected computer and accept the request with this code."
+    "message": "Open Worktabs on a computer that is already connected. If it shows the same code, approve this computer."
   },
   "stepLetIn": {
-    "message": "Open Worktabs on this computer and accept the request"
+    "message": "Approve the request, which will appear here"
   },
   "turnedAway": {
     "message": "The request was declined on your other computer."
+  },
+  "setupTitle": {
+    "message": "Set up Worktabs"
+  },
+  "setupIntro": {
+    "message": "Keep your open tabs in sync across your computers. Name this computer to get started."
+  },
+  "waitingTitle": {
+    "message": "Waiting for approval"
+  },
+  "adding": {
+    "message": "Connecting to “$1”…"
+  },
+  "addedDone": {
+    "message": "“$1” is connected"
+  },
+  "successTitle": {
+    "message": "This computer is connected"
+  },
+  "successNote": {
+    "message": "Your computers now sync automatically."
+  },
+  "done": {
+    "message": "Done"
+  },
+  "addTitle": {
+    "message": "Add a computer"
+  },
+  "tabs": {
+    "message": "Tabs"
+  },
+  "closed": {
+    "message": "Closed"
+  },
+  "notesFeature": {
+    "message": "Notes and tasks"
+  },
+  "closedFeature": {
+    "message": "Recently closed tabs"
+  },
+  "searchFeature": {
+    "message": "Search"
+  },
+  "computers": {
+    "message": "Computers"
+  },
+  "features": {
+    "message": "Features"
+  },
+  "synced": {
+    "message": "Synced $1"
+  },
+  "openAllTabs": {
+    "message": "Open all $1 tabs"
+  },
+  "noTabs": {
+    "message": "No open tabs"
+  },
+  "noClosed": {
+    "message": "No recently closed tabs"
+  },
+  "noResults": {
+    "message": "No results"
+  },
+  "lostOne": {
+    "message": "1 tab from your last session was not reopened."
+  },
+  "lostMany": {
+    "message": "$1 tabs from your last session were not reopened."
+  },
+  "restore": {
+    "message": "Restore"
+  },
+  "dismiss": {
+    "message": "Dismiss"
+  },
+  "askUpdate": {
+    "message": "How do I update Worktabs?"
+  },
+  "answerUpdate": {
+    "message": "Worktabs does not update itself. It checks GitHub once a day and shows a download icon when a new version is available. To install it, follow the steps on the project page. The check does not send your tabs or any other personal data."
   }
 }

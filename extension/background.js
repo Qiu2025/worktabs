@@ -43,7 +43,7 @@ const freshState = () => ({
   shared: {},
   order: { ids: [], t: 0 }, // of the shared tabs
   closed: {}, // here or in shared sets that were left, to open them again
-  lost: null, // when windows were found missing after a restart
+  lost: null, // the time of the closed tabs that did not come back with the browser
   notes: {},
   links: {},
   windows: {}, // the shared names of those here; see shared.js
@@ -51,6 +51,7 @@ const freshState = () => ({
   session: null,
   tabs: [], // open here
   waiting: [], // of those, the ones that have not loaded yet
+  windowless: false, // all windows were closed, while Chrome went on without any
   reopen: false, // the waiting tabs may have gone away with the extension
   others: {}, // what the other computers last wrote, by computer id
   unreadable: [], // ids of computers whose data cannot be read
@@ -58,6 +59,7 @@ const freshState = () => ({
   restored: null, // ids of the tabs there when the browser had just started
   loading: {}, // by tab id: { url, since }
   sent: null, // about this computer's file; see files.js. `rev` is its revision
+  admitted: null, // who was let in last, until that was shown: { name, known, t }
   asking: [], // who wants to be let in: { id, name, code } and the keys for it
   letters: {}, // when each ask- and let- was first seen here, by its name
   error: null,
@@ -116,7 +118,10 @@ async function reconcile(state) {
 
   // Without a window there is nothing to compare with, and nothing may change:
   // these tabs come back with the next window.
-  if (!(await normalWindows()).length) return false;
+  if (!(await normalWindows()).length) {
+    state.windowless = true;
+    return false;
+  }
   let tabs = await allTabs();
   // Every window has an active tab, but only one of them is being looked at.
   const { id: front } = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
@@ -202,8 +207,9 @@ async function reconcile(state) {
       before: state.tabs, tabs: syncable, session: session.id, restarted, now, newId: () => crypto.randomUUID(),
     });
     state.closed = closed;
-    if (lost) state.lost = now;
+    if (lost && (restarted || state.windowless)) state.lost = now;
   }
+  state.windowless = false;
   state.tabs = syncable.map(({ id, windowId, url, title, pinned, used }) =>
     ({ id: state.links[id]?.id, tab: id, url, title, pinned, used, win: windowId }));
   state.waiting = syncable.filter((tab) => tab.waiting)
@@ -572,6 +578,18 @@ async function sync(force = false) {
     });
   }
   await showBadge();
+  if (entered) await showPopup();
+}
+
+// Shows how things are to someone who is adding a computer, unless a page does so
+// already. Chrome may refuse; the badge is there all the same.
+async function showPopup() {
+  const pages = await chrome.runtime.getContexts({ contextTypes: ["POPUP", "TAB"] });
+  for (const { contextType, documentUrl, tabId } of pages) {
+    if (contextType === "POPUP") return;
+    if (documentUrl.endsWith("/setup.html") && (await attempt(chrome.tabs.get(tabId)))?.active) return;
+  }
+  await chrome.action.openPopup?.().catch(() => {});
 }
 
 async function showBadge() {
@@ -579,6 +597,10 @@ async function showBadge() {
   const asking = account && state?.asking?.length;
   await chrome.action.setBadgeBackgroundColor({ color: asking ? "#0b6b57" : "#b3261e" });
   await chrome.action.setBadgeText({ text: asking ? String(asking) : account && state?.error ? "!" : "" });
+  const ids = asking ? state.asking.map(({ id }) => id) : [];
+  const { asked = [] } = await chrome.storage.session.get("asked");
+  await chrome.storage.session.set({ asked: ids });
+  if (ids.some((id) => !asked.includes(id))) await showPopup();
 }
 
 let timer = null;
@@ -800,13 +822,14 @@ async function settled() {
   if (wait > 0 && wait <= START_DELAY_MS) await new Promise((done) => setTimeout(done, wait));
 }
 
-async function answerAsk(id, answer) {
+async function answerAsk(id, admit, answer) {
   await withState(async (state, account) => {
     const ask = state.asking.find((one) => one.id === id);
     const door = await openDoor(account.key, (await cloud.read()).door);
     if (!ask || door?.pub !== ask.door) return;
     await cloud.writeLetter(`let-${id}`, await makeLet(door, ask, answer(account)));
     state.asking = state.asking.filter((one) => one !== ask);
+    if (admit) state.admitted = { name: ask.name, known: Object.keys(state.others), t: Date.now() };
   });
   await sync();
 }
@@ -847,8 +870,10 @@ const requests = {
 
   stopAsking: () => whileJoining(stopAsking),
 
-  letIn: ({ id }) => answerAsk(id, ({ key, passphrase }) => ({ key, passphrase })),
-  turnAway: ({ id }) => answerAsk(id, () => ({})),
+  letIn: ({ id }) => answerAsk(id, true, ({ key, passphrase }) => ({ key, passphrase })),
+  turnAway: ({ id }) => answerAsk(id, false, () => ({})),
+  dismissLost: () => withState((state) => { state.lost = null; }),
+  welcomed: () => withState((state) => { state.admitted = null; }),
 
   async rename({ name }) {
     queue = queue.then(async () => {
