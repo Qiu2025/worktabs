@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrange, moves, sorted } from "../extension/order.js";
+import { arrange, movedWindows, moves, sorted } from "../extension/order.js";
 
 const all = () => true;
 const window = (ids, pinned = "") => [...ids].map((id) => ({ id, pinned: pinned.includes(id) }));
@@ -50,4 +50,13 @@ test("moving leaves tabs that are not shared in their places", () => {
     }
     assert.equal(tabs.join(""), result);
   }
+});
+
+test("only the windows in which a tab changed places count as moved", () => {
+  const tabs = (...windows) => windows.flatMap((ids, windowId) =>
+    [...ids].map((id, index) => ({ id, windowId, index, pinned: false })));
+  assert.deepEqual(movedWindows(tabs("abc", "xy"), tabs("abc", "xy")), []);
+  assert.deepEqual(movedWindows(tabs("abc", "xy"), tabs("bac", "xy")), [0]);
+  assert.deepEqual(movedWindows(tabs("abc", "xy"), tabs("ab", "cxy")), []); // to another window
+  assert.deepEqual(movedWindows(tabs("abc", "xy"), tabs("ac", "xny")), []); // closed, opened
 });

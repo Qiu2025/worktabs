@@ -157,7 +157,7 @@ function world(count, skews) {
       for (const { tabId, entry } of actions.navigate) {
         if (!step()) break;
         Object.assign(c.tabs.find((t) => t.id === tabId), { url: entry.url, title: entry.title, waiting: true });
-        Object.assign(state.links[tabId], { url: entry.url, seen: entry.url, fresh: true });
+        Object.assign(state.links[tabId], { url: entry.url, seen: entry.url, fresh: true, arrived: true });
       }
       for (const { tabId, entry } of actions.pin) {
         if (!step()) break;

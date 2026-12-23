@@ -33,16 +33,19 @@ export function arrange(ids, windows, isOpen) {
   return list;
 }
 
-// Whether someone moved a tab between two looks at the same tabs. Those that went
-// to another window or were pinned do not count.
-export function wasMoved(before, after) {
+// The ids of the windows in which someone moved a tab between two looks at the same
+// tabs. Those that went to another window or were pinned do not count.
+export function movedWindows(before, after) {
   const place = ({ id, windowId, pinned }) => `${id} ${windowId} ${pinned}`;
   const inBoth = (some, others) => {
     const known = new Set(others.map(place));
     return some.map(place).filter((one) => known.has(one)).join();
   };
-  const inOrder = (tabs) => tabs.toSorted((a, b) => a.windowId - b.windowId || a.index - b.index);
-  return inBoth(inOrder(before), after) !== inBoth(inOrder(after), before);
+  const inside = (tabs, id) => tabs.filter((tab) => tab.windowId === id).sort((a, b) => a.index - b.index);
+  return [...new Set(after.map((tab) => tab.windowId))].filter((id) => {
+    const [then, now] = [inside(before, id), inside(after, id)];
+    return inBoth(then, now) !== inBoth(now, then);
+  });
 }
 
 // How a window has to look to match the list.

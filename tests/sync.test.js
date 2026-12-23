@@ -91,10 +91,11 @@ test("same tabs: closing, opening and moving on follow", async () => {
   await two.shot("same");
 });
 
+const order = (computer) => computer.panel.evaluate(async () =>
+  (await chrome.tabs.query({})).map((tab) =>
+    decodeURIComponent(tab.pendingUrl || tab.url).match(/\/page\/([\w-]+)/)?.[1]).filter(Boolean));
+
 test("same tabs: the order follows, both ways, with an unshared tab in between", async () => {
-  const order = (computer) => computer.panel.evaluate(async () =>
-    (await chrome.tabs.query({})).map((tab) =>
-      decodeURIComponent(tab.pendingUrl || tab.url).match(/\/page\/([\w-]+)/)?.[1]).filter(Boolean));
   assert.deepEqual(await order(two), await order(one));
   await one.onTab("gamma", "move", { index: 0 });
   await one.sync();
@@ -125,6 +126,28 @@ test("same tabs: the order follows, both ways, with an unshared tab in between",
   assert.equal((await order(two))[0], "gamma");
   await one.sync();
   assert.deepEqual(await order(one), await order(two));
+});
+
+test("same tabs: an order that cannot be taken over yet is not undone", async () => {
+  // Chrome refuses to move any tab while the user drags one.
+  const drag = (computer, on) => computer.worker.evaluate((value) => {
+    globalThis.realMove ??= chrome.tabs.move;
+    chrome.tabs.move = value ? () => Promise.reject(new Error("Tabs cannot be edited right now")) : globalThis.realMove;
+  }, on);
+  const before = await order(two);
+  await drag(two, true);
+  await one.onTab(before.at(-1), "move", { index: 0 });
+  await one.sync();
+  const wanted = await order(one);
+  assert.notDeepEqual(wanted, before);
+  for (const computer of [two, two, one]) await computer.sync();
+  assert.deepEqual(await order(two), before);
+  assert.deepEqual(await order(one), wanted);
+  await drag(two, false);
+  await two.sync();
+  await one.sync();
+  assert.deepEqual(await order(two), wanted);
+  assert.deepEqual(await order(one), wanted);
 });
 
 test("same tabs: a change arrives without anyone asking", async () => {
