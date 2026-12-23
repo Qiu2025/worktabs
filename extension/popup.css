@@ -64,22 +64,27 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 .tab span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab small { flex: none; max-width: 80px; overflow: hidden; color: var(--dim); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 
-#closed { padding-top: 8px; }
+#closed { padding-top: 4px; }
+.day { padding: 10px 8px 6px; color: var(--dim); font-size: 12px; font-weight: 600; }
 .nothing { padding: 14px 16px 18px; color: var(--dim); font-size: 13px; text-align: center; }
 
 #add, #find .field { flex: none; margin: 12px 12px 6px; }
 #noteList:empty, #results:empty { padding-bottom: 6px; }
-.note { display: flex; align-items: flex-start; padding: 0 0 0 8px; border-radius: 8px; }
+.note { position: relative; display: flex; align-items: flex-start; padding: 0 0 0 8px; border-radius: 8px; }
 .note:hover, .note:focus-within { background: var(--soft); }
 .note input { flex: none; width: 17px; height: 17px; margin: 9px 0 0; accent-color: var(--accent); }
-.note textarea { flex: 1; min-width: 0; max-height: 140px; margin-left: 10px; padding: 7px 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; overflow-wrap: anywhere; resize: none; field-sizing: content; scrollbar-width: thin; }
+.note textarea { flex: 1; min-width: 0; max-height: 140px; margin-left: 10px; padding: 7px 8px 7px 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; overflow-wrap: anywhere; resize: none; field-sizing: content; scrollbar-width: thin; }
 .note button { margin-top: 1px; }
-.note .bare { opacity: 0; }
-.note:hover .bare, .note:focus-within .bare { opacity: 1; }
-.file .tab { flex: 1; min-width: 0; padding: 0 8px 0 0; }
+/* No room is kept for the button: it takes the place of the end of the line. */
+.note .bin { position: absolute; top: 0; right: 0; opacity: 0; }
+.note .bin:not(.armed) { background: var(--soft); }
+.note:hover .bin, .note .bin:focus-visible, .note .bin.armed, .note:has(textarea:focus) .bin, .failed .bin { opacity: 1; }
+.note:has(textarea:focus) textarea, .failed .tab { padding-right: 34px; }
+.note:not(.failed):is(:hover, :has(.bin:is(.armed, :focus-visible))) small { visibility: hidden; }
+.file .tab { flex: 1; min-width: 0; padding-left: 0; }
 .file .tab .icon { width: 17px; height: 17px; color: var(--dim); }
 .file .tab:hover { background: none; }
-.file .tab small { max-width: none; }
+.file .tab small { min-width: 24px; max-width: none; text-align: right; }
 .file { flex-wrap: wrap; }
 .file p { width: 100%; padding: 0 8px 8px 27px; font-size: 12px; }
 .file .bad, .file .bad .icon { color: var(--bad); }
@@ -108,11 +113,11 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 #spare p { margin: 5px 12px 0; color: var(--dim); font-size: 12px; }
 
 .tab.all { color: var(--accent); }
-li:has(> .all):not(:first-child) { margin-top: 8px; }
+li:not(.day) + li:has(> .all) { margin-top: 8px; }
 .tab.all .icon { width: 16px; height: 16px; }
 .together { margin-left: 15px; border-left: 2px solid var(--line); }
 .page img { width: 16px; height: 16px; }
-.note .page { opacity: 1; margin: 1px -8px 0 4px; }
+.note .page { margin: 1px -8px 0 4px; }
 .note.done .page { opacity: .5; }
 /* A window looks like one, with its number of tabs, as a computer does. */
 .windowRow { display: flex; align-items: center; }

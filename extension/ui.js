@@ -99,6 +99,16 @@ export function sizeOf(bytes) {
   }).format(step[1] ? bytes / step[1] : Math.ceil(bytes / 1e3));
 }
 
+// The day as a heading: "Today", "Yesterday", or its date.
+export function dayOf(time) {
+  const midnight = (value) => new Date(value).setHours(0, 0, 0, 0);
+  const days = Math.min(0, Math.round((midnight(time) - midnight(Date.now())) / 86_400_000));
+  const text = days > -2
+    ? new Intl.RelativeTimeFormat(t("language"), { numeric: "auto" }).format(days, "day")
+    : new Intl.DateTimeFormat(t("language"), { weekday: "long", day: "numeric", month: "long" }).format(time);
+  return text[0].toUpperCase() + text.slice(1);
+}
+
 export function ago(time) {
   const seconds = Math.round((time - Date.now()) / 1000);
   if (seconds > -60) return t("justNow");

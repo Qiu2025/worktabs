@@ -4,7 +4,7 @@ import { editNote, listNotes } from "./notes.js";
 import { putFile } from "./outbox.js";
 import { addedBox, addedComputer, requestBoxes, waitingBox } from "./pairing.js";
 import {
-  ago, ask, draw, element, errorText, iconButton, isArmed, label, matchVersions, prepare, pressTwice, redraw, sizeOf, t,
+  ago, ask, dayOf, draw, element, errorText, iconButton, isArmed, label, matchVersions, prepare, pressTwice, redraw, sizeOf, t,
 } from "./ui.js";
 import { isNewer } from "./update.js";
 import { describeTab, faviconUrl, isSyncable } from "./urls.js";
@@ -59,6 +59,7 @@ function binButton(id, text, remove, quick) {
   const sure = isArmed(id);
   const button = iconButton("trash", sure ? t("removeSure") : text,
     (event) => pressTwice(event, id, render, remove, quick));
+  button.classList.add("bin");
   button.classList.toggle("armed", sure);
   return button;
 }
@@ -177,7 +178,7 @@ function renderComputers(same) {
 }
 
 // A window as one line, with its tabs below once it is unfolded.
-function windowRows(key, inside, note, show, onOpenAll) {
+function windowRows(key, inside, show, onOpenAll) {
   const open = unfolded.has(key);
   const text = inside[0].title || inside[0].url;
   const button = element("button", {
@@ -188,7 +189,6 @@ function windowRows(key, inside, note, show, onOpenAll) {
     },
   }, element("span", { className: "frame", textContent: inside.length }),
   element("span", { textContent: text }));
-  if (note) button.append(element("small", { textContent: note }));
   button.setAttribute("aria-expanded", open);
   const heading = element("li", { className: "windowRow" }, button);
   if (onOpenAll) heading.append(iconButton("openAll", t("openAll"), onOpenAll));
@@ -198,24 +198,27 @@ function windowRows(key, inside, note, show, onOpenAll) {
 }
 
 // Tabs closed together, with their window, can come back together, and so can
-// all windows that went at once, as in a shutdown.
+// all windows that went at once, as in a shutdown. Each day has a heading.
 function closedRows(closed, reopen) {
   const windows = [...Map.groupBy(closed, ([, { t, win }]) => `${t} ${win}`)].slice(0, CLOSED_SHOWN);
   const ids = (items) => items.map(([id]) => id);
   return windows.flatMap(([key, items], i) => {
     const [, { t: at }] = items[0];
+    const before = windows[i - 1]?.[1][0][1].t;
+    const day = dayOf(at);
+    const head = i && dayOf(before) === day ? [] : [element("li", { className: "day", textContent: day })];
     const rows = items.length === 1 ? [reopen(items[0])] : windowRows(key,
-      items.map(([id, entry]) => ({ ...entry, id })), ago(at), (entry) => reopen([entry.id, entry]),
+      items.map(([id, entry]) => ({ ...entry, id })), (entry) => reopen([entry.id, entry]),
       () => act("reopen", { ids: ids(items) }));
     const atOnce = closed.filter(([, entry]) => entry.t === at);
-    if (atOnce.length === items.length || windows[i - 1]?.[1][0][1].t === at) return rows;
-    return [allButton(t("reopenAll", atOnce.length), () => act("reopen", { ids: ids(atOnce) }), ago(at)), ...rows];
+    if (atOnce.length === items.length || before === at) return [...head, ...rows];
+    return [...head, allButton(t("reopenAll", atOnce.length), () => act("reopen", { ids: ids(atOnce) })), ...rows];
   });
 }
 
-const allButton = (text, onclick, note = "") => element("li", {}, element("button", {
+const allButton = (text, onclick) => element("li", {}, element("button", {
   type: "button", className: "tab all", onclick,
-}, icon("openAll"), element("span", { textContent: text }), element("small", { textContent: note })));
+}, icon("openAll"), element("span", { textContent: text })));
 
 // The tabs of another computer, what was looked at last first. They are easier
 // to find by window, unless there is only one.
@@ -228,7 +231,7 @@ function computerRows(id, same, show) {
     return [...(all ? [all] : []), ...tabs.map((tab) => show(tab))];
   }
   return windows.flatMap(([win, inside]) => (inside.length === 1 ? [show(inside[0])]
-    : windowRows(win, inside, "", (tab) => show(tab),
+    : windowRows(win, inside, (tab) => show(tab),
       !same && (() => act("openAll", { computerId: id, win })))));
 }
 
@@ -238,7 +241,7 @@ function renderList(same) {
   const closed = features.closed ? closedTabs() : [];
   const query = $("search").value.trim().toLowerCase();
   const matches = ({ url, title }) => `${title}\n${url}`.toLowerCase().includes(query);
-  const reopen = ([id, entry]) => row(entry, ago(entry.t), () => act("reopen", { ids: [id] }));
+  const reopen = ([id, entry], note) => row(entry, note, () => act("reopen", { ids: [id] }));
   const show = (tab, note) => row(tab, note, (background) => open(tab.url, background));
 
   let results = [];
@@ -247,7 +250,7 @@ function renderList(same) {
     const elsewhere = same ? [] : others().flatMap(([, { name, tabs }]) =>
       tabs.filter((tab) => matches(tab) && !here.has(tab.url)).map((tab) => show(tab, name)));
     results = [...elsewhere, ...state.tabs.filter(matches).map((tab) => show(tab)),
-      ...closed.filter(([, entry]) => matches(entry)).map(reopen)];
+      ...closed.filter(([, entry]) => matches(entry)).map((item) => reopen(item, ago(item[1].t)))];
     if (!results.length) results = [nothing(t("noResults"))];
   }
 
@@ -351,13 +354,16 @@ function fileRow({ name, size, job, onOpen, bin }) {
     element("span", { textContent: name }), element("small", { textContent: text }));
   button.classList.toggle("bad", failed);
   button.classList.toggle("busy", running);
-  return element("li", { className: "note file" }, button, bin,
+  return element("li", { className: failed ? "note file failed" : "note file" }, button, bin,
     ...(failed ? [element("p", { className: "bad", textContent: errorText(job.error) })] : []));
 }
 
 const isRunning = (job) => ["waiting", "active"].includes(job?.state);
-const cancelButton = (job) =>
-  iconButton(isRunning(job) ? "close" : "trash", t("cancel"), () => act("cancelFile", { id: job.id }));
+function cancelButton(job) {
+  const button = iconButton(isRunning(job) ? "close" : "trash", t("cancel"), () => act("cancelFile", { id: job.id }));
+  button.classList.add("bin");
+  return button;
+}
 
 const jobRow = (job) => fileRow({
   ...job, job, onOpen: () => job.state === "failed" && act("sendFiles"),

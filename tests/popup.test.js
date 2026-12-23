@@ -172,6 +172,24 @@ test("a search finds what is open here, elsewhere or closed, each page once", as
   assert.equal(await one.panel.isVisible("#find"), false);
 });
 
+test("closed tabs are listed by day, in rows like those of open ones", async () => {
+  const at = (days) => new Date().setHours(0, 0, 0, 0) - days * 86_400_000 + (days ? 43_200_000 : 0);
+  const entry = (name, days, win) =>
+    ({ url: `https://example.com/${name}`, title: name, closed: true, t: at(days), win });
+  await one.patch("local", "state", { closed: {
+    a: entry("a", 0, "1"), b: entry("b", 0, "1"), c: entry("c", 1, "2"), d: entry("d", 1, "3"), e: entry("e", 5, "4"),
+  } });
+  await one.popup();
+  await one.panel.click("#showClosed");
+  const days = await one.panel.locator("#closed .day").allTextContents();
+  assert.deepEqual(days.slice(0, 2), ["Today", "Yesterday"]);
+  assert.equal(days[2], new Date(at(5)).toLocaleDateString("en", { weekday: "long", day: "numeric", month: "long" }));
+  assert.equal(days.length, 3);
+  assert.equal(await one.panel.locator("#closed small").count(), 0);
+  await look("closed-days");
+  await one.panel.click("#showTabs");
+});
+
 test("notes belong to no computer, and pressing one always shows that one", async () => {
   const pressed = () => one.panel.locator("#computers [aria-pressed=true]").evaluateAll((nodes) =>
     nodes.map((node) => node.lastChild.textContent));
