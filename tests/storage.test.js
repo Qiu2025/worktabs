@@ -162,7 +162,7 @@ test("a computer with a newer version is shown, kept and can be removed", async 
   assert.equal((await one.state()).error, "newer");
   assert.deepEqual((await one.state()).unreadable, [id]);
   await one.popup();
-  assert.ok(await one.panel.isVisible("#update"));
+  await one.panel.waitForSelector("#update:visible");
   await one.panel.click(".computer.bad"); // opens the settings, where it can be removed
   const bin = one.panel.locator("#computerList li", { hasText: "Unknown computer" }).locator("button");
   await bin.click();
