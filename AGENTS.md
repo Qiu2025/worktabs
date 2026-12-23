@@ -47,11 +47,10 @@ carried out.
 - Decide features, design, security and UX yourself. Ask only about what cannot
   be undone, costs money, or cannot be known from the repository.
 - Preserve unrelated changes in a dirty worktree.
-- Update `README.md` and `README.zh-CN.md` together when behaviour or structure
-  changes.
+- Update `README.md` when behaviour or structure changes.
 - The project is written in English: code, comments, docs, commits. Text a user
-  sees lives in `extension/_locales`, in every language there, never in the
-  code.
+  sees lives in `extension/_locales`, never in the code. It is in English only
+  until the owner asks for other languages again.
 - Everything that ships is in `extension/`, and nothing else is.
 
 ## Design
@@ -77,7 +76,7 @@ by text.
 - Use the colours in `style.css`, the line icons in `icons.js` and the system
   font. The accent colour marks what is active or the main action, red only a
   problem or a removal. No gradients, decoration or emoji.
-- It works by keyboard, in light and dark, in every language there, with reduced
+- It works by keyboard, in light and dark, with reduced
   motion, and with no computer, one, or many, and hundreds of tabs.
 - When the look changes, renew the pictures in `.github/images`.
 
