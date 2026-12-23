@@ -21,6 +21,7 @@ including offline, conflicting and failed syncs.
 - Never lose tabs. Syncing closes a tab only because the user closed it, never
   because data is missing, stale, unreadable or from a failed request. Closed
   tabs stay recoverable.
+- Never fail silently. If something did not sync, the user can see it.
 - Syncing needs no manual organising: no projects to create, no bookmarks.
 - One switch chooses between the same tabs everywhere, and separate tabs with the
   other computers' tabs visible and openable.
