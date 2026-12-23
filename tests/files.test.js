@@ -134,20 +134,41 @@ test("what goes wrong is said, and can be tried again or left", async () => {
   assert.equal((await files(one)).some(({ text }) => text === "never.txt"), false);
 });
 
-test("a file that was removed goes from Google Drive as well, and so does an old one", async () => {
-  const tend = (computer) => computer.worker.evaluate(() => chrome.alarms.onAlarm.dispatch({ name: "sync" }));
-  const [removedOne] = (await files(one)).filter(({ text }) => text === "small.txt");
-  const [oldOne] = (await files(one)).filter(({ text }) => text === "big.bin");
+test("a file that is removed goes from Google Drive as well, at once", async () => {
+  const [small] = (await files(one)).filter(({ text }) => text === "small.txt");
   await one.panel.hover(".file:has-text('small.txt')");
-  await one.panel.click(".file:has-text('small.txt') .bare");
-  await until(async () => (await one.worker.evaluate(async () => Object.keys((await chrome.storage.local.get("trash")).trash || {}))).length, "forgotten");
+  await one.panel.dblclick(".file:has-text('small.txt') .bare");
+  await until(() => !web.drive.files.has(small.file.id), "it is still there");
+  assert.equal((await files(one)).some(({ text }) => text === "small.txt"), false);
+});
+
+const tend = (computer) => computer.worker.evaluate(() => chrome.alarms.onAlarm.dispatch({ name: "sync" }));
+
+test("it goes, too, if it was removed offline or on a computer that does not use Google Drive", async () => {
+  await one.sync();
+  await two.sync();
+  const [empty] = (await files(two)).filter(({ text }) => text === "empty.txt");
+  await two.worker.evaluate(() => chrome.storage.local.remove("swept"));
+  const [id] = Object.entries((await two.state()).notes).find(([, { text }]) => text === "empty.txt");
+  await two.ask({ type: "note", id, text: "" });
+  await two.sync();
+  assert.ok(web.drive.files.has(empty.file.id));
+  web.drive.failures.push([500]);
+  await one.sync();
   await tend(one);
-  await one.panel.waitForTimeout(500);
-  assert.ok(web.drive.files.has(removedOne.file.id), "it can still be brought back");
-  await one.worker.evaluate(async (id) => chrome.storage.local.set({ trash: { [id]: Date.now() - 600_000 }, swept: 0 }), removedOne.file.id);
-  web.drive.files.get(oldOne.file.id).createdTime = new Date(Date.now() - 8 * 86_400_000).toISOString();
+  await until(() => !web.drive.failures.length, "it was not tried");
+  assert.ok(web.drive.files.has(empty.file.id));
   await tend(one);
-  await until(() => !web.drive.files.has(removedOne.file.id) && !web.drive.files.has(oldOne.file.id), "still there");
+  await until(() => !web.drive.files.has(empty.file.id), "it is still there");
+});
+
+test("an old file goes, and its note", async () => {
+  const [old] = (await files(one)).filter(({ text }) => text === "big.bin");
+  const kept = web.drive.files.size;
+  await one.worker.evaluate(() => chrome.storage.local.set({ swept: 0 }));
+  web.drive.files.get(old.file.id).createdTime = new Date(Date.now() - 8 * 86_400_000).toISOString();
+  await tend(one);
+  await until(() => !web.drive.files.has(old.file.id), "it is still there");
   await until(async () => !(await files(one)).some(({ text }) => text === "big.bin"), "its note is still there");
-  assert.ok(web.drive.files.size >= 2);
+  assert.equal(web.drive.files.size, kept - 1);
 });

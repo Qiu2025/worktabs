@@ -10,7 +10,6 @@ import { isNewer } from "./update.js";
 import { describeTab, faviconUrl, isSyncable } from "./urls.js";
 
 const CLOSED_SHOWN = 50;
-const UNDO_MS = 10_000;
 const OLD_MS = 24 * 60 * 60 * 1000; // when to say how old the tabs of a computer are
 const VIEWS = [["tabs", "tabs"], ["closed", "closed"], ["notes", "notes"], ["find", "search"], ["options", "settings"]];
 const BUTTONS = [["showTabs", "tabs"], ["showClosed", "closed"], ["showNotes", "notes"], ["showSearch", "search"], ["settings", "settings"]];
@@ -56,10 +55,10 @@ function setMode(value) {
 
 const forget = (id) => act("forget", { computerId: id });
 
-function binButton(id, text, remove) {
+function binButton(id, text, remove, quick) {
   const sure = isArmed(id);
   const button = iconButton("trash", sure ? t("removeSure") : text,
-    (event) => pressTwice(event, id, render, remove));
+    (event) => pressTwice(event, id, render, remove, quick));
   button.classList.toggle("armed", sure);
   return button;
 }
@@ -301,26 +300,12 @@ async function changeNote(id, values) {
   render();
 }
 
-// Notes that were just removed, to take that back.
-let removed = [];
-let removedTimer;
-function setRemoved(notes) {
-  removed = notes;
-  clearTimeout(removedTimer);
-  if (notes.length) removedTimer = setTimeout(() => setRemoved([]), UNDO_MS);
-  render();
-}
-
-function removeNote(id) {
-  const note = currentNotes()[id];
+// Several are often removed in a row, so quick presses count, and the next note
+// is there for the next one at once.
+const noteBin = (id) => binButton(id, t("removeNote"), () => {
   changeNote(id, { text: "" });
-  setRemoved([...removed, [id, note]]);
-}
-
-function undoRemove() {
-  for (const [id, { text, url, file, done, at }] of removed) changeNote(id, { text, url, file, done, at });
-  setRemoved([]);
-}
+  render();
+}, true);
 
 function pageButton({ url }, text, onclick) {
   const button = element("button", { type: "button", className: "bare page", onclick },
@@ -356,8 +341,8 @@ async function sendFiles(files) {
   render();
 }
 
-function fileRow({ id, name, size, job, onOpen, onRemove, removeText }) {
-  const running = job && ["waiting", "active"].includes(job.state);
+function fileRow({ name, size, job, onOpen, bin }) {
+  const running = isRunning(job);
   const failed = job?.state === "failed";
   const text = failed ? t("retry") : job?.state === "done" ? t("saved")
     : running ? `${Math.floor(100 * job.done / (size || 1))}%` : sizeOf(size);
@@ -365,26 +350,27 @@ function fileRow({ id, name, size, job, onOpen, onRemove, removeText }) {
     icon(failed ? "alert" : running ? "sync" : job?.state === "done" ? "check" : "file"),
     element("span", { textContent: name }), element("small", { textContent: text }));
   button.classList.toggle("bad", failed);
-  button.classList.toggle("busy", Boolean(running));
-  return element("li", { className: "note file" }, button,
-    iconButton(running ? "close" : "trash", removeText, onRemove),
+  button.classList.toggle("busy", running);
+  return element("li", { className: "note file" }, button, bin,
     ...(failed ? [element("p", { className: "bad", textContent: errorText(job.error) })] : []));
 }
 
+const isRunning = (job) => ["waiting", "active"].includes(job?.state);
+const cancelButton = (job) =>
+  iconButton(isRunning(job) ? "close" : "trash", t("cancel"), () => act("cancelFile", { id: job.id }));
+
 const jobRow = (job) => fileRow({
   ...job, job, onOpen: () => job.state === "failed" && act("sendFiles"),
-  removeText: t("cancel"), onRemove: () => act("cancelFile", { id: job.id }),
+  bin: cancelButton(job),
 });
 
 function noteRow([id, { text, url, file, done }]) {
   const job = jobs.find((one) => one.id === id);
   if (file) {
-    const running = ["waiting", "active"].includes(job?.state);
     return fileRow({
       name: text, size: file.size, job,
-      onOpen: () => !running && (features.files ? act("getFile", { id }) : useDrive(id)),
-      removeText: t(running ? "cancel" : "removeNote"),
-      onRemove: () => (running ? act("cancelFile", { id }) : removeNote(id)),
+      onOpen: () => !isRunning(job) && (features.files ? act("getFile", { id }) : useDrive(id)),
+      bin: isRunning(job) ? cancelButton(job) : noteBin(id),
     });
   }
   const box = element("input", {
@@ -399,7 +385,7 @@ function noteRow([id, { text, url, file, done }]) {
     },
   });
   field.setAttribute("aria-label", text);
-  const bin = iconButton("trash", t("removeNote"), () => removeNote(id));
+  const bin = noteBin(id);
   const parts = [box, field, bin];
   const address = url || (isSyncable(text.trim()) && text.trim());
   if (address) parts.splice(1, 0, pageButton({ url: address }, text, () => open(address)));
@@ -407,9 +393,6 @@ function noteRow([id, { text, url, file, done }]) {
 }
 
 function renderNotes() {
-  const one = removed.length === 1;
-  $("removed").hidden = !removed.length;
-  $("removed").querySelector("span").textContent = t(one ? "removedOne" : "removedMany", removed.length);
   $("attach").hidden = !features.files;
   const sending = jobs.filter(({ kind }) => kind === "send");
   draw("transfers", sending.map(({ id }) => id), sending.map(jobRow));
@@ -612,7 +595,6 @@ if (!account) {
   };
   $("disconnect").onclick = (event) => pressTwice(event, "disconnect", render, disconnect);
   $("noteList").addEventListener("focusout", () => setTimeout(render));
-  $("undo").onclick = undoRemove;
   $("attach").onclick = () => $("chosen").click();
   $("chosen").onchange = async () => {
     await sendFiles([...$("chosen").files]);

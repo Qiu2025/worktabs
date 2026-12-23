@@ -86,20 +86,6 @@
   "newNote": {
     "message": "Add a note or task"
   },
-  "removedOne": {
-    "message": "Note deleted"
-  },
-  "removedMany": {
-    "message": "$COUNT$ notes deleted",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "undo": {
-    "message": "Undo"
-  },
   "removeNote": {
     "message": "Delete"
   },

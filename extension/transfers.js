@@ -12,7 +12,6 @@ import { dropFile, dropFiles, listFiles } from "./outbox.js";
 export const KEEP_FILES_MS = 7 * 24 * 60 * 60 * 1000;
 const SWEEP_MS = 24 * 60 * 60 * 1000;
 const SHOW_DONE_MS = 10_000;
-const UNDO_MS = 5 * 60 * 1000; // more than the popup gives
 
 // Changes the list of jobs, one change after the other.
 let queue = Promise.resolve();
@@ -82,12 +81,10 @@ export async function resumeTransfers() {
   await start();
 }
 
-// Remembers that nobody needs a file any more. It may still be brought back.
-export async function trashFile(id, unwanted = true) {
+// Remembers that nobody needs a file any more.
+export async function trashFile(id) {
   const { trash = {} } = await chrome.storage.local.get("trash");
-  if (unwanted) trash[id] = Date.now();
-  else delete trash[id];
-  await chrome.storage.local.set({ trash });
+  await chrome.storage.local.set({ trash: { ...trash, [id]: Date.now() } });
 }
 
 // Deletes files that were removed or are too old, and returns the ids of those.
@@ -95,7 +92,7 @@ export async function sweep() {
   const { trash = {}, swept } = await chrome.storage.local.get(["trash", "swept"]);
   if (swept === undefined || !(await mayUse())) return [];
   const now = Date.now();
-  const removed = Object.keys(trash).filter((id) => Math.abs(now - trash[id]) > UNDO_MS);
+  const removed = Object.keys(trash);
   const isDue = Math.abs(now - swept) > SWEEP_MS;
   if (!removed.length && !isDue) return [];
   const old = isDue ? (await listAges(getToken)).filter(({ age }) => age > KEEP_FILES_MS).map(({ id }) => id) : [];

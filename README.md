@@ -29,7 +29,7 @@ simulated version of Chrome sync, but it does not have many users yet.
 - **Notes and tasks:** one list is shared by all your computers.
 - **Files (optional):** send files of any type, up to 1 GB each, to your other
   computers through your own Google Drive. Attach, paste or drop them in Notes.
-  They are deleted after 7 days.
+  They are deleted after 7 days, or as soon as you delete them in Notes.
 - **Loading on demand:** synced tabs load only when you view them.
 - **Private:** your data is encrypted on your computer and synced through your
   own Chrome account. You do not need another account or an access token, and
