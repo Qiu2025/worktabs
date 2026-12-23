@@ -5,6 +5,9 @@
   "appDescription": {
     "message": "Keeps your open tabs in sync across your computers automatically."
   },
+  "language": {
+    "message": "en"
+  },
   "here": {
     "message": "This computer"
   },

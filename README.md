@@ -1,11 +1,9 @@
 # Worktabs
 
-[简体中文](README.zh-CN.md)
-
 Worktabs is an open-source Chrome extension that automatically keeps your open
 tabs in sync across your computers.
 
-![Worktabs in Separate mode, in Mirrored mode, and with notes and tasks](.github/images/popup.en.png)
+![Worktabs in Separate mode, in Mirrored mode, and with notes and tasks](.github/images/popup.png)
 
 **Status:** early development. Worktabs is tested in real browsers with a
 simulated version of Chrome sync, but it does not have many users yet.
