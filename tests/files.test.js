@@ -111,7 +111,7 @@ test("sending survives a broken connection, an old token and a closed popup", as
 test("what goes wrong is said, and can be tried again or left", async () => {
   web.drive.failures.push([403, "storageQuotaExceeded"]);
   await choose(one, ["full.txt", small]);
-  await one.panel.waitForSelector("#transfers .file p:has-text('Your Google Drive is full.')");
+  await one.panel.waitForSelector("#transfers .file p:has-text('Your Google Drive is full')");
   await look("full");
   await one.panel.click("#transfers .file .tab");
   await until(async () => (await files(one)).some(({ text }) => text === "full.txt"), "it was not sent again");

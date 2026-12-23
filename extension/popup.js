@@ -22,7 +22,9 @@ let account, state, update, joining, features;
 let chosen = null; // the computer whose tabs are listed
 const unfolded = new Set(); // the names of the windows there whose tabs are shown
 let explaining = false; // mirroring was pressed, not yet confirmed
-let view = "tabs"; // or "closed", "notes", "search" or "settings"
+// Or "closed", "notes", "search" or "settings". The help page may ask for one.
+let { show: view = "tabs" } = await chrome.storage.session.get("show");
+chrome.storage.session.remove("show");
 let wanted = null; // the mode just chosen, until it is stored
 let wasSame = null;
 let actionError = null;

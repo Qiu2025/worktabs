@@ -27,9 +27,11 @@ simulated version of Chrome sync, but it does not have many users yet.
   and Worktabs offers to restore tabs that Chrome did not reopen after a restart.
   You can close a window to free up memory and restore it later.
 - **Notes and tasks:** one list is shared by all your computers.
-- **Files (optional):** send files of any type, up to 1 GB each, to your other
-  computers through your own Google Drive. Attach, paste or drop them in Notes.
-  They are deleted after 7 days, or as soon as you delete them in Notes.
+- **Files (optional):** a quick way to get a file from one computer to another.
+  Attach, paste or drop it in Notes, and seconds after it is uploaded, you can
+  download it in Worktabs on your other computers. Files can be of any type and up
+  to 1 GB each. They are stored in your own Google Drive and deleted after 7 days,
+  or as soon as you delete them in Notes.
 - **Loading on demand:** synced tabs load only when you view them.
 - **Private:** your data is encrypted on your computer and synced through your
   own Chrome account. You do not need another account or an access token, and
