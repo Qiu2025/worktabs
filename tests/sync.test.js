@@ -111,6 +111,20 @@ test("same tabs: the order follows, both ways, with an unshared tab in between",
   await one.sync();
   await two.sync();
   assert.equal(cloud.writes, writes);
+  // Also what is moved while a sync is running.
+  await two.worker.evaluate(() => {
+    const { queryState } = chrome.idle;
+    chrome.idle.queryState = async (seconds) => {
+      chrome.idle.queryState = queryState;
+      const tabs = await chrome.tabs.query({});
+      await chrome.tabs.move(tabs.find((tab) => decodeURIComponent(tab.url).includes("/page/gamma")).id, { index: 0 });
+      return queryState.call(chrome.idle, seconds);
+    };
+  });
+  await two.sync();
+  assert.equal((await order(two))[0], "gamma");
+  await one.sync();
+  assert.deepEqual(await order(one), await order(two));
 });
 
 test("same tabs: a change arrives without anyone asking", async () => {
