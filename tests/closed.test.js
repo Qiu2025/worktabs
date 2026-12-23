@@ -72,17 +72,33 @@ test("windows lost in a shutdown can be restored with one click, even after anot
 });
 
 test("switching modes keeps all recently closed tabs", async () => {
-  const { closed, mode } = await one.state();
+  const { mode } = await one.state();
   const t = Date.now() - 1_000;
   const many = Object.fromEntries(Array.from({ length: 600 }, (_, i) =>
     [`many-${i}`, { url: `https://example.com/${i}`, title: "", closed: true, t }]));
-  await one.patch("local", "state", { closed: { ...closed, ...many } });
+  // Changes the list as the background saves it, because a sync that is still running
+  // could overwrite a change made from here.
+  const change = async (added, removed) => {
+    await one.worker.evaluate(([add, remove]) => {
+      const { set } = chrome.storage.local;
+      chrome.storage.local.set = (items) => {
+        if (items.state) {
+          chrome.storage.local.set = set;
+          Object.assign(items.state.closed, add);
+          for (const id of remove) delete items.state.closed[id];
+        }
+        return set.call(chrome.storage.local, items);
+      };
+    }, [added, removed]);
+    await one.sync();
+  };
+  await change(many, []);
   for (const value of ["mirrored", mode.value]) {
     assert.equal((await one.ask({ type: "mode", value })).error, undefined);
     const kept = Object.keys((await one.state()).closed).filter((id) => many[id]).length;
     assert.equal(kept, 600);
   }
-  await one.patch("local", "state", { closed });
+  await change({}, Object.keys(many));
 });
 
 test("tabs also count as lost if Chrome keeps running without any windows", async () => {
