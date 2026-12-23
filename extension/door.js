@@ -41,18 +41,18 @@ export const findDoor = (text) => orNull((async () => {
 })());
 
 // Takes the new computer's own record of its request: { id, name, pub, priv, door }.
-export async function makeAsk({ id, name, pub, priv, door }) {
+export async function makeRequest({ id, name, pub, priv, door }) {
   return JSON.stringify({ pub, name: await encrypt(await between(priv, door, door, pub), `ask-${id}`, name) });
 }
 
-export const readAsk = (door, id, text) => orNull((async () => {
+export const readRequest = (door, id, text) => orNull((async () => {
   const { pub, name: sealed } = parse(text);
   const name = await decrypt(await between(door.priv, pub, door.pub, pub), `ask-${id}`, sealed);
   return typeof name === "string" && name.trim() ? { pub, name: name.trim().slice(0, 40) } : null;
 })());
 
-export const makeLet = async (door, { id, pub }, answer) =>
+export const makeReply = async (door, { id, pub }, answer) =>
   encrypt(await between(door.priv, pub, door.pub, pub), `let-${id}`, answer);
 
-export const readLet = ({ id, pub, priv, door }, text) => orNull((async () =>
+export const readReply = ({ id, pub, priv, door }, text) => orNull((async () =>
   Object(await decrypt(await between(priv, door, door, pub), `let-${id}`, text)))());

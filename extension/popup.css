@@ -66,7 +66,7 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 
 #closed { padding-top: 4px; }
 .day { padding: 10px 8px 6px; color: var(--dim); font-size: 12px; font-weight: 600; }
-.nothing { padding: 14px 16px 18px; color: var(--dim); font-size: 13px; text-align: center; }
+.emptyRow { padding: 14px 16px 18px; color: var(--dim); font-size: 13px; text-align: center; }
 
 #add, #find .field { flex: none; margin: 12px 12px 6px; }
 #noteList:empty, #results:empty { padding-bottom: 6px; }
@@ -95,8 +95,8 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 #options { gap: 8px; padding: 14px 16px 16px; overflow-y: auto; scrollbar-width: thin; }
 #options > * { flex: none; }
 #options h2 { color: var(--dim); font-size: 12px; font-weight: 600; }
-#options h2:not(:first-child), #spare, #disconnect { margin-top: 10px; }
-#spare h2 { margin-bottom: 8px; }
+#options h2:not(:first-child), #passphraseSection, #disconnect { margin-top: 10px; }
+#passphraseSection h2 { margin-bottom: 8px; }
 #computerList li { display: flex; gap: 8px; align-items: center; height: 40px; padding: 0 4px 0 12px; }
 #computerList li > .icon { color: var(--dim); }
 #computerList span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -110,7 +110,7 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 #options .field { gap: 8px; padding-right: 4px; }
 #passphrase { font-size: 13px; }
 #options .field span { display: flex; margin-right: 6px; pointer-events: none; }
-#spare p { margin: 5px 12px 0; color: var(--dim); font-size: 12px; }
+#passphraseSection p { margin: 5px 12px 0; color: var(--dim); font-size: 12px; }
 
 .tab.all { color: var(--accent); }
 li:not(.day) + li:has(> .all) { margin-top: 8px; }

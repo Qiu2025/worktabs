@@ -193,8 +193,8 @@ test("a forgotten passphrase can be reset without losing tabs", async () => {
   await two.panel.fill("#name", two.name);
   await two.panel.click("#connect");
   await two.panel.click("#usePassphrase");
-  await two.panel.click("#startOver");
-  await two.panel.click("#startOver");
+  await two.panel.click("#reset");
+  await two.panel.click("#reset");
   await two.panel.waitForSelector("#secret", { state: "hidden" });
   // The other computer sees the reset first and doesn't restore the old data.
   await two.exchange();
@@ -210,7 +210,7 @@ test("a forgotten passphrase can be reset without losing tabs", async () => {
   await one.sync();
   assert.equal((await one.state()).error, "passphrase");
   // It asked to join automatically and kept its name.
-  assert.equal((await two.answer("letIn")).name, one.name);
+  assert.equal((await two.answer("approve")).name, one.name);
   await one.exchange();
   await until(async () => (await one.state()).sent, "joining did not continue");
   await one.sync();
@@ -237,13 +237,13 @@ test("a new version is shown, and the check doesn't identify the user", async ()
   assert.ok(web.askedForVersion.length <= 10); // at most once per connection
 });
 
-for (const way of ["disconnecting", "starting over"]) {
-  test(`a lost computer disconnects itself even after the others were reset by ${way}`, async () => {
+for (const way of ["disconnecting", "resetting"]) {
+  test(`a lost computer disconnects itself even after the others were set up again by ${way}`, async () => {
     const tabs = await two.tabs();
     // It stays offline until all of this is done.
     await one.ask({ type: "forget", computerId: await two.computerId() });
     await one.ask({ type: "disconnect" });
-    if (way === "starting over") await one.ask({ type: "startOver" });
+    if (way === "resetting") await one.ask({ type: "reset" });
     assert.equal(await one.connect(), "");
     const { index } = cloud.items;
     await two.sync();

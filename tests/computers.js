@@ -83,7 +83,7 @@ export class Computer {
         await submit();
       } else {
         await this.exchange();
-        await (this === one ? two : one).answer("letIn");
+        await (this === one ? two : one).answer("approve");
         await this.exchange();
         await page.waitForSelector("#success:not([hidden])");
         await until(async () => (await this.state()).sent, "nothing was sent");

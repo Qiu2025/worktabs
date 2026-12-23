@@ -27,13 +27,13 @@
         <p class="note" data-t="passphraseJoin"></p>
       </div>
       <button id="connect" class="primary"></button>
-      <button id="startOver" type="button" class="secondary" data-icon="trash"><span></span></button>
+      <button id="reset" type="button" class="secondary" data-icon="trash"><span></span></button>
     </form>
 
     <section id="waiting" hidden>
       <output id="code"></output>
       <span class="busy" data-icon="sync"></span>
-      <p data-t="waitingToBeLetIn"></p>
+      <p data-t="waitingNote"></p>
       <button id="usePassphrase" type="button" class="secondary" data-t="usePassphrase"></button>
     </section>
     <button id="cancel" type="button" class="secondary" data-t="cancel" hidden></button>
@@ -50,9 +50,9 @@
       <ol>
         <li><div><p data-t="stepSync"></p><button id="syncSettings" type="button" class="secondary" data-t="syncSettings"></button></div></li>
         <li><div><p data-t="stepInstall"></p><a href="https://github.com/Qiu2025/worktabs" target="_blank" rel="noreferrer">github.com/Qiu2025/worktabs</a></div></li>
-        <li><p data-t="stepLetIn"></p></li>
+        <li><p data-t="stepApprove"></p></li>
       </ol>
-      <p id="apart" data-t="apartNote" hidden></p>
+      <p id="alreadySetUp" data-t="alreadySetUpNote" hidden></p>
     </section>
   </main>
 </body>

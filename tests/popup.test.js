@@ -287,7 +287,7 @@ async function popupWith(values) {
     };
     const send = chrome.runtime.sendMessage.bind(chrome.runtime);
     chrome.runtime.sendMessage = async (message) => {
-      if (!["letIn", "turnAway"].includes(message.type)) return send(message);
+      if (!["approve", "decline"].includes(message.type)) return send(message);
       asked.push(message);
       if (globalThis.broken) return { error: "internal" };
       extra.state.asking = extra.state.asking.filter(({ id }) => id !== message.id);
@@ -322,7 +322,7 @@ test("a computer that wants to connect is shown in every view and can be approve
   await page.locator("#asking .secondary").click();
   await until(async () => !(await codes()).length, "the request is still shown");
   assert.deepEqual(await page.evaluate(() => globalThis.asked), [
-    { type: "letIn", id: "x" }, { type: "letIn", id: "x" }, { type: "turnAway", id: "y" }]);
+    { type: "approve", id: "x" }, { type: "approve", id: "x" }, { type: "decline", id: "y" }]);
   await page.close();
 });
 

@@ -4,7 +4,7 @@ import { addedBox, addedComputer, requestBoxes, spaced } from "./pairing.js";
 import { ask, draw as put, errorText, isArmed, label, matchVersions, prepare, pressTwice, t } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
-let byPassphrase = false; // the user chose to enter the passphrase instead of waiting for approval
+let usingPassphrase = false; // the user chose to enter the passphrase instead of waiting for approval
 let problem = null; // the error from the last action
 let joins = false; // this computer is being connected to others while this page is open
 
@@ -50,8 +50,8 @@ async function draw() {
   const connected = Boolean(account) && !broken;
   // Computers with an older version can't approve requests.
   const canWait = Boolean(index) && Boolean(await findDoor(door));
-  if (!index || connected) byPassphrase = false;
-  const secret = Boolean(index) && (byPassphrase || !canWait || Boolean($("passphrase").value));
+  if (!index || connected) usingPassphrase = false;
+  const secret = Boolean(index) && (usingPassphrase || !canWait || Boolean($("passphrase").value));
   const waiting = Boolean(joining) && !connected && !secret;
 
   // Show the success message once. After that, the page explains how to add another
@@ -68,19 +68,19 @@ async function draw() {
   $("connected").hidden = !connected || success || Boolean(requests.length || added);
   $("title").textContent = success ? added ? t("addedDone", added.name) : t("successTitle")
     : connected ? t("addTitle") : waiting ? t("waitingTitle") : t(index ? "connectTitle" : "setupTitle");
-  $("apart").hidden = Boolean(Object.keys(state?.others || {}).length);
+  $("alreadySetUp").hidden = Boolean(Object.keys(state?.others || {}).length);
   $("pin").hidden = (await chrome.action.getUserSettings()).isOnToolbar;
   $("waiting").hidden = !waiting;
   $("form").hidden = connected || waiting;
-  $("secret").hidden = $("startOver").hidden = !secret;
+  $("secret").hidden = $("reset").hidden = !secret;
   $("passphrase").required = secret;
   // A computer that was connected before sends its request again automatically, so
   // there is nothing to cancel.
-  $("cancel").hidden = connected || !(waiting ? !account : byPassphrase);
+  $("cancel").hidden = connected || !(waiting ? !account : usingPassphrase);
   if (joining) $("code").textContent = spaced(joining.code);
   $("name").value ||= joining?.name || account?.name || "";
 
-  const text = problem || (!connected && !waiting && (index && refused === index ? t("turnedAway")
+  const text = problem || (!connected && !waiting && (index && refused === index ? t("declined")
     : broken && errorText(state.error)));
   $("problem").hidden = !text;
   $("problem").textContent = text || "";
@@ -109,7 +109,7 @@ $("form").onsubmit = async (event) => {
   const passphrase = $("secret").hidden ? null : $("passphrase").value;
   setBusy(true);
   const worked = await attempt(async () => {
-    await (passphrase ? ask("connect", { name, passphrase }) : ask("askIn", { name }));
+    await (passphrase ? ask("connect", { name, passphrase }) : ask("requestToJoin", { name }));
     if (passphrase) joins = true;
     $("passphrase").value = "";
   });
@@ -118,20 +118,20 @@ $("form").onsubmit = async (event) => {
 };
 
 $("usePassphrase").onclick = async () => {
-  byPassphrase = true;
+  usingPassphrase = true;
   await render();
   $("passphrase").focus();
 };
 $("cancel").onclick = () => {
   $("passphrase").value = "";
-  const back = byPassphrase;
-  byPassphrase = false;
-  return attempt(async () => { if (!back) await ask("stopAsking"); });
+  const back = usingPassphrase;
+  usingPassphrase = false;
+  return attempt(async () => { if (!back) await ask("cancelJoining"); });
 };
 $("done").onclick = () => window.close();
 $("syncSettings").onclick = () => chrome.tabs.create({ url: "chrome://settings/syncSetup" });
-askTwice($("startOver"), t("startOver"), t("startOverSure"), async () => {
-  await ask("startOver");
+askTwice($("reset"), t("reset"), t("resetConfirm"), async () => {
+  await ask("reset");
   $("passphrase").value = "";
 });
 

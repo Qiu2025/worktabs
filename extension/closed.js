@@ -3,7 +3,7 @@
 // until they are reopened or expire.
 import { KEEP_CLOSED_MS } from "./shared.js";
 
-const MOST = 2_000;
+const MAX_CLOSED = 2_000;
 
 // Closed tabs with the same time and window were closed together.
 export const windowOf = (session, windowId) => `${session} ${windowId}`;
@@ -23,7 +23,7 @@ export function keepClosed(closed, { before, tabs, session, restarted, now, newI
     url, title, pinned, used, closed: true, t: now, win: windowOf(restarted ? `before ${now}` : session, win),
   }]);
   return {
-    closed: Object.fromEntries([...added, ...kept.sort(([, a], [, b]) => b.t - a.t)].slice(0, MOST)),
+    closed: Object.fromEntries([...added, ...kept.sort(([, a], [, b]) => b.t - a.t)].slice(0, MAX_CLOSED)),
     lost: added.length > 0,
   };
 }

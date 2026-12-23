@@ -16,7 +16,7 @@ export function addedComputer({ admitted, others }) {
   if (admitted && Math.abs(Date.now() - admitted.t) < ADDING_MS) added = admitted;
   if (!added) return null;
   const done = Object.keys(others).some((id) => !added.known.includes(id));
-  if (done && admitted) ask("welcomed").catch(console.warn);
+  if (done && admitted) ask("dismissAdmitted").catch(console.warn);
   return { name: added.name, done };
 }
 
@@ -33,17 +33,17 @@ export function requestBoxes({ asking = [] }, act, render) {
         });
       },
     });
-    return box(t("wantsIn", name),
+    return box(t("joinRequest", name),
       element("strong", { textContent: spaced(code) }),
       element("small", { textContent: t("compareCode") }),
       element("div", { className: "actions" },
-        button("turnAway", "secondary", t("refuse")), button("letIn", "primary", t("accept"))));
+        button("decline", "secondary", t("decline")), button("approve", "primary", t("approve"))));
   });
 }
 
 export const waitingBox = (code, onPassphrase) => box(t("waitingTitle"),
   element("strong", { textContent: spaced(code) }),
-  element("small", { textContent: t("waitingToBeLetIn") }),
+  element("small", { textContent: t("waitingNote") }),
   element("div", { className: "actions" }, element("button", {
     type: "button", className: "secondary", textContent: t("usePassphrase"), onclick: onPassphrase,
   })));
