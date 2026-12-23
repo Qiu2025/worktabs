@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { keepClosed } from "../extension/closed.js";
-import { connectBoth, one, shots, until, useTwoComputers } from "./computers.js";
+import { connectBoth, one, shots, until, useTwoComputers, web } from "./computers.js";
 
 const look = (name) => shots && one.panel.screenshot({ path: join(shots, `${name}.png`) });
 
@@ -119,4 +119,33 @@ test("a window closed to save memory opens again with one press", async () => {
   await one.panel.locator(".windowRow .bare").click();
   await until(async () => (await one.tabs()).length === 6, "it did not come back");
   assert.deepEqual(await one.windows(), windows);
+});
+
+test("a page that was open only for a moment is listed as closed, but not one in a pop-up window", async () => {
+  await one.sync();
+  const listed = async () => (({ closed, shared }) => [...Object.values(closed), ...Object.values(shared)])(await one.state())
+    .filter((entry) => entry.closed).map(({ url }) => decodeURIComponent(url).split("/").at(-1)).sort();
+  const flash = (name, popup) => one.panel.evaluate(async ([url, isPopup]) => {
+    const shown = new Promise((resolve) => {
+      chrome.tabs.onUpdated.addListener(function heard(id, changed) {
+        if (changed.url !== url) return;
+        chrome.tabs.onUpdated.removeListener(heard);
+        setTimeout(resolve, 100, id);
+      });
+    });
+    if (isPopup) await chrome.windows.create({ url, type: "popup" });
+    else await chrome.tabs.create({ url, active: false });
+    await chrome.tabs.remove(await shown);
+  }, [`${web.origin}/page/${name}`, popup]);
+  const before = await listed();
+  await flash("login", true);
+  await flash("moment");
+  await one.sync();
+  assert.deepEqual(await listed(), [...before, "moment"].sort());
+
+  assert.equal((await one.ask({ type: "mode", value: "same" })).error, undefined);
+  await one.sync();
+  await flash("instant");
+  await one.sync();
+  assert.equal((await listed()).filter((name) => name === "instant").length, 1);
 });

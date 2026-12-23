@@ -14,6 +14,8 @@ main, #tabs, #browse, #notes, #options { display: flex; flex-direction: column; 
 
 #lost { display: grid; gap: 8px; padding: 12px 16px; background: var(--soft); }
 
+#alone { display: grid; gap: 14px; justify-items: center; padding: 24px 24px 22px; text-align: center; }
+
 #computers { display: flex; align-items: flex-start; padding: 18px 16px 12px; }
 .computer:not(.icon) { flex: none; display: grid; gap: 10px; justify-items: center; width: 76px; padding: 0; border: 0; background: none; color: var(--dim); font-size: 12px; }
 .screen { position: relative; display: grid; place-items: center; width: 60px; height: 40px; border: 2px solid currentColor; border-radius: 8px; color: var(--dim); font-size: 16px; font-weight: 600; }
@@ -49,7 +51,6 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 .many .computer { gap: 8px; width: 52px; margin-bottom: 8px; }
 .many .screen { width: 42px; height: 30px; font-size: 13px; }
 #others .computer:only-child { margin: 0; }
-#others .missing:only-child { width: 84px; }
 .screen .icon { width: 18px; height: 18px; }
 .missing .screen { border-style: dashed; }
 .bad.computer .screen, .bad.computer:hover .screen { color: var(--bad); }
@@ -75,7 +76,7 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 .nothing { padding: 14px 16px 18px; color: var(--dim); font-size: 13px; text-align: center; }
 
 #add { flex: none; margin: 12px 12px 6px; }
-#noteList { min-height: 60px; }
+#noteList:empty { padding-bottom: 6px; }
 .note { display: flex; align-items: center; padding: 0 0 0 8px; border-radius: 8px; }
 .note:hover, .note:focus-within { background: var(--soft); }
 .note input[type=checkbox] { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }

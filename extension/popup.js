@@ -172,13 +172,8 @@ function renderComputers(same) {
   });
   const screens = [...unreadable, ...readable];
   $("others").classList.toggle("many", screens.length > 2);
-  if (!screens.length) {
-    const screen = element("span", { className: "screen" }, icon("plus"));
-    screens.push(element("button", {
-      type: "button", className: "computer missing", title: t("addComputer"),
-      onclick: () => chrome.runtime.openOptionsPage(),
-    }, screen, element("span", { className: "name", textContent: t("addComputer") })));
-  }
+  $("computers").hidden = !screens.length;
+  $("alone").hidden = screens.length > 0 || $("asking").childElementCount > 0;
   draw("others", [...others().map(([id]) => id), ...state.unreadable], screens);
   $("others").scrollTop = scrollTop;
 }
@@ -432,7 +427,7 @@ if (!account) {
   reveal(false);
   $("main").hidden = $("nav").hidden = false;
   render();
-  $("addComputer").onclick = $("reconnect").onclick = () => chrome.runtime.openOptionsPage();
+  $("addComputer").onclick = $("addFirst").onclick = $("reconnect").onclick = () => chrome.runtime.openOptionsPage();
   for (const type of ["online", "offline"]) addEventListener(type, render);
   $("separate").onclick = () => {
     if (wanted) return;
