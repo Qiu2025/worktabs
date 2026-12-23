@@ -108,6 +108,26 @@ test("uploads survive a broken connection, an expired token and a closed popup",
   await saved(one, "cut.bin", big);
 });
 
+const tend = (computer) => computer.worker.evaluate(() => chrome.alarms.onAlarm.dispatch({ name: "sync" }));
+
+test("the transfer page isn't kept open when there is nothing left to transfer", async () => {
+  const page = () => one.worker.evaluate(async () =>
+    (await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] })).length);
+  assert.equal(await page(), 1);
+  await one.worker.evaluate(() => {
+    const { sendMessage } = chrome.runtime;
+    globalThis.calls = [];
+    chrome.runtime.sendMessage = (message) => {
+      calls.push(message.type);
+      return sendMessage.call(chrome.runtime, message);
+    };
+  });
+  await tend(one);
+  await one.panel.waitForTimeout(500);
+  // Each message would restart the time after which the page closes itself.
+  assert.deepEqual(await one.worker.evaluate(() => calls), []);
+});
+
 test("errors are shown, and the transfer can be retried or cancelled", async () => {
   web.drive.failures.push([403, "storageQuotaExceeded"]);
   await choose(one, ["full.txt", small]);
@@ -134,6 +154,24 @@ test("errors are shown, and the transfer can be retried or cancelled", async () 
   assert.equal((await files(one)).some(({ text }) => text === "never.txt"), false);
 });
 
+test("transfers continue after the list of jobs couldn't be saved", async () => {
+  await one.worker.evaluate(() => {
+    const { set } = chrome.storage.session;
+    chrome.storage.session.set = async (items) => {
+      if (!items.jobs?.some(({ state }) => state === "active")) return set.call(chrome.storage.session, items);
+      chrome.storage.session.set = set;
+      throw new Error("broken");
+    };
+  });
+  await choose(one, ["first.txt", small]);
+  await until(async () => (await jobs(one)).length, "the upload was not queued");
+  await one.panel.waitForTimeout(500);
+  await choose(one, ["second.txt", small]);
+  for (const name of ["first.txt", "second.txt"]) {
+    await until(async () => (await files(one)).some(({ text }) => text === name), `${name} was not sent`);
+  }
+});
+
 test("deleting a file also deletes it from Google Drive right away", async () => {
   const [small] = (await files(one)).filter(({ text }) => text === "small.txt");
   // The button replaces the size instead of having its own space.
@@ -150,8 +188,6 @@ test("deleting a file also deletes it from Google Drive right away", async () =>
   await until(() => !web.drive.files.has(small.file.id), "the file was not deleted");
   assert.equal((await files(one)).some(({ text }) => text === "small.txt"), false);
 });
-
-const tend = (computer) => computer.worker.evaluate(() => chrome.alarms.onAlarm.dispatch({ name: "sync" }));
 
 test("a file is also deleted if it was removed offline or on a computer without Google Drive", async () => {
   await one.sync();

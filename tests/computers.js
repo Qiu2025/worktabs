@@ -54,7 +54,7 @@ export class Computer {
   }
   async popup() {
     await this.panel.goto(`chrome-extension://${this.id}/popup.html`);
-    await this.panel.waitForSelector("#nav:not([hidden])"); // the popup draws after loading
+    await this.panel.waitForSelector("#nav:not([hidden])"); // it renders once its data has loaded
   }
   stop() {
     return this.context.close();

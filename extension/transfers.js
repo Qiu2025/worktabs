@@ -8,27 +8,25 @@
 import { SyncError } from "./errors.js";
 import { listAges, remove } from "./drive.js";
 import { dropFile, dropFiles, listFiles } from "./outbox.js";
+import { oneAtATime } from "./queue.js";
 
 export const KEEP_FILES_MS = 7 * 24 * 60 * 60 * 1000;
 const SWEEP_MS = 24 * 60 * 60 * 1000;
 const SHOW_DONE_MS = 10_000;
 
-// Updates the list of jobs, one change at a time.
-let queue = Promise.resolve();
-function withJobs(change) {
-  const result = queue.then(async () => {
-    let { jobs } = await chrome.storage.session.get("jobs");
-    const before = JSON.stringify(jobs);
-    // After a browser start, begin with the files that weren't uploaded yet.
-    jobs ??= (await listFiles()).map(({ id, name, blob, at }) =>
-      ({ id, kind: "send", name, size: blob.size, state: "waiting", done: 0, t: at }));
-    const value = await change(jobs);
-    if (JSON.stringify(jobs) !== before) await chrome.storage.session.set({ jobs });
-    return value;
-  });
-  queue = result.catch(() => {});
-  return result;
-}
+const inTurn = oneAtATime();
+
+// Updates the list of jobs.
+const withJobs = (change) => inTurn(async () => {
+  let { jobs } = await chrome.storage.session.get("jobs");
+  const before = JSON.stringify(jobs);
+  // After a browser start, begin with the files that weren't uploaded yet.
+  jobs ??= (await listFiles()).map(({ id, name, blob, at }) =>
+    ({ id, kind: "send", name, size: blob.size, state: "waiting", done: 0, t: at }));
+  const value = await change(jobs);
+  if (JSON.stringify(jobs) !== before) await chrome.storage.session.set({ jobs });
+  return value;
+});
 
 const change = (id, values) => withJobs((jobs) => {
   const job = jobs.find((one) => one.id === id);
@@ -56,13 +54,14 @@ const isWorking = async () =>
 
 let starting = Promise.resolve();
 const start = () => (starting = starting.then(async () => {
-  if (await isWorking()) return chrome.runtime.sendMessage({ type: "work" });
-  // The page that was running these jobs is gone, so start them again.
+  const working = await isWorking();
   const left = await withJobs((jobs) => {
-    for (const job of jobs) if (job.state === "active") job.state = "waiting";
+    // If the page that was running these jobs is gone, start them again.
+    if (!working) for (const job of jobs) if (job.state === "active") job.state = "waiting";
     return jobs.some((job) => job.state === "waiting");
   });
   if (!left) return;
+  if (working) return chrome.runtime.sendMessage({ type: "work" });
   await chrome.offscreen.createDocument({
     url: "transfer.html", reasons: ["BLOBS"], justification: "Encrypts and transfers files chosen by the user.",
   });

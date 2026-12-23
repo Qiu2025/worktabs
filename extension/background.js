@@ -8,6 +8,7 @@ import { editNote, mergeNotes } from "./notes.js";
 import { arrange, movedWindows, moves, sorted } from "./order.js";
 import { spacing, spend } from "./pace.js";
 import { generate, isGenerated } from "./passphrase.js";
+import { oneAtATime } from "./queue.js";
 import {
   change, close, fixTimes, KEEP_CLOSED_MS, merge, observe, plan, relink, relinkByPosition, remember, windowNamed,
 } from "./shared.js";
@@ -68,20 +69,17 @@ const freshState = () => ({
   budget: null, // write budget; see pace.js
 });
 
-// Runs everything that touches `state` one at a time.
-let queue = Promise.resolve();
-function withState(work) {
-  const result = queue.then(async () => {
-    const stored = await chrome.storage.local.get(["account", "state"]);
-    if (!stored.account) return null;
-    const state = { ...freshState(), ...stored.state };
-    const value = await work(state, stored.account);
-    await chrome.storage.local.set({ state });
-    return value;
-  });
-  queue = result.catch(() => {});
-  return result;
-}
+// Everything that changes `account` or `state` goes through this.
+const inTurn = oneAtATime();
+
+const withState = (work) => inTurn(async () => {
+  const stored = await chrome.storage.local.get(["account", "state"]);
+  if (!stored.account) return null;
+  const state = { ...freshState(), ...stored.state };
+  const value = await work(state, stored.account);
+  await chrome.storage.local.set({ state });
+  return value;
+});
 
 // Tab ids are only valid until the browser restarts, which also clears session
 // storage.
@@ -684,14 +682,8 @@ function syncSoon(delay = EVENT_DELAY_MS) {
 
 // ---- Joining other computers ----
 
-// These also run one at a time. Code here may wait for `queue`, but code in `queue`
-// must never wait for this.
-let joins = Promise.resolve();
-function whileJoining(work) {
-  const result = joins.then(work);
-  joins = result.catch(() => {});
-  return result;
-}
+// Tasks in here may wait for `inTurn`, but tasks in `inTurn` must never wait for this.
+const whileJoining = oneAtATime();
 
 const writeRequest = async (joining) => cloud.writeMessage(`request-${joining.id}`, await makeRequest(joining));
 
@@ -764,7 +756,7 @@ async function connectWith({ key, index, name, passphrase }) {
   if (!computerId || notices[computerId]) computerId = crypto.randomUUID();
   // Its old file may be encrypted with a different key.
   await cloud.remove(computerId);
-  queue = queue.then(async () => {
+  await inTurn(async () => {
     const { state } = await chrome.storage.local.get("state");
     await chrome.storage.local.set({
       account: { key, name, index, computerId, ...(isGenerated(passphrase) && { passphrase }) },
@@ -773,7 +765,6 @@ async function connectWith({ key, index, name, passphrase }) {
       },
     });
   });
-  await queue;
   await chrome.storage.local.remove("declinedBy");
   await cancelJoining();
 }
@@ -902,8 +893,7 @@ async function forgetAccount() {
   await whileJoining(async () => {
     await cancelJoining();
     await forgetTransfers();
-    queue = queue.then(() => chrome.storage.local.clear());
-    await queue;
+    await inTurn(() => chrome.storage.local.clear());
   });
   await loadWaiting(); // tabs that arrived in the meantime
   await showBadge();
@@ -969,11 +959,10 @@ const requests = {
   dismissApproved: () => withState((state) => { state.approved = null; }),
 
   async rename({ name }) {
-    queue = queue.then(async () => {
+    await inTurn(async () => {
       const { account } = await chrome.storage.local.get("account");
       if (account) await chrome.storage.local.set({ account: { ...account, name } });
     });
-    await queue;
     await sync(true);
   },
 
