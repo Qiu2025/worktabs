@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_appName__",
   "description": "__MSG_appDescription__",
-  "version": "0.9.4",
+  "version": "0.10.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsGJNmhI6nKJ6WiqZZCXpBV/UfIBhQutIsh+r4H3/bwHL6DrpgfQSQeoxxqM6qoeJYfteEJMeADvFOslhzZecrt/Phvwu+OBA6nkP+2SBqoP+zvGjlAViC5UfiC/c3miw6rA8SjE2kk8UsxanzxSzyKNOUXA+l4Ue3PWzhl8vcebC2COPwoXEghepTZ569RtEoEB2NcLs00KF3j713njFZWlPe2sM06Tb/lT/0KerWghms5EHl6e1YaHWMqF60fvzM1uOEAKTFkUV/GTfOETML3xsSLguVrzqFbuGqHBdnVYcbssc8o+pfNkLOAoeWT18QkAxfyvM+bu0en+RVURdUwIDAQAB",
   "default_locale": "en",
   "minimum_chrome_version": "123",
