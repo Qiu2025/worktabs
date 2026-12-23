@@ -8,4 +8,6 @@ summary::after { flex: none; width: 8px; height: 8px; margin: -4px 4px 0 auto; b
 [open] summary::after { margin-top: 4px; transform: rotate(225deg); }
 summary:hover { color: var(--accent); }
 details p { padding: 0 32px 18px 4px; color: var(--dim); }
+details p button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; }
+details p button:hover { text-decoration: underline; }
 main > .bare { margin-top: 24px; color: var(--accent); text-decoration: none; }

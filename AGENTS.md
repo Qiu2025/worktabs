@@ -65,6 +65,9 @@ by text.
 - Write in the plain, professional style of established software, in every
   language: common product terms, complete sentences in explanations, and no
   figurative or clever phrasing. Short must not make it sound odd.
+- Text in the interface does not end with a full stop. Sentences before the last
+  one keep theirs.
+- Where the help names a place in the interface, the name is a link that goes there.
 - Show only what is of use right now. An empty section, a second way to do the
   same, or a status nobody acts on goes.
 - Before adding a control, look for one that can be removed or can do both. A new

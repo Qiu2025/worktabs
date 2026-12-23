@@ -370,7 +370,26 @@ test("the help has an answer to every question, and works by keyboard", async ()
   await second.locator("summary").focus();
   await page.keyboard.press("Enter");
   assert.ok(await second.locator("p").isVisible());
-  if (shots) await page.screenshot({ path: join(shots, "help.png"), fullPage: true });
+  assert.ok(texts.every((text) => !/[{}]/.test(text)));
+  // The names of places in it lead there, in the popup or else in a tab.
+  const go = (name) => page.locator("details p").getByRole("button", { name, exact: true, includeHidden: true }).first()
+    .evaluate((link) => { link.closest("details").open = true; link.click(); });
+  const popups = () => page.evaluate(async () =>
+    (await chrome.runtime.getContexts({ contextTypes: ["POPUP"] })).length);
+  await page.bringToFront();
+  await go("Closed");
+  await until(popups, "the popup did not open");
+  await until(async () => !(await page.evaluate(() => chrome.storage.session.get("show"))).show, "it was not told where to go");
+  await page.evaluate(() => { chrome.action.openPopup = () => Promise.reject(new Error("too old")); });
+  for (const [name, id] of [["Closed", "closed"], ["Settings", "options"], ["Mirrored", "tabs"]]) {
+    const [opened] = await Promise.all([one.context.waitForEvent("page"), go(name)]);
+    await opened.waitForSelector(`#${id}:not([hidden])`);
+    await opened.close();
+  }
+  if (shots) {
+    await page.locator("details").evaluateAll((all) => all.forEach((one) => { one.open = true; }));
+    await page.screenshot({ path: join(shots, "help.png"), fullPage: true });
+  }
   await page.close();
 });
 

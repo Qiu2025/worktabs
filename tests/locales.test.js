@@ -21,6 +21,11 @@ test("every text exists in every language, and every one is used", () => {
     assert.deepEqual(Object.keys(messages).sort(), [...used].sort(), name);
     for (const [key, { message }] of Object.entries(messages)) {
       assert.ok(message, `${name}: ${key}`);
+      assert.doesNotMatch(message, /[.。]$/, `${name}: ${key} ends with a full stop`);
+      // The help page makes links of these.
+      for (const [, link] of message.matchAll(/\{(\w+)\}/g)) {
+        assert.ok(key.startsWith("answer") && messages[link] && new RegExp(`\\b${link}: `).test(read("help.js")), `${key}: ${link}`);
+      }
       assert.deepEqual(message.match(/\$\d/g), locales.en[key].message.match(/\$\d/g), key);
     }
   }
