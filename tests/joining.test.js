@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { deriveKey, makeProof, newPair, newSalt } from "../extension/crypto.js";
-import { findDoor, makeRequest, openDoor } from "../extension/door.js";
+import { findJoinKey, makeRequest, openJoinKey } from "../extension/approval.js";
 import { isGenerated } from "../extension/passphrase.js";
 import { cloud, one, shots, two, until, useTwoComputers } from "./computers.js";
 
 useTwoComputers();
 
-const letters = () => Object.keys(cloud.items).filter((name) => /^(ask|let)-/.test(name));
+const messages = () => Object.keys(cloud.items).filter((name) => /^(request|reply)-/.test(name));
 const joining = (computer) => computer.panel.evaluate(async () => (await chrome.storage.local.get("joining")).joining);
 const others = async (computer) => Object.values((await computer.state()).others).map(({ name }) => name);
 const seen = (id) => two.panel.waitForSelector(`#${id}:not([hidden])`);
@@ -19,7 +19,7 @@ async function requested() {
   await seen("waiting");
   await until(() => two.panel.evaluate(async () => {
     const { joining } = await chrome.storage.local.get("joining");
-    return `ask-${joining.id}` in await chrome.storage.sync.get(null);
+    return `request-${joining.id}` in await chrome.storage.sync.get(null);
   }), "the request was not written");
   await two.exchange();
 }
@@ -104,18 +104,18 @@ test("another computer is approved with one click and connects by itself", async
   await shoot(two, "waiting");
   await assertSecret();
   await one.sync();
-  const { asking } = await one.state();
-  assert.deepEqual(asking.map((ask) => [ask.id, ask.name, ask.code]), [[id, "Laptop", code]]);
+  const { joinRequests } = await one.state();
+  assert.deepEqual(joinRequests.map((ask) => [ask.id, ask.name, ask.code]), [[id, "Laptop", code]]);
   assert.equal(await one.badge(), "1");
 
   await one.popup();
-  assert.equal((await one.panel.textContent("#asking strong")).replace(/\s/g, ""), code);
+  assert.equal((await one.panel.textContent("#joinRequests strong")).replace(/\s/g, ""), code);
   await shoot(one, "asked");
-  await one.panel.click("#asking .primary");
-  await one.panel.waitForSelector("#asking .added");
+  await one.panel.click("#joinRequests .primary");
+  await one.panel.waitForSelector("#joinRequests .added");
   await until(async () => await one.badge() === "", "the badge was not cleared");
   await one.exchange();
-  assert.deepEqual((await one.state()).asking, []);
+  assert.deepEqual((await one.state()).joinRequests, []);
   await assertSecret();
   await two.exchange(); // without any user action
   await seen("success");
@@ -125,12 +125,12 @@ test("another computer is approved with one click and connects by itself", async
   await two.sync();
   await one.sync();
   assert.deepEqual([await others(one), await others(two)], [["Laptop"], ["Desktop"]]);
-  assert.deepEqual(letters(), []);
+  assert.deepEqual(messages(), []);
   // Both computers show that it worked.
-  await one.panel.waitForSelector("#asking .added.done");
-  assert.equal(await one.panel.textContent("#asking"), "“Laptop” is connected");
+  await one.panel.waitForSelector("#joinRequests .added.done");
+  assert.equal(await one.panel.textContent("#joinRequests"), "“Laptop” is connected");
   await shoot(one, "added");
-  await until(async () => !(await one.state()).admitted, "the confirmation was not cleared");
+  await until(async () => !(await one.state()).approved, "the confirmation was not cleared");
   await shoot(two, "success");
   assert.equal(await two.panel.textContent("#title"), "This computer is connected");
   await two.openSetup();
@@ -144,11 +144,11 @@ test("another computer can be added from the page that opened after installation
   await one.panel.waitForSelector("#connected:not([hidden])");
   await requestToJoin();
   await one.sync();
-  await one.panel.waitForSelector("#asking strong");
+  await one.panel.waitForSelector("#joinRequests strong");
   assert.equal(await one.panel.isVisible("#connected"), false);
   await shoot(one, "request");
-  await one.panel.click("#asking .primary");
-  await one.panel.waitForSelector("#asking .busy");
+  await one.panel.click("#joinRequests .primary");
+  await one.panel.waitForSelector("#joinRequests .busy");
   await shoot(one, "adding");
   await one.exchange();
   await two.exchange();
@@ -170,25 +170,25 @@ test("a declined computer says so, and can ask again or stop", async () => {
   await two.ask({ type: "disconnect" });
   await requestToJoin();
   await one.answer("decline");
-  assert.deepEqual((await one.state()).asking, []);
+  assert.deepEqual((await one.state()).joinRequests, []);
   await two.exchange();
   await seen("problem");
   assert.match(await two.panel.textContent("#problem"), /declined/);
   await shoot(two, "turned-away");
   assert.equal(await two.account(), undefined);
   await two.sync();
-  assert.deepEqual(letters(), []);
+  assert.deepEqual(messages(), []);
 
   await two.panel.click("#connect");
   await requested();
   assert.equal(await two.panel.isVisible("#problem"), false);
   await one.sync();
-  assert.equal((await one.state()).asking.length, 1);
+  assert.equal((await one.state()).joinRequests.length, 1);
   await two.panel.click("#cancel");
   await seen("form");
   await two.exchange();
   await one.sync();
-  assert.deepEqual([letters(), (await one.state()).asking], [[], []]);
+  assert.deepEqual([messages(), (await one.state()).joinRequests], [[], []]);
 });
 
 test("the approval may arrive after the browser was closed", async () => {
@@ -221,52 +221,52 @@ test("the passphrase works when no other computer is available", async () => {
   await two.panel.press("#passphrase", "Enter");
   await seen("success");
   await two.sync();
-  assert.deepEqual(letters(), []);
+  assert.deepEqual(messages(), []);
 });
 
 test("invalid requests do no harm and are cleaned up", async () => {
   await two.ask({ type: "disconnect" });
   await requestToJoin();
   const { id } = await joining(two);
-  const { door } = cloud.items;
+  const { joinKey } = cloud.items;
   const strange = ["7", "null", "{}", '{"pub":"AAAA","name":"AAAA"}'].map((text) => [crypto.randomUUID(), text]);
   for (const [other, text] of strange) {
-    Object.assign(cloud.items, { [`ask-${other}`]: text, [`let-${other}`]: text });
-    delete cloud.items[`let-${strange[1][0]}`];
+    Object.assign(cloud.items, { [`request-${other}`]: text, [`reply-${other}`]: text });
+    delete cloud.items[`reply-${strange[1][0]}`];
   }
-  Object.assign(cloud.items, { [`let-${id}`]: "AAAA", "ask-constructor": "{}", "let-": 7 });
+  Object.assign(cloud.items, { [`reply-${id}`]: "AAAA", "request-constructor": "{}", "reply-": 7 });
   await one.sync();
   await two.sync();
-  assert.equal(cloud.items[`let-${id}`], undefined);
+  assert.equal(cloud.items[`reply-${id}`], undefined);
   await one.sync();
-  let { asking, error } = await one.state();
-  assert.deepEqual([asking.map((ask) => ask.id), error], [[id], null]);
+  let { joinRequests, error } = await one.state();
+  assert.deepEqual([joinRequests.map((ask) => ask.id), error], [[id], null]);
 
   // Far more requests than anyone would send.
-  const pub = await findDoor(door);
+  const pub = await findJoinKey(joinKey);
   for (let i = 0; i < 7; i++) {
-    const asker = { id: crypto.randomUUID(), name: `Computer ${i}`, door: pub, ...await newPair() };
-    cloud.items[`ask-${asker.id}`] = await makeRequest(asker);
+    const asker = { id: crypto.randomUUID(), name: `Computer ${i}`, joinKey: pub, ...await newPair() };
+    cloud.items[`request-${asker.id}`] = await makeRequest(asker);
   }
   await one.sync();
-  assert.equal((await one.state()).asking.length, 5);
+  assert.equal((await one.state()).joinRequests.length, 5);
 
   // A day later they are all removed, but a computer that is still waiting asks
   // again.
   await until(async () => {
-    const { letters: known } = await one.state();
-    await one.patch("local", "state", { letters: Object.fromEntries(Object.keys(known).map((name) => [name, 1])) });
+    const { firstSeen: known } = await one.state();
+    await one.patch("local", "state", { firstSeen: Object.fromEntries(Object.keys(known).map((name) => [name, 1])) });
     await one.sync();
-    return letters().length === 2; // a sync that was already running may undo the change
+    return messages().length === 2; // a sync that was already running may undo the change
   }, "old requests were not removed");
-  assert.deepEqual(letters(), ["ask-constructor", "let-"]);
-  for (const name of letters()) delete cloud.items[name];
+  assert.deepEqual(messages(), ["request-constructor", "reply-"]);
+  for (const name of messages()) delete cloud.items[name];
   await two.sync();
 
-  // The door is recreated, and the request is sent again for the new one.
-  cloud.items.door = '{"pub":"AAAA"}';
+  // The join key is recreated, and the request is sent again for the new one.
+  cloud.items.joinKey = '{"pub":"AAAA"}';
   await one.sync();
-  assert.ok(await openDoor((await one.account()).key, cloud.items.door));
+  assert.ok(await openJoinKey((await one.account()).key, cloud.items.joinKey));
   await two.sync();
   assert.equal((await one.answer("approve")).name, "Laptop");
   await two.exchange();
@@ -291,8 +291,8 @@ test("if two computers are set up separately, one asks to join and loses nothing
   await one.answer("decline");
   await two.sync();
   await two.sync();
-  await seen("form"); // it doesn't keep asking
-  assert.deepEqual([await two.panel.inputValue("#name"), letters()], ["Laptop", []]);
+  await seen("form"); // it doesn't keep joinRequests
+  assert.deepEqual([await two.panel.inputValue("#name"), messages()], ["Laptop", []]);
   await two.panel.click("#connect");
   await requested();
   await one.answer("approve");

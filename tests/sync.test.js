@@ -47,7 +47,7 @@ test("the most recently used tab on the other computer comes first", async () =>
 test("Chrome sync contains no readable addresses, titles or names", () => {
   const names = Object.keys(cloud.items);
   assert.equal(names.filter((name) => /^pc-[0-9a-f-]{36}-0$/.test(name)).length, 2);
-  assert.ok(names.every((name) => ["index", "door"].includes(name) || name.startsWith("pc-")));
+  assert.ok(names.every((name) => ["index", "joinKey"].includes(name) || name.startsWith("pc-")));
   assert.doesNotMatch(JSON.stringify(cloud.items), /page|alpha|127\.0|Desktop|Laptop|correct horse/i);
 });
 
@@ -69,7 +69,7 @@ test("mirrored: both computers get all tabs, which load only when viewed", async
     await one.panel.screenshot({ path: join(shots, "explain.png") });
   }
   await one.panel.click("#mirrorYes");
-  await until(async () => (await one.state()).mode.value === "same", "mode did not change");
+  await until(async () => (await one.state()).mode.value === "mirrored", "mode did not change");
   await one.sync();
   await two.sync();
   await one.sync();
@@ -89,7 +89,7 @@ test("mirrored: closing, opening and navigating are synced", async () => {
   await two.sync();
   assert.deepEqual(await two.tabs(), ["alpha-next", "beta", "gamma"]);
   assert.deepEqual(await one.tabs(), ["alpha-next", "beta", "gamma"]);
-  await two.shot("same");
+  await two.shot("mirrored");
 });
 
 const order = (computer) => computer.panel.evaluate(async () =>

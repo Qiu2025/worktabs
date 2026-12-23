@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { connectBoth, one, two, until, useTwoComputers, web } from "./computers.js";
 
-useTwoComputers(() => connectBoth("same", "alpha", "beta", "gamma", "work"));
+useTwoComputers(() => connectBoth("mirrored", "alpha", "beta", "gamma", "work"));
 
 const order = (computer) => computer.panel.evaluate(async () =>
   (await chrome.tabs.query({})).map((tab) =>

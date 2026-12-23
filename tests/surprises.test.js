@@ -5,7 +5,7 @@ import { cpSync } from "node:fs";
 import { test } from "node:test";
 import { cloud, Computer, connectBoth, one, two, until, useTwoComputers, web } from "./computers.js";
 
-useTwoComputers(() => connectBoth("same", "alpha", "beta", "form", "work"));
+useTwoComputers(() => connectBoth("mirrored", "alpha", "beta", "form", "work"));
 
 const both = async (...order) => { for (const computer of order) await computer.sync(); };
 

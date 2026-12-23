@@ -48,8 +48,8 @@ test("windows lost in a shutdown can be restored with one click, even after anot
     if (!wait) continue; // closed again before it could sync
     await until(async () => {
       await one.sync();
-      const { closed, reopen } = await one.state();
-      return !reopen && Object.keys(closed).length === 6;
+      const { closed, reopenWaiting } = await one.state();
+      return !reopenWaiting && Object.keys(closed).length === 6;
     }, "the tabs were not kept");
     assert.deepEqual(await one.tabs(), []);
   }
@@ -101,7 +101,7 @@ test("tabs also count as lost if Chrome keeps running without any windows", asyn
   // Closing the only tab doesn't count.
   await one.onTab("mail", "close");
   await one.sync();
-  assert.equal((await one.state()).lost, null);
+  assert.equal((await one.state()).lostAt, null);
   await one.open("mail");
   await one.sync();
 });
@@ -172,7 +172,7 @@ test("a briefly opened page is listed as closed, but not one from a pop-up windo
   await one.sync();
   assert.deepEqual(await listed(), [...before, "moment"].sort());
 
-  assert.equal((await one.ask({ type: "mode", value: "same" })).error, undefined);
+  assert.equal((await one.ask({ type: "mode", value: "mirrored" })).error, undefined);
   await one.sync();
   await flash("instant");
   await one.sync();

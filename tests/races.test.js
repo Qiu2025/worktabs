@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { connectBoth, one, two, until, useTwoComputers, web } from "./computers.js";
 
-useTwoComputers(() => connectBoth("same", "alpha", "beta"));
+useTwoComputers(() => connectBoth("mirrored", "alpha", "beta"));
 
 const count = async (computer, name) => (await computer.tabs()).filter((tab) => tab === name).length;
 

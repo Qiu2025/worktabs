@@ -46,7 +46,7 @@ test("separate: the other computer's tabs are listed by window, and a window ope
 test("mirrored: windows match, and nothing opens twice", async () => {
   await two.onTab("lecture", "close");
   await two.open("own"); // in the focused window
-  await one.ask({ type: "mode", value: "same" });
+  await one.ask({ type: "mode", value: "mirrored" });
   await both(two, one, two);
   const windows = await one.windows();
   assert.deepEqual(await two.windows(), windows);

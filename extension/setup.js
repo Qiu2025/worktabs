@@ -1,4 +1,4 @@
-import { findDoor } from "./door.js";
+import { findJoinKey } from "./approval.js";
 import { icon } from "./icons.js";
 import { addedBox, addedComputer, requestBoxes, spaced } from "./pairing.js";
 import { ask, draw as put, errorText, isArmed, label, matchVersions, prepare, pressTwice, t } from "./ui.js";
@@ -42,14 +42,14 @@ async function attempt(act) {
 const act = (type, values) => attempt(() => ask(type, values));
 
 async function draw() {
-  const { account, joining, refused, state } =
-    await chrome.storage.local.get(["account", "joining", "refused", "state"]);
-  const { index, door } = await chrome.storage.sync.get(["index", "door"]);
+  const { account, joining, declinedBy, state } =
+    await chrome.storage.local.get(["account", "joining", "declinedBy", "state"]);
+  const { index, joinKey } = await chrome.storage.sync.get(["index", "joinKey"]);
   // The other computers use a key that this one doesn't have.
   const broken = Boolean(account) && state?.error === "passphrase";
   const connected = Boolean(account) && !broken;
   // Computers with an older version can't approve requests.
-  const canWait = Boolean(index) && Boolean(await findDoor(door));
+  const canWait = Boolean(index) && Boolean(await findJoinKey(joinKey));
   if (!index || connected) usingPassphrase = false;
   const secret = Boolean(index) && (usingPassphrase || !canWait || Boolean($("passphrase").value));
   const waiting = Boolean(joining) && !connected && !secret;
@@ -61,9 +61,9 @@ async function draw() {
   const requests = connected ? requestBoxes(state, act, render) : [];
   const added = connected && !joins ? addedComputer(state) : null;
   const success = connected && !requests.length && (joins || added?.done);
-  put("asking", (state?.asking || []).map(({ id }) => id),
+  put("joinRequests", (state?.joinRequests || []).map(({ id }) => id),
     added && !added.done ? [...requests, addedBox(added)] : requests);
-  $("asking").hidden = !$("asking").childElementCount;
+  $("joinRequests").hidden = !$("joinRequests").childElementCount;
   $("success").hidden = !success;
   $("connected").hidden = !connected || success || Boolean(requests.length || added);
   $("title").textContent = success ? added ? t("addedDone", added.name) : t("successTitle")
@@ -80,7 +80,7 @@ async function draw() {
   if (joining) $("code").textContent = spaced(joining.code);
   $("name").value ||= joining?.name || account?.name || "";
 
-  const text = problem || (!connected && !waiting && (index && refused === index ? t("declined")
+  const text = problem || (!connected && !waiting && (index && declinedBy === index ? t("declined")
     : broken && errorText(state.error)));
   $("problem").hidden = !text;
   $("problem").textContent = text || "";

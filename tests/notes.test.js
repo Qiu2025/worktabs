@@ -61,7 +61,7 @@ test("a note from the far future is ignored, and a local one can still be edited
   const one = {};
   editNote(one, "a", { text: "milk" }, now);
   const last = { text: "x", done: false, at: 1, t: 1.7e308 };
-  mergeNotes(one, [{ a: last, b: { ...last, t: 8.64e15 }, c: { gone: true, t: -1 } }], now, isSyncable);
+  mergeNotes(one, [{ a: last, b: { ...last, t: 8.64e15 }, c: { deleted: true, t: -1 } }], now, isSyncable);
   assert.deepEqual(texts(one), ["milk"]);
   // A note can't be newer than its last change.
   mergeNotes(one, [{ d: { ...last, at: 1.7e308, t: now } }], now, isSyncable);

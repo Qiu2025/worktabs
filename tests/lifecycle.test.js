@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { connectBoth, extension, one, two, until, useTwoComputers, web } from "./computers.js";
 
-useTwoComputers(() => connectBoth("same", "alpha", "beta", "gamma"));
+useTwoComputers(() => connectBoth("mirrored", "alpha", "beta", "gamma"));
 
 for (const restore of [false, true]) {
   test(`mirrored: quitting closes nothing elsewhere (restored by the browser: ${restore})`, async () => {

@@ -1,7 +1,7 @@
 import { keepClosed, windowOf } from "./closed.js";
 import * as cloud from "./cloud.js";
 import { checkProof, decrypt, deriveKey, encrypt, makeProof, newPair, newSalt, padding } from "./crypto.js";
-import { codeOf, findDoor, makeDoor, makeReply, makeRequest, openDoor, readReply, readRequest } from "./door.js";
+import { codeOf, findJoinKey, makeJoinKey, makeReply, makeRequest, openJoinKey, readReply, readRequest } from "./approval.js";
 import { SyncError } from "./errors.js";
 import { compose, fillIn, parse } from "./files.js";
 import { editNote, mergeNotes } from "./notes.js";
@@ -32,21 +32,21 @@ const REQUEST_EXPIRY_MS = 24 * 60 * 60 * 1000; // join requests expire after thi
 const MAX_REQUESTS = 5;
 
 // Kept in chrome.storage.local:
-//   account  { key, index, computerId, name, passphrase }; the passphrase is only
-//            stored if it was generated here
-//   state    see below
-//   joining  set while this computer waits for approval: { id, name, code, at } and
-//            the keys for the request; see door.js
-//   refused  the index of the computers that declined the request, until it is
-//            sent again
+//   account     { key, index, computerId, name, passphrase }; the passphrase is only
+//               stored if it was generated here
+//   state       see below
+//   joining     set while this computer waits for approval: { id, name, code, at }
+//               and the keys for the request; see approval.js
+//   declinedBy  the index of the computers that declined the request, until it
+//               is sent again
 const freshState = () => ({
-  mode: { value: "separate", t: 0 }, // "separate" or "same"; the latest choice wins
+  mode: { value: "separate", t: 0 }, // "separate" or "mirrored"; the latest choice wins
   joined: false, // whether this computer's tabs have been added to the shared set
   shared: {},
   order: { ids: [], t: 0 }, // order of the shared tabs
-  unsorted: null, // the local tabs, if they couldn't be put in that order yet
+  unfinishedOrder: null, // the local tabs, if they couldn't be put in that order yet
   closed: {}, // tabs closed here or in earlier shared sets, for reopening
-  lost: null, // when the tabs that didn't come back after a restart were marked closed
+  lostAt: null, // when the tabs that didn't come back after a restart were marked closed
   notes: {},
   links: {},
   windows: {}, // maps local window ids to shared names; see shared.js
@@ -55,16 +55,16 @@ const freshState = () => ({
   tabs: [], // open on this computer
   waiting: [], // the open tabs that haven't been loaded yet
   windowless: false, // all windows were closed, but Chrome kept running
-  reopen: false, // the waiting tabs may have been closed along with the extension
+  reopenWaiting: false, // the waiting tabs may have been closed along with the extension
   others: {}, // last known data of the other computers, by computer id
   unreadable: [], // ids of computers whose data can't be read
-  tombs: {}, // which closed tabs the others still need to be told about; see files.js
+  tombstones: {}, // which closed tabs the others still need to be told about; see files.js
   restored: null, // ids of the tabs that were open right after the browser started
   loading: {}, // by tab id: { url, since }
   sent: null, // what this computer last uploaded; see files.js. `rev` is the file's revision
-  admitted: null, // the last computer approved, until shown to the user: { name, known, t }
-  asking: [], // pending join requests: { id, name, code } and their keys
-  letters: {}, // when each ask- and let- item was first seen here, by name
+  approved: null, // the last computer approved, until shown to the user: { name, known, t }
+  joinRequests: [], // pending join requests: { id, name, code } and their keys
+  firstSeen: {}, // when each request- and reply- item was first seen here, by name
   error: null,
   budget: null, // write budget; see pace.js
 });
@@ -132,7 +132,7 @@ async function reconcile(state) {
     state.links = {};
     state.windows = {};
     state.session = session.id;
-    state.reopen = true;
+    state.reopenWaiting = true;
     state.restored = null;
   }
 
@@ -152,7 +152,7 @@ async function reconcile(state) {
 
   const wait = session.readyAt - now;
   if (wait > 0 && wait <= START_DELAY_MS) {
-    if (state.mode.value === "same") relink({ ...state, tabs });
+    if (state.mode.value === "mirrored") relink({ ...state, tabs });
     syncSoon(Math.min(wait, RELINK_MS));
     return false;
   }
@@ -167,9 +167,9 @@ async function reconcile(state) {
   const left = noteFiles(state);
   for (const id of files) if (!left.includes(id)) await trashFile(id);
 
-  const restarted = state.reopen;
-  if (state.reopen) {
-    state.reopen = false;
+  const restarted = state.reopenWaiting;
+  if (state.reopenWaiting) {
+    state.reopenWaiting = false;
     await reloadBrokenTabs(tabs);
     // Updating or disabling an extension closes its pages, so reopen them. After a
     // browser start, leave it to the browser to decide which tabs to restore.
@@ -182,7 +182,7 @@ async function reconcile(state) {
     }
   }
 
-  if (state.mode.value === "same") {
+  if (state.mode.value === "mirrored") {
     const { shared, links } = state;
     for (const [removed, added] of replacedTabs) {
       follow(links, removed, added);
@@ -198,7 +198,7 @@ async function reconcile(state) {
       }
     }
     const joined = Object.values(state.others)
-      .filter((other) => other.mode.value === "same" && other.mode.t === state.mode.t);
+      .filter((other) => other.mode.value === "mirrored" && other.mode.t === state.mode.t);
     merge(shared, joined.map((other) => other.shared), now, isSyncable, links);
     if (state.previous.length) {
       relink({ ...state, tabs });
@@ -223,7 +223,7 @@ async function reconcile(state) {
     const latest = joined.map((other) => other.order)
       .reduce((a, b) => (b.t > a.t || (b.t === a.t && b.ids.join() > a.ids.join()) ? b : a), state.order);
     if (latest !== state.order) state.order = latest;
-    else updateOrder(state, tabs, now, state.unsorted && movedWindows(state.unsorted, tabs));
+    else updateOrder(state, tabs, now, state.unfinishedOrder && movedWindows(state.unfinishedOrder, tabs));
     await apply(state, redundant, tabs);
     const before = tabs;
     tabs = await allTabs();
@@ -233,7 +233,7 @@ async function reconcile(state) {
     // Chrome refuses to move tabs while the user is dragging one. Remember that the
     // order is incomplete, so that it isn't mistaken for the user's own order and
     // doesn't undo the other computer's change.
-    state.unsorted = done ? null
+    state.unfinishedOrder = done ? null
       : tabs.map(({ id, windowId, index, pinned }) => ({ id, windowId, index, pinned }));
     if (done) updateOrder(state, tabs, now);
   }
@@ -244,7 +244,7 @@ async function reconcile(state) {
       before: state.tabs, tabs: syncable, session: session.id, restarted, now, newId: () => crypto.randomUUID(),
     });
     state.closed = closed;
-    if (lost && (restarted || state.windowless)) state.lost = now;
+    if (lost && (restarted || state.windowless)) state.lostAt = now;
   }
   state.windowless = false;
   state.tabs = syncable.map(({ id, windowId, url, title, pinned, used }) =>
@@ -273,7 +273,7 @@ const shortId = async (text) => toShort(new Uint8Array(
 // Remembers a closed tab and its last known contents.
 async function rememberClosedTab(state, { tab, url, title, pinned, used, win }) {
   const session = await currentSession();
-  if (state.session !== session.id || state.reopen) return;
+  if (state.session !== session.id || state.reopenWaiting) return;
   const shown = { tab, url, title, pinned, used, win };
   if (state.mode.value === "separate") {
     // A sync that was already running may have recorded this.
@@ -294,8 +294,8 @@ function setMode(state, mode) {
     .filter(([, entry]) => entry.closed && entry.url)
     .sort(([, a], [, b]) => b.t - a.t).slice(0, MAX_CLOSED));
   Object.assign(state, {
-    mode: { value: mode.value, t: mode.t }, joined: false, tombs: {},
-    shared: {}, order: { ids: [], t: 0 }, unsorted: null, links: {}, windows: {}, previous: [],
+    mode: { value: mode.value, t: mode.t }, joined: false, tombstones: {},
+    shared: {}, order: { ids: [], t: 0 }, unfinishedOrder: null, links: {}, windows: {}, previous: [],
   });
 }
 
@@ -414,16 +414,16 @@ async function apply(state, redundant, tabs) {
     lastKnown.delete(tabId);
     const result = await Promise.race([
       chrome.tabs.remove(tabId).then(() => "closed", () => "refused"),
-      new Promise((done) => setTimeout(done, CLOSE_WAIT_MS, "asking")),
+      new Promise((done) => setTimeout(done, CLOSE_WAIT_MS, "blocked")),
     ]);
     if (result === "closed") delete state.links[tabId];
     // The page has unsaved changes. Keep it open until the user decides.
-    if (result === "asking" && state.links[tabId]) state.links[tabId].kept = true;
+    if (result === "blocked" && state.links[tabId]) state.links[tabId].keptOpen = true;
   }));
 
   for (const { tabId, entry } of actions.navigate) {
     if (await attempt(chrome.tabs.update(tabId, { url: waitingUrl(entry) }))) {
-      Object.assign(state.links[tabId], { url: entry.url, seen: entry.url, fresh: true, arrived: true });
+      Object.assign(state.links[tabId], { url: entry.url, seen: entry.url, fresh: true, incoming: true });
     }
   }
   for (const { tabId, entry } of actions.pin) {
@@ -443,7 +443,7 @@ async function apply(state, redundant, tabs) {
 // ---- Other computers ----
 
 const fileName = (id) => `computer-${id}`;
-const noticeName = (id) => `gone-${id}`;
+const noticeName = (id) => `removed-${id}`;
 
 // Returns null if the file wasn't encrypted with this key.
 async function readFile(key, id, text) {
@@ -463,9 +463,9 @@ const isRemoved = async (key, id, text) => text !== undefined &&
 // A computer that never comes back never clears its removal notice, so limit how
 // many are kept. Drop notices from an earlier passphrase first, then the oldest.
 async function pruneNotices(key, id) {
-  const { gone } = await cloud.read();
-  delete gone[id];
-  const removed = await Promise.all(Object.entries(gone).map(async ([other, text]) =>
+  const { notices } = await cloud.read();
+  delete notices[id];
+  const removed = await Promise.all(Object.entries(notices).map(async ([other, text]) =>
     [other, Number((await decrypt(key, noticeName(other), text).catch(() => null))?.removed) || 0]));
   await cloud.removeNotices(removed.sort(([, a], [, b]) => b - a).slice(MAX_NOTICES - 1).map(([other]) => other));
 }
@@ -489,35 +489,35 @@ async function unlock(index, passphrase) {
   }
 }
 
-// Creates the door if needed and collects pending join requests. See door.js.
-async function updateRequests(state, { key }, { door: text, letters }) {
-  let door = await openDoor(key, text);
-  if (!door) {
-    const made = await makeDoor(key);
-    await cloud.writeDoor(made);
-    door = await openDoor(key, made);
+// Creates the join key if needed and collects pending join requests. See approval.js.
+async function updateRequests(state, { key }, { joinKey: text, messages }) {
+  let joinKey = await openJoinKey(key, text);
+  if (!joinKey) {
+    const made = await makeJoinKey(key);
+    await cloud.writeJoinKey(made);
+    joinKey = await openJoinKey(key, made);
   }
   // Measure their age from when they were first seen here, because the other
   // computer's clock may be wrong.
   const now = Date.now();
-  state.letters = Object.fromEntries(Object.keys(letters)
-    .map((name) => [name, Math.min(state.letters[name] ?? now, now)]));
-  const old = Object.keys(letters).filter((name) => now - state.letters[name] > REQUEST_EXPIRY_MS);
+  state.firstSeen = Object.fromEntries(Object.keys(messages)
+    .map((name) => [name, Math.min(state.firstSeen[name] ?? now, now)]));
+  const old = Object.keys(messages).filter((name) => now - state.firstSeen[name] > REQUEST_EXPIRY_MS);
   if (old.length) await cloud.removeMessages(old);
-  for (const name of old) delete state.letters[name];
+  for (const name of old) delete state.firstSeen[name];
 
-  const asking = [];
-  const names = Object.keys(state.letters).sort((a, b) => state.letters[b] - state.letters[a]);
+  const joinRequests = [];
+  const names = Object.keys(state.firstSeen).sort((a, b) => state.firstSeen[b] - state.firstSeen[a]);
   for (const name of names) {
-    const id = name.slice(4);
-    if (!name.startsWith("ask-") || letters[`let-${id}`] !== undefined) continue;
-    if (asking.length === MAX_REQUESTS) break;
-    const ask = await readRequest(door, id, letters[name]);
-    if (!ask) continue;
-    const known = state.asking.find((one) => one.id === id && one.pub === ask.pub && one.door === door.pub);
-    asking.push(known || { ...ask, id, code: await codeOf(door.pub, ask.pub), door: door.pub });
+    const id = name.slice("request-".length);
+    if (!name.startsWith("request-") || messages[`reply-${id}`] !== undefined) continue;
+    if (joinRequests.length === MAX_REQUESTS) break;
+    const request = await readRequest(joinKey, id, messages[name]);
+    if (!request) continue;
+    const known = state.joinRequests.find((one) => one.id === id && one.pub === request.pub && one.joinKey === joinKey.pub);
+    joinRequests.push(known || { ...request, id, code: await codeOf(joinKey.pub, request.pub), joinKey: joinKey.pub });
   }
-  state.asking = asking;
+  state.joinRequests = joinRequests;
 }
 
 // Makes sure no two computers have the same name.
@@ -536,12 +536,12 @@ const runSync = (force) => withState(async (state, account) => {
   if (!(await reconcile(state))) return false;
   const { key, computerId } = account;
   const stored = await cloud.read();
-  const { index, files, gone } = stored;
+  const { index, files, notices } = stored;
   // Check this first, because the other computers may have been reset since.
-  if (await isRemoved(key, computerId, gone[computerId])) return true;
+  if (await isRemoved(key, computerId, notices[computerId])) return true;
   if (index === undefined) await cloud.writeIndex(account.index);
   else if (index !== account.index) {
-    Object.assign(state, { asking: [], error: "passphrase" }); // see continueJoining
+    Object.assign(state, { joinRequests: [], error: "passphrase" }); // see continueJoining
     return false;
   }
   await updateRequests(state, account, stored).catch(console.warn);
@@ -566,7 +566,7 @@ const runSync = (force) => withState(async (state, account) => {
   const unreadable = [];
   for (const [id, { rev, text }] of Object.entries(files)) {
     if (id === computerId) continue;
-    if (await isRemoved(key, id, gone[id])) {
+    if (await isRemoved(key, id, notices[id])) {
       await cloud.remove(id);
       continue;
     }
@@ -661,10 +661,10 @@ async function showPopup() {
 
 async function showBadge() {
   const { account, state } = await chrome.storage.local.get(["account", "state"]);
-  const asking = account && state?.asking?.length;
-  await chrome.action.setBadgeBackgroundColor({ color: asking ? "#0b6b57" : "#b3261e" });
-  await chrome.action.setBadgeText({ text: asking ? String(asking) : account && state?.error ? "!" : "" });
-  const ids = asking ? state.asking.map(({ id }) => id) : [];
+  const count = account && state?.joinRequests?.length;
+  await chrome.action.setBadgeBackgroundColor({ color: count ? "#0b6b57" : "#b3261e" });
+  await chrome.action.setBadgeText({ text: count ? String(count) : account && state?.error ? "!" : "" });
+  const ids = count ? state.joinRequests.map(({ id }) => id) : [];
   const { asked = [] } = await chrome.storage.session.get("asked");
   await chrome.storage.session.set({ asked: ids });
   if (ids.some((id) => !asked.includes(id))) await showPopup();
@@ -694,13 +694,13 @@ function whileJoining(work) {
   return result;
 }
 
-const writeRequest = async (joining) => cloud.writeMessage(`ask-${joining.id}`, await makeRequest(joining));
+const writeRequest = async (joining) => cloud.writeMessage(`request-${joining.id}`, await makeRequest(joining));
 
-async function sendJoinRequest(name, door) {
+async function sendJoinRequest(name, joinKey) {
   const pair = await newPair();
-  const code = await codeOf(door, pair.pub);
-  const joining = { id: crypto.randomUUID(), name, code, at: Date.now(), door, ...pair };
-  await chrome.storage.local.remove("refused");
+  const code = await codeOf(joinKey, pair.pub);
+  const joining = { id: crypto.randomUUID(), name, code, at: Date.now(), joinKey, ...pair };
+  await chrome.storage.local.remove("declinedBy");
   await chrome.storage.local.set({ joining });
   await writeRequest(joining);
 }
@@ -709,7 +709,7 @@ async function cancelJoining() {
   const { joining } = await chrome.storage.local.get("joining");
   if (!joining) return;
   await chrome.storage.local.remove("joining");
-  await cloud.removeMessages([`ask-${joining.id}`, `let-${joining.id}`]);
+  await cloud.removeMessages([`request-${joining.id}`, `reply-${joining.id}`]);
 }
 
 // Continues joining from wherever it stopped, since approval may take days. If two
@@ -717,30 +717,30 @@ async function cancelJoining() {
 // keys and only one key survives. The other computer then sends a join request
 // automatically. Returns whether this computer was approved.
 const continueJoining = () => whileJoining(async () => {
-  const { account, joining, refused } = await chrome.storage.local.get(["account", "joining", "refused"]);
+  const { account, joining, declinedBy } = await chrome.storage.local.get(["account", "joining", "declinedBy"]);
   if (!account && !joining) return false;
-  const { index, door: text, letters, gone } = await cloud.read();
+  const { index, joinKey: text, messages, notices } = await cloud.read();
   if (!index || account?.index === index ||
-      (account && await isRemoved(account.key, account.computerId, gone[account.computerId]))) {
+      (account && await isRemoved(account.key, account.computerId, notices[account.computerId]))) {
     await cancelJoining();
     return false;
   }
-  const door = await findDoor(text);
+  const joinKey = await findJoinKey(text);
   if (!joining) {
-    if (door && refused !== index) await sendJoinRequest(account.name, door);
+    if (joinKey && declinedBy !== index) await sendJoinRequest(account.name, joinKey);
     return false;
   }
   if (!account && Math.abs(Date.now() - joining.at) > REQUEST_EXPIRY_MS) {
     await cancelJoining();
     return false;
   }
-  const [ask, reply] = [`ask-${joining.id}`, `let-${joining.id}`];
-  if (letters[reply] !== undefined) {
-    const answer = await readReply(joining, letters[reply]);
+  const [request, reply] = [`request-${joining.id}`, `reply-${joining.id}`];
+  if (messages[reply] !== undefined) {
+    const answer = await readReply(joining, messages[reply]);
     if (!answer) {
       await cloud.removeMessages([reply]); // so that they can reply again
     } else if (!answer.key) {
-      await chrome.storage.local.set({ refused: index });
+      await chrome.storage.local.set({ declinedBy: index });
       await cancelJoining();
       return false;
     } else if (await checkProof(answer.key, parseIndex(index).proof)) {
@@ -748,10 +748,10 @@ const continueJoining = () => whileJoining(async () => {
       return true;
     }
   }
-  if (door && door !== joining.door) {
+  if (joinKey && joinKey !== joining.joinKey) {
     await cancelJoining();
-    await sendJoinRequest(joining.name, door);
-  } else if (letters[ask] === undefined) {
+    await sendJoinRequest(joining.name, joinKey);
+  } else if (messages[request] === undefined) {
     await writeRequest(joining);
   }
   return false;
@@ -760,9 +760,9 @@ const continueJoining = () => whileJoining(async () => {
 // Connects this computer to the ones that use this key.
 async function connectWith({ key, index, name, passphrase }) {
   const { account } = await chrome.storage.local.get("account");
-  const { gone } = await cloud.read();
+  const { notices } = await cloud.read();
   let computerId = account?.computerId;
-  if (!computerId || gone[computerId]) computerId = crypto.randomUUID();
+  if (!computerId || notices[computerId]) computerId = crypto.randomUUID();
   // Its old file may be encrypted with a different key.
   await cloud.remove(computerId);
   queue = queue.then(async () => {
@@ -770,12 +770,12 @@ async function connectWith({ key, index, name, passphrase }) {
     await chrome.storage.local.set({
       account: { key, name, index, computerId, ...(isGenerated(passphrase) && { passphrase }) },
       state: {
-        ...freshState(), ...state, others: {}, unreadable: [], asking: [], letters: {}, sent: null, error: null,
+        ...freshState(), ...state, others: {}, unreadable: [], joinRequests: [], firstSeen: {}, sent: null, error: null,
       },
     });
   });
   await queue;
-  await chrome.storage.local.remove("refused");
+  await chrome.storage.local.remove("declinedBy");
   await cancelJoining();
 }
 
@@ -916,14 +916,14 @@ async function waitForRestore() {
   if (wait > 0 && wait <= START_DELAY_MS) await new Promise((done) => setTimeout(done, wait));
 }
 
-async function answerRequest(id, admit, answer) {
+async function answerRequest(id, approve, answer) {
   await withState(async (state, account) => {
-    const ask = state.asking.find((one) => one.id === id);
-    const door = await openDoor(account.key, (await cloud.read()).door);
-    if (!ask || door?.pub !== ask.door) return;
-    await cloud.writeMessage(`let-${id}`, await makeReply(door, ask, answer(account)));
-    state.asking = state.asking.filter((one) => one !== ask);
-    if (admit) state.admitted = { name: ask.name, known: Object.keys(state.others), t: Date.now() };
+    const request = state.joinRequests.find((one) => one.id === id);
+    const joinKey = await openJoinKey(account.key, (await cloud.read()).joinKey);
+    if (!request || joinKey?.pub !== request.joinKey) return;
+    await cloud.writeMessage(`reply-${id}`, await makeReply(joinKey, request, answer(account)));
+    state.joinRequests = state.joinRequests.filter((one) => one !== request);
+    if (approve) state.approved = { name: request.name, known: Object.keys(state.others), t: Date.now() };
   });
   await sync();
 }
@@ -942,7 +942,7 @@ const requests = {
       const salt = newSalt();
       const key = await deriveKey(made, salt);
       const index = JSON.stringify({ salt, proof: await makeProof(key) });
-      await cloud.writeIndex(index, await makeDoor(key));
+      await cloud.writeIndex(index, await makeJoinKey(key));
       return connectWith({ key, index, name, passphrase: made });
     });
     await waitForRestore();
@@ -953,9 +953,9 @@ const requests = {
     if (!(await cloud.read()).index) return requests.connect({ name });
     await whileJoining(async () => {
       await cancelJoining();
-      const door = await findDoor((await cloud.read()).door);
-      if (!door) throw new SyncError("internal");
-      await sendJoinRequest(name, door).catch(async (error) => {
+      const joinKey = await findJoinKey((await cloud.read()).joinKey);
+      if (!joinKey) throw new SyncError("internal");
+      await sendJoinRequest(name, joinKey).catch(async (error) => {
         await cancelJoining();
         throw error;
       });
@@ -966,8 +966,8 @@ const requests = {
 
   approve: ({ id }) => answerRequest(id, true, ({ key, passphrase }) => ({ key, passphrase })),
   decline: ({ id }) => answerRequest(id, false, () => ({})),
-  dismissLost: () => withState((state) => { state.lost = null; }),
-  dismissAdmitted: () => withState((state) => { state.admitted = null; }),
+  dismissLost: () => withState((state) => { state.lostAt = null; }),
+  dismissApproved: () => withState((state) => { state.approved = null; }),
 
   async rename({ name }) {
     queue = queue.then(async () => {
@@ -986,9 +986,9 @@ const requests = {
     await forgetAccount();
     if (!account) return;
     await cloud.remove(account.computerId);
-    const { files, gone } = await cloud.read();
+    const { files, notices } = await cloud.read();
     const left = await Promise.all(Object.keys(files).map(async (id) =>
-      !(await isRemoved(account.key, id, gone[id]))));
+      !(await isRemoved(account.key, id, notices[id]))));
     if (left.some(Boolean)) return;
     await cloud.clear();
     await deleteAll().catch(console.warn);
@@ -1023,7 +1023,7 @@ const requests = {
   },
 
   async mode({ value }) {
-    if (!["same", "separate"].includes(value)) throw new SyncError("internal");
+    if (!["mirrored", "separate"].includes(value)) throw new SyncError("internal");
     await waitForRestore();
     // Sync first, so that the mode change uses the current tabs.
     await sync(true);
@@ -1040,12 +1040,12 @@ const requests = {
     await withState(async (state) => {
       const entries = ids.map((id) => [id, state.shared[id] || state.closed[id]])
         .filter(([, entry]) => entry?.closed && entry.url);
-      const same = state.mode.value === "same";
-      const windows = same ? state.windows : Object.fromEntries((await allTabs()).filter((tab) => tab.url)
+      const mirrored = state.mode.value === "mirrored";
+      const windows = mirrored ? state.windows : Object.fromEntries((await allTabs()).filter((tab) => tab.url)
         .map(({ windowId }) => [windowId, windowOf(state.session, windowId)]));
       const tabs = entries.length === 1
         ? [await chrome.tabs.create({ url: entries[0][1].url })]
-        : await openWaiting(entries.map(([, entry]) => ({ ...entry, pinned: !same && entry.pinned })), windows);
+        : await openWaiting(entries.map(([, entry]) => ({ ...entry, pinned: !mirrored && entry.pinned })), windows);
       if (entries.length > 1 && tabs[0]) {
         await attempt(chrome.windows.update(tabs[0].windowId, { focused: true }));
       }

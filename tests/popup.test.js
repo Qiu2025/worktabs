@@ -259,7 +259,7 @@ test("the mode switch keeps the new choice while it is being saved", async () =>
   const seen = new Set();
   await until(async () => {
     seen.add(await one.panel.getAttribute("#mirrored", "aria-pressed"));
-    return (await one.state()).mode.value === "same";
+    return (await one.state()).mode.value === "mirrored";
   }, "mode did not change");
   assert.deepEqual([...seen], ["true"]);
   assert.equal(await one.panel.locator("#others [aria-pressed=true]").count(), 0);
@@ -290,7 +290,7 @@ async function popupWith(values) {
       if (!["approve", "decline"].includes(message.type)) return send(message);
       asked.push(message);
       if (globalThis.broken) return { error: "internal" };
-      extra.state.asking = extra.state.asking.filter(({ id }) => id !== message.id);
+      extra.state.joinRequests = extra.state.joinRequests.filter(({ id }) => id !== message.id);
       return { value: null };
     };
   }, values);
@@ -301,25 +301,25 @@ async function popupWith(values) {
 }
 
 test("a computer that wants to connect is shown in every view and can be approved or declined", async () => {
-  const page = await popupWith({ state: { asking: [
+  const page = await popupWith({ state: { joinRequests: [
     { id: "x", name: "<b>New</b>", code: "482913" }, { id: "y", name: "Other", code: "000042" },
   ] } });
-  const codes = () => page.locator("#asking strong").allTextContents();
+  const codes = () => page.locator("#joinRequests strong").allTextContents();
   assert.deepEqual(await codes(), ["482 913", "000 042"]);
-  assert.match(await page.locator("#asking p").first().textContent(), /<b>New<\/b>/);
-  if (shots) await page.screenshot({ path: join(shots, "popup-asking.png") });
+  assert.match(await page.locator("#joinRequests p").first().textContent(), /<b>New<\/b>/);
+  if (shots) await page.screenshot({ path: join(shots, "popup-joinRequests.png") });
   for (const view of ["#showNotes", "#settings"]) {
     await page.click(view);
-    assert.ok(await page.isVisible("#asking strong"));
+    assert.ok(await page.isVisible("#joinRequests strong"));
   }
   await page.evaluate(() => { globalThis.broken = true; });
-  await page.locator("#asking .primary").first().click();
+  await page.locator("#joinRequests .primary").first().click();
   await page.waitForSelector("#problem.bad:not([hidden])");
   assert.equal((await codes()).length, 2);
   await page.evaluate(() => { globalThis.broken = false; });
-  await page.locator("#asking .primary").first().click();
+  await page.locator("#joinRequests .primary").first().click();
   await until(async () => (await codes()).join() === "000 042", "the request is still shown");
-  await page.locator("#asking .secondary").click();
+  await page.locator("#joinRequests .secondary").click();
   await until(async () => !(await codes()).length, "the request is still shown");
   assert.deepEqual(await page.evaluate(() => globalThis.asked), [
     { type: "approve", id: "x" }, { type: "approve", id: "x" }, { type: "decline", id: "y" }]);
@@ -328,7 +328,7 @@ test("a computer that wants to connect is shown in every view and can be approve
 
 test("a computer waiting for approval shows its code, not an error", async () => {
   const page = await popupWith({ state: { error: "passphrase" }, joining: { name: "Study", code: "031007" } });
-  assert.equal(await page.textContent("#asking strong"), "031 007");
+  assert.equal(await page.textContent("#joinRequests strong"), "031 007");
   assert.equal(await page.isVisible("#problem"), false);
   if (shots) await page.screenshot({ path: join(shots, "popup-waiting.png") });
   await page.close();

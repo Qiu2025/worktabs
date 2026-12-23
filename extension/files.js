@@ -38,34 +38,34 @@ function part({ all, files, held, me }) {
   return { mine, theirs };
 }
 
-// Whether a closed tab still has to be announced. For each one, `tombs` stores:
+// Whether a closed tab still has to be announced. For each one, `tombstones` stores:
 //   t     the `t` of the closed entry
 //   at    when this computer's file started announcing it
 //   by    the computer whose file last announced it
 //   done  all computers know, so it is no longer announced
-function needsAnnouncing(tombs, [id, entry], files, me, at) {
-  let tomb = own(tombs, id);
-  if (tomb?.t !== entry.t) tomb = tombs[id] = { t: entry.t };
+function needsAnnouncing(tombstones, [id, entry], files, me, at) {
+  let tombstone = own(tombstones, id);
+  if (tombstone?.t !== entry.t) tombstone = tombstones[id] = { t: entry.t };
   // Another computer still lists it as open.
   if (files.some(({ entries }) => own(entries, id) && !entries[id].closed)) {
-    tombs[id] = { t: entry.t, at: tomb.at ?? at };
+    tombstones[id] = { t: entry.t, at: tombstone.at ?? at };
     return true;
   }
   // That computer's file still exists but no longer announces it, so all computers
   // know.
-  if (files.some((file) => file.id === tomb.by)) tomb.done = true;
-  if (tomb.done) return false;
-  delete tomb.by;
-  tomb.at ??= at;
-  tomb.done = at - tomb.at >= ANNOUNCE_MS && files.every((file) => file.seen[me] >= tomb.at);
-  return !tomb.done;
+  if (files.some((file) => file.id === tombstone.by)) tombstone.done = true;
+  if (tombstone.done) return false;
+  delete tombstone.by;
+  tombstone.at ??= at;
+  tombstone.done = at - tombstone.at >= ANNOUNCE_MS && files.every((file) => file.seen[me] >= tombstone.at);
+  return !tombstone.done;
 }
 
 // If a computer lists a tab as open although all computers knew it was closed, it
 // joined later with the same page open and never heard about the closing. The user
 // didn't close that page, so keep it.
-function reopenForLateJoiners({ shared, tombs }, files, now) {
-  for (const [id, { t, done }] of Object.entries(tombs)) {
+function reopenForLateJoiners({ shared, tombstones }, files, now) {
+  for (const [id, { t, done }] of Object.entries(tombstones)) {
     const entry = own(shared, id);
     if (!done || !entry?.closed || entry.t !== t) continue;
     const open = files.map(({ entries }) => own(entries, id)).find((other) => other && !other.closed);
@@ -85,22 +85,22 @@ export function compose(state, { computerId: me, name }, now) {
   const before = state.sent || {};
   const at = Math.max(now, (before.at || 0) + 1);
   const everyone = Object.entries(state.others);
-  const same = state.mode.value === "same";
-  const files = everyone.filter(([, other]) => same && other.mode.t === state.mode.t)
+  const mirrored = state.mode.value === "mirrored";
+  const files = everyone.filter(([, other]) => mirrored && other.mode.t === state.mode.t)
     .map(([id, { sentAt, seen, shared, order }]) => ({ id, sentAt, seen, entries: shared, order }));
 
   reopenForLateJoiners(state, files, now);
-  const shared = part({ all: same ? state.shared : {}, files, held: before.shared, me });
-  const tombs = {};
-  for (const [id, tomb] of Object.entries(state.tombs)) {
-    if (own(state.shared, id)?.closed) tombs[id] = tomb;
+  const shared = part({ all: mirrored ? state.shared : {}, files, held: before.shared, me });
+  const tombstones = {};
+  for (const [id, tombstone] of Object.entries(state.tombstones)) {
+    if (own(state.shared, id)?.closed) tombstones[id] = tombstone;
   }
   for (const [id, by] of Object.entries(shared.theirs)) {
-    if (state.shared[id].closed) tombs[id] = { t: state.shared[id].t, by };
+    if (state.shared[id].closed) tombstones[id] = { t: state.shared[id].t, by };
   }
-  state.tombs = tombs;
+  state.tombstones = tombstones;
   const open = shared.mine.filter(([, entry]) => !entry.closed);
-  const closed = shared.mine.filter((item) => item[1].closed && needsAnnouncing(tombs, item, files, me, at))
+  const closed = shared.mine.filter((item) => item[1].closed && needsAnnouncing(tombstones, item, files, me, at))
     .sort(([, a], [, b]) => b.t - a.t).slice(0, MAX_CLOSED);
   const notes = part({
     all: state.notes, held: before.notes, me,
@@ -116,14 +116,14 @@ export function compose(state, { computerId: me, name }, now) {
   const data = {
     format: FORMAT, name, mode: state.mode, sentAt: at,
     seen: Object.fromEntries(files.map((file) => [file.id, file.sentAt])),
-    tabs: same ? [] : state.tabs.map((tab) =>
+    tabs: mirrored ? [] : state.tabs.map((tab) =>
       [tab.url, tab.title, rank.get(tab), tab.pinned ? 1 : 0, windows.indexOf(tab.win) + 1]),
-    recent: same ? byUse.slice(0, MAX_RECENT).map((tab) => tab.id).filter(Boolean) : [],
+    recent: mirrored ? byUse.slice(0, MAX_RECENT).map((tab) => tab.id).filter(Boolean) : [],
     shared: [
       ...open.map(([id, { t, url, title, pinned, win }]) => [id, t, url, title, pinned ? 1 : 0, win]),
       ...closed.map(([id, { t }]) => [id, t]),
     ],
-    order: same && order.ids.length && mustWrite(before.order === order.t, ordering, me) ? order : null,
+    order: mirrored && order.ids.length && mustWrite(before.order === order.t, ordering, me) ? order : null,
     notes,
   };
 
@@ -164,7 +164,7 @@ export function compose(state, { computerId: me, name }, now) {
 export function parse(data, now = Date.now()) {
   if (data?.format > FORMAT) throw new SyncError("newer");
   if (!(data?.format >= 1) || !isTime(data.mode?.t, now) || !Number.isFinite(data.sentAt) ||
-      !["same", "separate"].includes(data.mode.value) ||
+      !["mirrored", "separate"].includes(data.mode.value) ||
       ![data.tabs, data.recent, data.shared, data.notes].every(Array.isArray)) {
     throw new SyncError("unreadable");
   }
@@ -190,7 +190,7 @@ export function parse(data, now = Date.now()) {
 // shared set, most recently used first.
 export function fillIn(state) {
   for (const other of Object.values(state.others)) {
-    if (other.mode.value !== "same") continue;
+    if (other.mode.value !== "mirrored") continue;
     const known = other.mode.t === state.mode.t;
     if (!known && other.tabs.length) continue; // already filled in while the modes matched
     const entries = known ? state.shared : Object.assign({}, ...Object.values(state.others)

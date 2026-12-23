@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cloud, connectBoth, one, two, until, useTwoComputers, web } from "./computers.js";
 
-useTwoComputers(() => connectBoth("same", "alpha", "beta", "work"));
+useTwoComputers(() => connectBoth("mirrored", "alpha", "beta", "work"));
 
 const settle = async () => {
   await two.panel.waitForTimeout(6_000);
