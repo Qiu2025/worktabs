@@ -15,8 +15,10 @@ const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
 const pipe = async (bytes, transform) =>
   new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(transform)).arrayBuffer());
 
-const importKey = (key) =>
+export const importKey = (key) =>
   crypto.subtle.importKey("raw", fromBase64(key), "AES-GCM", false, ["encrypt", "decrypt"]);
+
+export const newKey = () => toBase64(crypto.getRandomValues(new Uint8Array(32)));
 
 export const newSalt = () => toBase64(crypto.getRandomValues(new Uint8Array(16)));
 

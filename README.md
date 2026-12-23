@@ -27,6 +27,9 @@ simulated version of Chrome sync, but it does not have many users yet.
   and Worktabs offers to restore tabs that Chrome did not reopen after a restart.
   You can close a window to free up memory and restore it later.
 - **Notes and tasks:** one list is shared by all your computers.
+- **Files (optional):** send files of any type, up to 1 GB each, to your other
+  computers through your own Google Drive. Attach, paste or drop them in Notes.
+  They are deleted after 7 days.
 - **Loading on demand:** synced tabs load only when you view them.
 - **Private:** your data is encrypted on your computer and synced through your
   own Chrome account. You do not need another account or an access token, and
@@ -74,6 +77,10 @@ tabs that have not loaded yet into regular tabs.
 - **Encryption:** your tabs, notes and computer names are encrypted before they
   are uploaded. Google can see only the size of the encrypted data and when it
   changes. Your passphrase is never uploaded in readable form.
+- **Files:** if you turn on files in the settings, they are encrypted on your
+  computer, each with its own key, before they are uploaded to your Google
+  Drive. Worktabs can access only the files it created itself. Google can see the
+  size of a file and when it was uploaded, but not its name or contents.
 - **Tab history:** only the current state is synced, not your browsing history.
   Closed tabs are kept for up to 30 days. In Separate mode, they are stored only
   on that computer. In Mirrored mode, they are part of the encrypted synced data.

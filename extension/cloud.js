@@ -9,6 +9,8 @@
 //   door, ask-<id>, let-<id>  for letting a computer in; see door.js
 //
 // All of it together may take 100 KB, and one item 8 KB with its name.
+import { SyncError } from "./errors.js";
+
 const INDEX = "index";
 const PART = 8_100;
 const ID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
@@ -17,14 +19,6 @@ const GONE = new RegExp(`^gone-(${ID})$`);
 const LETTER = new RegExp(`^(?:ask|let)-${ID}$`);
 const DOOR = "door";
 const area = chrome.storage.sync;
-
-// `code` names the message the user sees.
-export class SyncError extends Error {
-  constructor(code) {
-    super(code);
-    this.code = code;
-  }
-}
 
 // Returns { index, files, gone, door, letters }. A file is { rev, text }, with null
 // as the text while its parts do not belong together, as when some are still on

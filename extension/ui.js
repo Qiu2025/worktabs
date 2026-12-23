@@ -92,6 +92,13 @@ export async function matchVersions() {
 
 export const errorText = (code) => t(`error_${code}`) || t("error_internal");
 
+export function sizeOf(bytes) {
+  const step = [["gigabyte", 1e9], ["megabyte", 1e6], ["kilobyte", 0]].find(([, least]) => bytes >= least);
+  return new Intl.NumberFormat(t("language"), {
+    style: "unit", unit: step[0], unitDisplay: "short", maximumSignificantDigits: 3,
+  }).format(step[1] ? bytes / step[1] : Math.ceil(bytes / 1e3));
+}
+
 export function ago(time) {
   const seconds = Math.round((time - Date.now()) / 1000);
   if (seconds > -60) return t("justNow");
