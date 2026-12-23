@@ -3,6 +3,7 @@ import { icon } from "./icons.js";
 import { editNote, listNotes } from "./notes.js";
 import { putFile } from "./outbox.js";
 import { addedBox, addedComputer, requestBoxes, waitingBox } from "./pairing.js";
+import { freshState } from "./state.js";
 import {
   ago, ask, dayOf, draw, element, errorText, iconButton, isArmed, label, matchVersions, prepare, pressTwice, redraw, sizeOf, t,
 } from "./ui.js";
@@ -140,7 +141,7 @@ function renderRequests(waiting) {
   const boxes = requestBoxes(state, act, render);
   if (added) boxes.push(addedBox(added));
   if (waiting) boxes.push(waitingBox(joining.code, () => chrome.runtime.openOptionsPage()));
-  draw("joinRequests", (state.joinRequests || []).map(({ id }) => id), boxes);
+  draw("joinRequests", state.joinRequests.map(({ id }) => id), boxes);
 }
 
 function renderMode(mirrored) {
@@ -510,9 +511,8 @@ async function load() {
   ({ jobs = [] } = await chrome.storage.session.get("jobs"));
   ({ account, update, joining } = stored);
   features = { ...FEATURES, ...stored.features };
-  // Older versions may have stored a state without these fields.
-  state = { unreadable: [], notes: {}, closed: {}, ...stored.state };
-  if (state.mode) render();
+  state = { ...freshState(), ...stored.state };
+  render();
 }
 
 async function startSetup() {
