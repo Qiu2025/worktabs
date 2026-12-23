@@ -38,7 +38,6 @@ test("the list is shared: adding, ticking, rewriting and deleting", async () => 
   await one.panel.waitForSelector(".note.done [aria-label='buy milk']");
   await one.panel.hover(".note.done");
   await one.panel.click(".note.done button");
-  await one.panel.click(".note.done .armed");
   await one.panel.waitForFunction(() => document.querySelectorAll(".note").length === 1);
   await one.sync();
   await two.sync();

@@ -47,38 +47,39 @@ test("a note is rewritten with the keyboard, which can also leave it", async () 
   assert.equal(await field.evaluate((node) => node === document.activeElement), true);
 });
 
-test("a note is removed by a second press, and anything else takes back the first", async () => {
-  const armed = one.panel.locator(".note .armed");
-  const bin = one.panel.locator(".note").nth(1).locator("button");
-  const isArmed = async (yes) => {
-    await one.panel.waitForTimeout(200);
-    assert.equal(await armed.count(), yes ? 1 : 0);
-    assert.equal((await texts()).length, 3);
-  };
+test("notes are removed as fast as they are pressed, even during a sync, and come back", async () => {
   // The first press counts right after writing in another note.
+  const names = async () => one.panel.locator(".note input[type=text]").evaluateAll((all) => all.map(({ value }) => value));
   await one.panel.locator(".note input[type=text]").nth(0).fill("rewritten");
-  await bin.click();
-  await isArmed(true);
-  assert.ok((await texts()).includes("rewritten"));
-  await look("note-sure");
-  await one.panel.keyboard.press("Escape");
-  await isArmed(false);
-  for (const elsewhere of [
-    () => one.panel.keyboard.press("Tab"),
-    () => one.panel.mouse.click(5, 5),
-    () => one.panel.locator(".note input[type=checkbox]").nth(2).focus(),
-  ]) {
-    await one.panel.waitForTimeout(600); // or it would be a double-click
-    await bin.click();
-    await isArmed(true);
-    await elsewhere();
-    await isArmed(false);
-  }
-  await one.panel.waitForTimeout(600);
-  await bin.dblclick();
-  await isArmed(true);
+  const box = await one.panel.locator(".note").nth(0).locator("button").last().boundingBox();
+  await one.panel.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const before = ["rewritten", ...(await names()).slice(1)];
+  assert.equal(before.length, 3);
+  // Something else holds what is stored, as a slow sync does.
+  await one.worker.evaluate(() => {
+    const { set } = chrome.storage.local;
+    chrome.storage.local.set = async (...values) => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      return set.apply(chrome.storage.local, values);
+    };
+    setTimeout(() => { chrome.storage.local.set = set; }, 1_500);
+  });
+  await one.panel.mouse.down();
+  await one.panel.mouse.up();
+  await one.panel.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { clickCount: 2 });
+  assert.deepEqual(await names(), []);
+  await look("note-removed");
+  assert.equal(await one.panel.textContent("#removed span"), "3 notes deleted");
+  await until(async () => (await texts()).length === 0, "not removed for good");
+  await one.panel.click("#undo");
+  await until(async () => (await texts()).length === 3, "they did not come back");
+  assert.deepEqual(await names(), before);
+  assert.equal(await one.panel.isVisible("#removed"), false);
+  // By keyboard, the next one is at hand.
+  await one.panel.locator(".note").nth(2).locator("button").focus();
   await one.panel.keyboard.press("Enter");
   await until(async () => (await texts()).length === 2, "the note is still there");
+  assert.equal(await one.panel.evaluate(() => document.activeElement.closest(".note button")?.title), "Delete");
 });
 
 test("ticking with the keyboard keeps the place", async () => {
