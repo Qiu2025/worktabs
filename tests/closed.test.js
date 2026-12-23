@@ -71,6 +71,20 @@ test("windows lost in a shutdown can be restored with one click, even after anot
   assert.equal(await one.panel.isVisible("#lost"), false);
 });
 
+test("switching modes keeps all recently closed tabs", async () => {
+  const { closed, mode } = await one.state();
+  const t = Date.now() - 1_000;
+  const many = Object.fromEntries(Array.from({ length: 600 }, (_, i) =>
+    [`many-${i}`, { url: `https://example.com/${i}`, title: "", closed: true, t }]));
+  await one.patch("local", "state", { closed: { ...closed, ...many } });
+  for (const value of ["mirrored", mode.value]) {
+    assert.equal((await one.ask({ type: "mode", value })).error, undefined);
+    const kept = Object.keys((await one.state()).closed).filter((id) => many[id]).length;
+    assert.equal(kept, 600);
+  }
+  await one.patch("local", "state", { closed });
+});
+
 test("tabs also count as lost if Chrome keeps running without any windows", async () => {
   // Closing the last window would quit the browser here, so pretend there are no
   // windows.

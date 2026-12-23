@@ -3,7 +3,7 @@
 // until they are reopened or expire.
 import { KEEP_CLOSED_MS } from "./shared.js";
 
-const MAX_CLOSED = 2_000;
+export const MAX_CLOSED = 2_000;
 
 // Closed tabs with the same time and window were closed together.
 export const windowOf = (session, windowId) => `${session} ${windowId}`;

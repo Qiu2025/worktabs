@@ -1,4 +1,4 @@
-import { keepClosed, windowOf } from "./closed.js";
+import { keepClosed, MAX_CLOSED, windowOf } from "./closed.js";
 import * as cloud from "./cloud.js";
 import { checkProof, decrypt, deriveKey, encrypt, makeProof, newPair, newSalt, padding } from "./crypto.js";
 import { codeOf, findJoinKey, makeJoinKey, makeReply, makeRequest, openJoinKey, readReply, readRequest } from "./approval.js";
@@ -26,7 +26,6 @@ const CLOSE_WAIT_MS = 2_000; // for pages that ask the user before closing
 const PARALLEL_LOADS = 4;
 const LOAD_WAIT_MS = 5_000; // per tab
 const AWAY_SECONDS = 60; // the user counts as away after this long without input
-const MAX_CLOSED = 500;
 const MAX_NOTICES = 20; // removal notices for computers that haven't read theirs yet
 const REQUEST_EXPIRY_MS = 24 * 60 * 60 * 1000; // join requests expire after this
 const MAX_REQUESTS = 5;
