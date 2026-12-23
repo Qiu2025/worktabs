@@ -34,9 +34,9 @@ export function mergeNotes(notes, copies, now, isSyncable) {
 }
 
 // Leaving the text empty deletes the note.
-export function editNote(notes, id, { text, url, done }, now) {
+export function editNote(notes, id, { text, url, done, at }, now) {
   const before = Object.hasOwn(notes, id) && !notes[id].gone ? notes[id] : null;
-  const note = { text: "", done: false, at: now, ...before };
+  const note = { text: "", done: false, at: at ?? now, ...before };
   if (text !== undefined) note.text = String(text).trim();
   if (url !== undefined) note.url = url;
   if (done !== undefined) note.done = Boolean(done);

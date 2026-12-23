@@ -77,6 +77,8 @@ button.computer:hover .screen, .computer[aria-pressed=true] .screen { background
 
 #add { flex: none; margin: 12px 12px 6px; }
 #noteList:empty { padding-bottom: 6px; }
+#removed { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 8px 16px; border-top: 1px solid var(--line); font-size: 13px; }
+#removed .secondary { min-height: 32px; }
 .note { display: flex; align-items: center; padding: 0 0 0 8px; border-radius: 8px; }
 .note:hover, .note:focus-within { background: var(--soft); }
 .note input[type=checkbox] { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }

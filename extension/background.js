@@ -938,9 +938,9 @@ const requests = {
     return sync(true);
   },
 
-  async note({ id, text, url, done }) {
+  async note({ id, text, url, done, at }) {
     if (url !== undefined && !isSyncable(url)) throw new SyncError("internal");
-    await withState((state) => editNote(state.notes, id, { text, url, done }, Date.now()));
+    await withState((state) => editNote(state.notes, id, { text, url, done, at }, Date.now()));
     syncSoon(DONE_MS);
   },
 

@@ -1,5 +1,5 @@
 import { icon } from "./icons.js";
-import { listNotes } from "./notes.js";
+import { editNote, listNotes } from "./notes.js";
 import { addedBox, addedComputer, requestBoxes, waitingBox } from "./pairing.js";
 import {
   ago, ask, draw, element, errorText, iconButton, isArmed, label, matchVersions, prepare, pressTwice, redraw, t,
@@ -8,6 +8,7 @@ import { isNewer } from "./update.js";
 import { describeTab, faviconUrl, isSyncable } from "./urls.js";
 
 const CLOSED_SHOWN = 50;
+const UNDO_MS = 10_000;
 const VIEWS = [["tabs", "tabs"], ["closed", "closed"], ["notes", "notes"], ["options", "settings"]];
 const BUTTONS = [["showTabs", "tabs"], ["showClosed", "closed"], ["showNotes", "notes"], ["settings", "settings"]];
 const $ = (id) => document.getElementById(id);
@@ -273,12 +274,49 @@ function renderLost() {
   $("lost").querySelector("p").textContent = t(one ? "lostOne" : "lostMany", length);
 }
 
-const editNote = (id, values) => ask("note", { id, ...values }).catch((error) => {
-  fail(error);
-  redraw("noteList"); // shows what is stored, not what was tried
+// What was changed shows at once: storing it may have to wait for a sync.
+const unsaved = new Set();
+function currentNotes() {
+  const notes = { ...state.notes };
+  for (const { id, values, now } of unsaved) editNote(notes, id, values, now);
+  return notes;
+}
+
+async function changeNote(id, values) {
+  const change = { id, values, now: Date.now() };
+  unsaved.add(change);
+  setTimeout(render); // once the focus has moved
+  try {
+    await ask("note", { id, ...values });
+    await load();
+  } catch (error) {
+    fail(error);
+    redraw("noteList"); // shows what is stored, not what was tried
+  }
+  unsaved.delete(change);
   render();
-  return false;
-});
+}
+
+// Notes that were just removed, to take that back.
+let removed = [];
+let removedTimer;
+function setRemoved(notes) {
+  removed = notes;
+  clearTimeout(removedTimer);
+  if (notes.length) removedTimer = setTimeout(() => setRemoved([]), UNDO_MS);
+  render();
+}
+
+function removeNote(id) {
+  const note = currentNotes()[id];
+  changeNote(id, { text: "" });
+  setRemoved([...removed, [id, note]]);
+}
+
+function undoRemove() {
+  for (const [id, { text, url, done, at }] of removed) changeNote(id, { text, url, done, at });
+  setRemoved([]);
+}
 
 function pageButton({ url }, text, onclick) {
   const button = element("button", { type: "button", className: "bare page", onclick },
@@ -289,18 +327,18 @@ function pageButton({ url }, text, onclick) {
 
 function noteRow([id, { text, url, done }]) {
   const box = element("input", {
-    type: "checkbox", checked: done, onchange: () => editNote(id, { done: box.checked }),
+    type: "checkbox", checked: done, onchange: () => changeNote(id, { done: box.checked }),
   });
   box.setAttribute("aria-label", text);
   const field = element("input", {
     type: "text", value: text, title: text, maxLength: 2000,
-    onchange: () => editNote(id, { text: field.value }),
+    onchange: () => changeNote(id, { text: field.value }),
     onkeydown: (event) => {
       if (event.key === "Enter") field.blur();
     },
   });
   field.setAttribute("aria-label", text);
-  const bin = binButton(id, t("removeNote"), () => editNote(id, { text: "" }));
+  const bin = iconButton("trash", t("removeNote"), () => removeNote(id));
   const parts = [box, field, bin];
   const address = url || (isSyncable(text.trim()) && text.trim());
   if (address) parts.splice(1, 0, pageButton({ url: address }, text, () => open(address)));
@@ -308,11 +346,14 @@ function noteRow([id, { text, url, done }]) {
 }
 
 function renderNotes() {
-  const notes = listNotes(state.notes);
+  const one = removed.length === 1;
+  $("removed").hidden = !removed.length;
+  $("removed").querySelector("span").textContent = t(one ? "removedOne" : "removedMany", removed.length);
+  const notes = listNotes(currentNotes());
   // Do not pull a line away from under someone who is writing in it.
   if (document.activeElement.matches("#noteList input[type=text]")) return;
   const { scrollTop } = $("noteList");
-  draw("noteList", notes, notes.map(noteRow));
+  draw("noteList", notes.map(([id, { url }]) => [id, url]), notes.map(noteRow));
   $("noteList").scrollTop = scrollTop;
 }
 
@@ -388,7 +429,10 @@ function render() {
   renderList(same);
   renderNotes();
   renderSettings();
-  if (place) $(place[0]).querySelectorAll("button, input")[place[1]]?.focus();
+  if (place) {
+    const all = [...$(place[0]).querySelectorAll("button, input")];
+    (all[place[1]] || all.at(-1))?.focus();
+  }
 
   $("update").hidden = state.error !== "newer" &&
     !isNewer(update?.version, chrome.runtime.getManifest().version);
@@ -481,11 +525,12 @@ if (!account) {
   };
   $("disconnect").onclick = (event) => pressTwice(event, "disconnect", render, disconnect);
   $("noteList").addEventListener("focusout", () => setTimeout(render));
+  $("undo").onclick = undoRemove;
   $("add").onsubmit = (event) => {
     event.preventDefault();
     const text = $("newNote").value;
     $("newNote").value = "";
-    if (text.trim()) editNote(crypto.randomUUID(), { text });
+    if (text.trim()) changeNote(crypto.randomUUID(), { text });
   };
   $("search").oninput = render;
   $("search").onkeydown = (event) => {
