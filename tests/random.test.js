@@ -129,7 +129,8 @@ function world(count, skews) {
         const ids = arrange(state.order.ids, [...windows().values()], (id) => shared[id] && !shared[id].closed);
         if (ids.join() !== state.order.ids.join()) state.order = { ids, t: Math.max(now, state.order.t + 1) };
       };
-      const latest = joined.map((o) => o.order).reduce((a, b) => (b.t > a.t ? b : a), state.order);
+      const latest = joined.map((o) => o.order)
+        .reduce((a, b) => (b.t > a.t || (b.t === a.t && b.ids.join() > a.ids.join()) ? b : a), state.order);
       if (latest !== state.order) state.order = copy(latest); else updateOrder();
 
       const actions = plan(state);
@@ -511,4 +512,26 @@ test("a page closed elsewhere days ago stays open on a computer that joins", () 
   go("open", late, 0, 0);
   for (const c of [late, a, b, late, a, b, late]) go("sync", c);
   assert.deepEqual([has(a), has(b), has(late)], [true, true, true]);
+});
+
+// The time of the last change is then ahead for all, so the next ones get the same.
+test("computers that rearrange tabs at once agree, although the clock of another is ahead", () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const r = prng(seed);
+    const int = (n) => Math.floor(r() * n);
+    const w = world(3, [5 * 3_600_000, 0, 0]);
+    const [a, b, c] = w.computers;
+    const go = (name, computer, ...values) => { w.tick(); w.ops[name](computer, ...values); };
+    const all = (times) => { for (let i = 0; i < times; i++) for (const computer of w.computers) go("sync", computer); };
+    for (let i = 0; i < 4; i++) go("open", a, 0, 1);
+    go("mode", a, 1);
+    all(4);
+    go("move", a, int(4), int(4));
+    all(3);
+    for (const computer of [b, c]) go("move", computer, int(5), int(5));
+    for (const computer of [b, c]) go("finish", computer);
+    all(6);
+    const [first, ...others] = w.computers.map(({ tabs }) => tabs.map(({ url }) => url).filter(isSyncable).join(" "));
+    for (const other of others) assert.equal(other, first, `seed ${seed}`);
+  }
 });

@@ -105,7 +105,7 @@ export function compose(state, { computerId: me, name }, now) {
     files: everyone.map(([id, other]) => ({ id, entries: other.notes })),
   }).mine;
   const { order } = state;
-  const ordering = files.filter((file) => file.order.ids.length && file.order.t === order.t)
+  const ordering = files.filter((file) => file.order.t === order.t && file.order.ids.join() === order.ids.join())
     .map((file) => file.id);
 
   const byUse = state.tabs.toSorted((a, b) => (b.used || 0) - (a.used || 0));
@@ -128,7 +128,7 @@ export function compose(state, { computerId: me, name }, now) {
   // Neither a title that changes by itself, such as an unread count, nor which
   // tab was used last is worth writing at once. The latter is, now and then.
   const digest = JSON.stringify({
-    ...data, sentAt: 0, seen: 0, recent: 0, mode: state.mode.t, order: data.order && order.t,
+    ...data, sentAt: 0, seen: 0, recent: 0, mode: state.mode.t, order: data.order,
     shared: data.shared.slice(0, open.length).toSorted(([a], [b]) => (a < b ? -1 : 1)),
     notes: notes.map(([id, { t }]) => [id, t]),
     tabs: data.tabs.map(([url, title, , pinned, win]) => [url, pinned, win, Boolean(title)]),
