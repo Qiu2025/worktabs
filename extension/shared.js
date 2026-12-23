@@ -52,7 +52,7 @@ const later = (a, b) => {
   if (a.t !== b.t) return a.t > b.t;
   if (a.closed || b.closed) return Boolean(a.closed && !b.closed);
   // Computers that joined independently may name their windows differently, and one
-  // name must win for all tabs in a window. Older versions don't store a name.
+  // name must win for all tabs in a window.
   if (a.win !== b.win) return (a.win || "") > (b.win || "");
   return asText(a) > asText(b);
 };
@@ -189,11 +189,10 @@ function nameWindows({ shared, links, tabs, windows, joining, newId }) {
   for (const { win } of Object.values(shared)) taken.add(win);
   for (const [id, own] of inside) {
     if (windows[id] || !own.some(entryOf)) continue;
-    // Computers may name their windows independently, after an update or when
-    // joining at the same time. Each window is named after the lowest id of its
-    // entries, so matching windows get the same name. If the tabs of one window are
-    // spread over several on another computer, the higher names win, which are those
-    // of the separate windows.
+    // Computers that join at the same time name their windows independently. Each
+    // window is named after the lowest id of its entries, so matching windows get the
+    // same name. If the tabs of one window are spread over several on another
+    // computer, the higher names win, which are those of the separate windows.
     const first = own.map((tab) => links[tab.id]?.id).filter((key) => key && !shared[key].win).sort()
       .find((key) => !taken.has(key));
     windows[id] = first || newId();

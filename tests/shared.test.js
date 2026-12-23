@@ -393,20 +393,20 @@ test("times from a clock that was far ahead don't block later changes", () => {
   assert.ok(state.shared.a.closed && state.mode.value === "mirrored");
 });
 
-test("files from earlier versions are read, and invalid parts are skipped", () => {
+test("files are read, and invalid parts are skipped", () => {
   const now = Date.now();
   const file = {
-    format: 1, name: "Desktop", mode: { value: "mirrored", t: 5 }, sentAt: 6, seen: {}, tabs: [], recent: ["a"],
-    shared: [["a", 5, A, "A", 1], ["b", 5]], order: { ids: ["a"], t: 5 }, notes: [["n", { text: "x", at: 1, t: 1 }]],
+    format: 3, name: "Desktop", mode: { value: "mirrored", t: 5 }, sentAt: 6, seen: {}, tabs: [], recent: ["a"],
+    shared: [["a", 5, A, "A", 1, "w"], ["b", 5]], order: { ids: ["a"], t: 5 }, notes: [["n", { text: "x", at: 1, t: 1 }]],
   };
-  const old = parse(file, now);
-  assert.deepEqual(old.shared.a, { url: A, title: "A", pinned: true, t: 5 });
-  assert.equal(old.shared.b.closed, true);
-  assert.deepEqual(old.order, { ids: ["a"], t: 5 });
-  assert.equal(old.notes.n.text, "x");
-  const windowed = { ...file, format: 2, shared: [["a", 5, A, "A", 0, "w"]] };
-  assert.equal(parse(windowed, now).shared.a.win, "w");
-  assert.deepEqual(parse({ ...windowed, pad: "xyz" }, now), parse(windowed, now));
+  const read = parse(file, now);
+  assert.deepEqual(read.shared.a, { url: A, title: "A", pinned: true, t: 5, win: "w" });
+  assert.equal(read.shared.b.closed, true);
+  assert.deepEqual(read.order, { ids: ["a"], t: 5 });
+  assert.equal(read.notes.n.text, "x");
+  assert.deepEqual(parse({ ...file, pad: "xyz" }, now), read);
+  assert.throws(() => parse({ ...file, format: 2 }, now), { code: "unreadable" });
+  assert.throws(() => parse({ ...file, format: 4 }, now), { code: "newer" });
 
   assert.deepEqual(Object.keys(parse({ ...file, shared: [...file.shared, ["c", 5, "file:///c"]] }, now).shared), ["a", "b"]);
   for (const t of NEVER) {

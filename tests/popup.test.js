@@ -94,19 +94,18 @@ test("ticking a note with the keyboard keeps the focus", async () => {
   assert.equal(await one.panel.evaluate(() => document.activeElement.type), "checkbox");
 });
 
-test("a note that is an address opens it, including notes from older versions", async () => {
-  await one.ask({ type: "note", id: "old", text: "Alpha", url: `${web.origin}/page/alpha` });
+test("a note that is an address opens it", async () => {
   await one.popup();
   await one.panel.click("#showNotes");
   await one.panel.fill("#newNote", `${web.origin}/page/linked`);
   await one.panel.keyboard.press("Enter");
-  await until(() => one.panel.locator(".note .page").count().then((n) => n === 2), "the page buttons are missing");
+  await until(() => one.panel.locator(".note .page").count().then((n) => n === 1), "the page button is missing");
   await look("page");
   await one.sync();
   await two.sync();
   await two.popup();
   await two.panel.click("#showNotes");
-  await two.panel.locator(".note .page").first().click();
+  await two.panel.click(".note .page");
   await until(async () => (await two.tabs()).includes("linked"), "the page did not open");
   await two.onTab("linked", "close");
 });
@@ -334,12 +333,7 @@ test("a computer waiting for approval shows its code, not an error", async () =>
   await page.close();
 });
 
-test("the passphrase is hidden by default, can be copied and may be missing", async () => {
-  const without = await popupWith({ account: { passphrase: null } });
-  await without.click("#settings");
-  assert.equal(await without.isVisible("#passphrase"), false);
-  await without.close();
-
+test("the passphrase is hidden by default and can be copied", async () => {
   const page = await popupWith({ account: { passphrase: "secret words here" } });
   const type = () => page.getAttribute("#passphrase", "type");
   await page.click("#settings");

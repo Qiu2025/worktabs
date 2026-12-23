@@ -5,8 +5,8 @@
 //                 computers, with the private key encrypted with their data key
 //   request-<id>  { pub, name } as JSON: the new computer's public key and its name,
 //                 encrypted for the join key
-//   reply-<id>    the reply, encrypted for the new computer: the data key and, if
-//                 known, the passphrase, or nothing if the request was declined
+//   reply-<id>    the reply, encrypted for the new computer: the data key and the
+//                 passphrase, or nothing if the request was declined
 //
 // The storage host can read these items but learns nothing from them. Someone who
 // could also modify them might impersonate either side, but comparing the code makes
