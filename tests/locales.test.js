@@ -7,7 +7,7 @@ const read = (path) => readFileSync(new URL(path, root), "utf8");
 const locales = Object.fromEntries(readdirSync(new URL("_locales", root))
   .map((name) => [name, JSON.parse(read(`_locales/${name}/messages.json`))]));
 
-test("every text exists in every language, and every one is used", () => {
+test("every message exists in every language and is used", () => {
   const code = readdirSync(root).filter((name) => /\.(js|html|json)$/.test(name))
     .map(read).join("\n");
   const used = new Set([
@@ -22,7 +22,7 @@ test("every text exists in every language, and every one is used", () => {
     for (const [key, { message }] of Object.entries(messages)) {
       assert.ok(message, `${name}: ${key}`);
       assert.doesNotMatch(message, /[.。]$/, `${name}: ${key} ends with a full stop`);
-      // The help page makes links of these.
+      // The help page turns these into links.
       for (const [, link] of message.matchAll(/\{(\w+)\}/g)) {
         assert.ok(key.startsWith("answer") && messages[link] && new RegExp(`\\b${link}: `).test(read("help.js")), `${key}: ${link}`);
       }

@@ -1,4 +1,4 @@
-// Connecting and both ways of syncing.
+// Connecting, and syncing in both modes.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -15,7 +15,7 @@ test("each computer connects", async () => {
   assert.equal(await two.connect(), "");
 });
 
-test("separate tabs: the other computer's are listed, and nothing opens by itself", async () => {
+test("separate: the other computer's tabs are listed, and nothing opens by itself", async () => {
   await one.sync();
   const [other] = Object.values((await one.state()).others);
   assert.equal(other.name, "Laptop");
@@ -25,9 +25,10 @@ test("separate tabs: the other computer's are listed, and nothing opens by itsel
   await one.shot("separate-dark", "dark");
 });
 
-test("the tab used last on the other computer comes first", async () => {
+test("the most recently used tab on the other computer comes first", async () => {
   const first = async () => {
-    // As if the last upload was a while ago; this alone is sent only now and then.
+    // Pretend the last upload was a while ago, because this change alone is only
+    // sent occasionally.
     const { sent } = await two.state();
     await two.patch("local", "state", { sent: { ...sent, at: 0 } });
     await two.sync();
@@ -38,12 +39,12 @@ test("the tab used last on the other computer comes first", async () => {
   };
   for (const name of ["both", "beta", "both"]) {
     await two.onTab(name, "update", { active: true });
-    // A round that was already running may undo the change to `sent`.
+    // A sync that was already running may undo the change to `sent`.
     await until(async () => await first() === `Page ${name}`, `${name} is not first`);
   }
 });
 
-test("Chrome sync holds no address, title or name that can be read", () => {
+test("Chrome sync contains no readable addresses, titles or names", () => {
   const names = Object.keys(cloud.items);
   assert.equal(names.filter((name) => /^pc-[0-9a-f-]{36}-0$/.test(name)).length, 2);
   assert.ok(names.every((name) => ["index", "door"].includes(name) || name.startsWith("pc-")));
@@ -59,7 +60,7 @@ test("nothing is written while nothing changes", async () => {
   assert.equal(cloud.writes, writes);
 });
 
-test("same tabs: both end up with all of them, not loaded until looked at", async () => {
+test("mirrored: both computers get all tabs, which load only when viewed", async () => {
   web.visits.length = 0;
   await one.popup();
   await one.panel.click("#mirrored");
@@ -80,7 +81,7 @@ test("same tabs: both end up with all of them, not loaded until looked at", asyn
   await until(() => web.visits.includes("alpha"), "the waiting tab did not load");
 });
 
-test("same tabs: closing, opening and moving on follow", async () => {
+test("mirrored: closing, opening and navigating are synced", async () => {
   await one.onTab("both", "close");
   await one.open("gamma");
   await one.onTab("alpha", "update", { url: `${web.origin}/page/alpha-next` });
@@ -95,7 +96,7 @@ const order = (computer) => computer.panel.evaluate(async () =>
   (await chrome.tabs.query({})).map((tab) =>
     decodeURIComponent(tab.pendingUrl || tab.url).match(/\/page\/([\w-]+)/)?.[1]).filter(Boolean));
 
-test("same tabs: the order follows, both ways, with an unshared tab in between", async () => {
+test("mirrored: the order syncs both ways, with an unshared tab in between", async () => {
   assert.deepEqual(await order(two), await order(one));
   await one.onTab("gamma", "move", { index: 0 });
   await one.sync();
@@ -112,7 +113,7 @@ test("same tabs: the order follows, both ways, with an unshared tab in between",
   await one.sync();
   await two.sync();
   assert.equal(cloud.writes, writes);
-  // Also what is moved while a sync is running.
+  // Moves made during a sync count too.
   await two.worker.evaluate(() => {
     const { queryState } = chrome.idle;
     chrome.idle.queryState = async (seconds) => {
@@ -128,8 +129,8 @@ test("same tabs: the order follows, both ways, with an unshared tab in between",
   assert.deepEqual(await order(one), await order(two));
 });
 
-test("same tabs: an order that cannot be taken over yet is not undone", async () => {
-  // Chrome refuses to move any tab while the user drags one.
+test("mirrored: an incoming order that can't be applied yet isn't undone", async () => {
+  // Chrome refuses to move tabs while the user is dragging one.
   const drag = (computer, on) => computer.worker.evaluate((value) => {
     globalThis.realMove ??= chrome.tabs.move;
     chrome.tabs.move = value ? () => Promise.reject(new Error("Tabs cannot be edited right now")) : globalThis.realMove;
@@ -150,12 +151,12 @@ test("same tabs: an order that cannot be taken over yet is not undone", async ()
   assert.deepEqual(await order(one), wanted);
 });
 
-test("same tabs: a change arrives without anyone asking", async () => {
+test("mirrored: a change arrives without a manual sync", async () => {
   await one.open("delta");
-  await until(async () => (await one.state()).sent?.digest.includes("delta"), "not sent by itself");
+  await until(async () => (await one.state()).sent?.digest.includes("delta"), "the change was not sent");
 }, { timeout: 40_000 });
 
-test("same tabs: what happens offline is kept, shown, and catches up", async () => {
+test("mirrored: offline changes are kept, the user is told, and they sync later", async () => {
   await two.sync();
   cloud.down = true;
   await two.onTab("beta", "close");
@@ -178,7 +179,7 @@ test("same tabs: what happens offline is kept, shown, and catches up", async () 
   assert.deepEqual(await two.tabs(), ["alpha-next", "delta", "epsilon", "gamma"]);
 });
 
-test("same tabs: a damaged file is reported and closes nothing", async () => {
+test("mirrored: a damaged file is reported and closes nothing", async () => {
   const name = `pc-${await two.computerId()}-0`;
   const good = cloud.items[name];
   cloud.items[name] = "damaged 1 AAAA";
@@ -193,7 +194,7 @@ test("same tabs: a damaged file is reported and closes nothing", async () => {
   assert.equal(await one.badge(), "");
 });
 
-test("same tabs: a file of which only a part has arrived changes nothing", async () => {
+test("mirrored: a partially received file changes nothing", async () => {
   const name = `pc-${await two.computerId()}-0`;
   const good = cloud.items[name];
   cloud.items[name] = "half 2 AAAA";
@@ -204,11 +205,11 @@ test("same tabs: a file of which only a part has arrived changes nothing", async
   cloud.items[name] = good;
 });
 
-test("same tabs: a closed tab can be brought back", async () => {
+test("mirrored: a closed tab can be restored", async () => {
   await one.popup();
   await one.panel.click("#showClosed");
   await one.panel.click("#closed .tab:has-text('beta')");
-  await until(async () => (await one.tabs()).includes("beta"), "did not reopen");
+  await until(async () => (await one.tabs()).includes("beta"), "the tab did not reopen");
   await one.sync();
   await two.sync();
   assert.ok((await two.tabs()).includes("beta"));

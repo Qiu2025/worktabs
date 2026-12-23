@@ -1,7 +1,7 @@
-// Random use of 2 to 4 computers, checked against what must stay true: no tab is
-// lost or doubled, all computers end up the same, and then nothing more happens.
-// The rules are the real ones; the parts of background.js around them (order of
-// a round, browser events) are imitated here, so keep the two in step.
+// Simulates random use of 2 to 4 computers and checks that no tab is lost or
+// duplicated, and that all computers end up in the same state and then stay idle.
+// The sync rules are the real ones, but the surrounding parts of background.js
+// (the steps of a sync, browser events) are simulated here, so keep them in step.
 //
 // To look for rare problems:  RUNS=30000 SEED=1 node tests/random.test.js
 import assert from "node:assert/strict";
@@ -25,7 +25,7 @@ const prng = (seed) => () => {
 };
 const isSyncable = (url) => /^https?:/.test(url);
 const copy = structuredClone;
-// What is stored comes back with its fields in another order.
+// Storage returns fields in a different order than they were written.
 function stored(value) {
   if (Array.isArray(value)) return value.map(stored);
   if (!value || typeof value !== "object") return value;
@@ -33,7 +33,7 @@ function stored(value) {
   for (const key of Object.keys(value).sort()) result[key] = stored(value[key]);
   return result;
 }
-// All but what the others wrote, which is only replaced as a whole.
+// Everything except the other computers' data, which is only replaced as a whole.
 const but = (change, { others, ...state }) => ({ ...change(state), others });
 const EPOCH0 = 1.7e12;
 
@@ -42,7 +42,7 @@ function world(count, skews) {
   let n = 0;
   let quiet = false;
   const cloud = new Cloud();
-  const tabsOf = new Map(); // lineage -> { closed }: one per tab a user opened
+  const tabsOf = new Map(); // lineage -> { closed }: one for each tab a user opened
   const opened = { pool: 0 };
   const w0 = { modes: 0 };
   const lineage = (url) => url?.match(/\/(u\d+)/)?.[1];
@@ -57,7 +57,7 @@ function world(count, skews) {
     c.now = () => clock + c.skew;
     c.firstRound = () => { if (c.running) c.reconcile(); };
     c.settled = () => {
-      // Tabs opened and lost before the first round were never known to anyone.
+      // Tabs opened and lost before the first sync were never known to any computer.
       if (!c.reconcile()) for (const t of c.tabs) if (lineage(t.url) && !c.known?.has(t.url)) tabsOf.get(lineage(t.url)).closed = true;
       c.known = new Set(c.tabs.map((t) => t.url));
     };
@@ -69,7 +69,8 @@ function world(count, skews) {
     };
     c.setMode = (mode) => Object.assign(c.state,
       { mode: copy(mode), joined: false, tombs: {}, shared: {}, order: { ids: [], t: 0 }, links: {}, windows: {}, previous: [] });
-    // The window opened before the one before, and so on, or a new one.
+    // Picks the most recently opened window, the one before it and so on, or a new
+    // one.
     c.window = (k) => [...new Set(c.tabs.map((t) => t.windowId)), c.nextWindow++].at(-1 - (k % 4)) ?? c.tabs[0]?.windowId;
 
     // reconcile() and apply(). `kill` stops the worker after that many actions.
@@ -171,7 +172,7 @@ function world(count, skews) {
         c.tabs = [...c.tabs.filter((x) => x !== t), Object.assign(t, { windowId })];
         state.links[tabId].win = entry.win;
       }
-      c.tabs.sort((a, b) => b.pinned - a.pinned); // as a browser keeps them
+      c.tabs.sort((a, b) => b.pinned - a.pinned); // as a browser stores them
       for (const [w, window] of windows()) {
         const wanted = sorted(state.order.ids, window).map((id) => window.find((x) => x.id === id).tabId);
         const mine = c.tabs.filter((t) => t.windowId === w);
@@ -192,7 +193,7 @@ function world(count, skews) {
       return true;
     };
 
-    // Chrome sync: all files, or only one of them.
+    // Chrome sync: transfers all files, or only one.
     c.start = (only) => {
       c.state = but(stored, c.state);
       if (!c.online) return;
@@ -261,7 +262,7 @@ function world(count, skews) {
       const lin = lineage(t.url);
       if (lin) Object.assign(t, { url: `https://x.example/${lin}/v${n++}`, active: true });
     },
-    look(c, a, b) { // loads a waiting tab, perhaps redirected
+    look(c, a, b) { // loads a waiting tab, which may redirect
       const t = c.tabs.length && pick(c.tabs, a);
       if (!t?.waiting || (clock < c.readyAt)) return;
       t.waiting = false;
@@ -282,9 +283,9 @@ function world(count, skews) {
     },
     quit(c, a) {
       if (!c.running) return;
-      c.settled(); // a change is noticed within 3 seconds
+      c.settled(); // changes are noticed within 3 seconds
       c.left = c.tabs;
-      if (a % 2) { // orderly: the events arrive; otherwise a crash
+      if (a % 2) { // orderly: the events arrive; otherwise it is a crash
         for (const t of c.tabs) removed(c, t, true);
         for (const [id, l] of Object.entries(c.state.links)) if (l.closing) {
           c.state.previous.push(remember(l));
@@ -302,7 +303,7 @@ function world(count, skews) {
       c.readyAt = clock + 5000;
       c.nextTab += 1000;
       const same = c.state.mode.value === "same";
-      // Separate tabs that the browser does not restore are the browser's business.
+      // With separate tabs, the browser alone decides what it restores.
       const restore = same ? a % 3 : 1;
       const shift = (c.nextWindow += 10);
       c.nextWindow *= 2;
@@ -310,7 +311,7 @@ function world(count, skews) {
       if (restore === 1) {
         c.left.forEach(again);
         c.reconcile();
-        if (a % 2 && c.tabs[0] && lineage(c.tabs[0].url)) { // it leads elsewhere now
+        if (a % 2 && c.tabs[0] && lineage(c.tabs[0].url)) { // it now redirects
           c.tabs[0].url = `https://login.example/${lineage(c.tabs[0].url)}/${n++}`;
           c.tabs[0].waiting = false;
         }
@@ -322,7 +323,8 @@ function world(count, skews) {
     late(c) {
       if (!c.running || clock < c.readyAt + 5000) return;
       for (const t of c.late) {
-        // Not one that was loaded, closed or moved since: that is a new tab.
+        // Skip tabs that were loaded, closed or moved since, because those count as
+        // new.
         if (c.tabs.some((x) => x.url === t.url && x.waiting)) c.tab(t.url, { ...t, id: c.nextTab++ });
       }
       c.late = [];
@@ -341,7 +343,7 @@ function world(count, skews) {
     start(c, a) { if (c.running) c.start(a % 4 ? undefined : computers[a % count].name); },
     finish(c, a) { if (c.running) c.finish(a % 7 === 0); },
     sync(c) { if (c.running) { c.start(); c.finish(); c.start(); } },
-    // Disconnects, or is removed, and connects again as a new computer.
+    // Disconnects or is removed, and then connects again as a new computer.
     leave(c, a) {
       if (!c.running || a % 3 || clock < c.readyAt) return;
       c.finish();
@@ -355,7 +357,7 @@ function world(count, skews) {
       w0.modes += 2;
       w0.left = true;
     },
-    // Someone deletes everything Chrome sync holds for the account.
+    // Someone deletes all Chrome sync data of the account.
     wipe(c, a) { if (a % 4 === 0) cloud.items = {}; },
     kill(c, a) { if (c.running) { c.start(); c.finish(false, a % 3); } },
     move(c, a, b) {
@@ -402,13 +404,13 @@ function world(count, skews) {
       if (shown !== live(c).length) return `${c.name} shows ${shown} of ${live(c).length}`;
       for (const lin of new Set(c.tabs.map((t) => lineage(t.url)).filter(Boolean))) {
         const copies = c.tabs.filter((t) => lineage(t.url) === lin);
-        // Choosing the mode again joins whatever each computer shows at that time.
-        // That a tab was closed is forgotten after a month. A computer away for longer
-        // brings it back, next to one that a restarted browser restored.
+        // Choosing the mode again uses the tabs each computer shows at that time.
+        // Closed tabs are forgotten after a month, so a computer that was away
+        // longer brings them back, next to any that a restarted browser restored.
         if (copies.length > 1 && w0.modes < 2 && !w0.months) return `doubled on ${c.name}: ${copies.map((t) => t.url)}`;
       }
       const pool = c.tabs.filter((t) => t.url.includes("pool")).length;
-      // Computers that left and joined again apart from each other bring their own.
+      // Computers that left and joined again independently bring their own copies.
       if (pool > opened.pool && !w0.left) return `pool pages multiplied: ${pool} of ${opened.pool}`;
       const windowOf = new Map();
       for (const t of c.tabs) {
@@ -440,7 +442,7 @@ function run({ count, skews, script }) {
   try {
     for (const [op, c, a, b] of script) {
       w.tick();
-      // The first round follows a start, or a killed one, within seconds.
+      // The first sync runs within seconds of a start or an interrupted sync.
       if (["navigate", "look", "selfMove"].includes(op)) w.computers[c].firstRound();
       w.ops[op](w.computers[c], a, b);
     }
@@ -492,7 +494,7 @@ test(`${RUNS} random runs`, () => {
   }
 });
 
-// Everyone else has long heard that it was closed, and no longer says so.
+// All other computers already know that it was closed and no longer announce it.
 test("a page closed elsewhere days ago stays open on a computer that joins", () => {
   const w = world(3, [0, 0, 0]);
   const [a, b, late] = w.computers;
@@ -506,7 +508,7 @@ test("a page closed elsewhere days ago stays open on a computer that joins", () 
   for (const c of [a, b, a]) go("sync", c);
   assert.ok(!has(a) && !has(b));
   go("day", a, 0);
-  go("open", a, 0, 1); // it is left out with the next change
+  go("open", a, 0, 1); // the next change leaves it out
   for (const c of [a, b, a, b]) go("sync", c);
   assert.ok(!Object.values(a.store).some((text) => text.includes("pool")));
   go("open", late, 0, 0);
@@ -514,8 +516,9 @@ test("a page closed elsewhere days ago stays open on a computer that joins", () 
   assert.deepEqual([has(a), has(b), has(late)], [true, true, true]);
 });
 
-// The time of the last change is then ahead for all, so the next ones get the same.
-test("computers that rearrange tabs at once agree, although the clock of another is ahead", () => {
+// The last change is then in the future for all computers, so their next changes get
+// the same time.
+test("computers that reorder tabs at the same time agree, even if another clock is ahead", () => {
   for (let seed = 1; seed <= 60; seed++) {
     const r = prng(seed);
     const int = (n) => Math.floor(r() * n);

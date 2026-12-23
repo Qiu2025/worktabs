@@ -1,4 +1,4 @@
-// Tabs keep to their windows, however many of those there are.
+// Tabs stay in their windows, however many there are.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,7 +10,7 @@ const both = async (...order) => { for (const computer of order) await computer.
 const pinned = (computer, name) => computer.panel.evaluate(async (part) => (await chrome.tabs.query({}))
   .find((tab) => decodeURIComponent(tab.pendingUrl || tab.url).includes(part)).pinned, `/page/${name}`);
 
-test("separate tabs: the other computer's are listed by window, and one window opens as one", async () => {
+test("separate: the other computer's tabs are listed by window, and a window opens as a whole", async () => {
   await one.openWindow("hotel", "train", "museum");
   await one.openWindow("lecture", "exercise");
   await both(one, two);
@@ -20,8 +20,8 @@ test("separate tabs: the other computer's are listed by window, and one window o
   if (shots) await two.panel.screenshot({ path: join(shots, "windows.png") });
   const row = two.panel.locator(".windowRow", { has: two.panel.locator(".frame", { hasText: "3" }) });
   assert.equal(await two.panel.locator(".window[aria-expanded=false]").count(), 2);
-  assert.equal(await two.panel.locator(".tab.all").count(), 0, "everything opens at once");
-  // Windows and the single tab next to them begin at the same place.
+  assert.equal(await two.panel.locator(".tab.all").count(), 0, "the button to open all tabs is shown");
+  // Windows and single tabs in the same list are aligned.
   const titles = await two.panel.locator("#list .tab span:last-child").evaluateAll((nodes) =>
     nodes.map((node) => Math.round(node.getBoundingClientRect().x)));
   assert.equal(titles.length, 3);
@@ -29,10 +29,10 @@ test("separate tabs: the other computer's are listed by window, and one window o
   await row.locator(".window").click();
   assert.equal(await two.panel.locator(".together:has-text('hotel')").count(), 1);
   await row.locator(".bare").click();
-  await until(async () => (await two.tabs()).length === 3, "it did not open");
+  await until(async () => (await two.tabs()).length === 3, "the window did not open");
   assert.deepEqual(await two.windows(), ["hotel museum train"]);
 
-  // What was added there since goes to the rest of it.
+  // Tabs added there later join the window that is already open here.
   await one.panel.evaluate(async () => {
     const [tab] = (await chrome.tabs.query({})).filter(({ url }) => url.endsWith("/hotel"));
     await chrome.tabs.create({ windowId: tab.windowId, url: tab.url.replace("hotel", "ferry"), active: false });
@@ -43,9 +43,9 @@ test("separate tabs: the other computer's are listed by window, and one window o
   assert.deepEqual(await two.windows(), ["exercise lecture", "ferry hotel museum train", "mail"]);
 });
 
-test("same tabs: windows are the same, and nothing opens twice", async () => {
+test("mirrored: windows match, and nothing opens twice", async () => {
   await two.onTab("lecture", "close");
-  await two.open("own"); // in the window in front
+  await two.open("own"); // in the focused window
   await one.ask({ type: "mode", value: "same" });
   await both(two, one, two);
   const windows = await one.windows();
@@ -54,7 +54,7 @@ test("same tabs: windows are the same, and nothing opens twice", async () => {
   assert.ok(windows.includes("exercise lecture") || windows.includes("exercise lecture own"));
 });
 
-test("same tabs: a tab taken to another window follows, and stays pinned", async () => {
+test("mirrored: a tab moved to another window is moved everywhere and stays pinned", async () => {
   const move = (computer, name, to) => computer.panel.evaluate(async ([from, target]) => {
     const tabs = await chrome.tabs.query({});
     const find = (part) => tabs.find((tab) => decodeURIComponent(tab.pendingUrl || tab.url).includes(`/page/${part}`));
@@ -79,7 +79,7 @@ test("same tabs: a tab taken to another window follows, and stays pinned", async
   assert.equal(cloud.writes, writes);
 });
 
-test("same tabs: windows that open or empty by syncing visit no site", async () => {
+test("mirrored: windows opened or emptied by syncing don't visit any site", async () => {
   const names = ["p1", "p2", "p3", "p4"];
   await one.openWindow(...names);
   web.visits.length = 0;
@@ -97,7 +97,7 @@ test("same tabs: windows that open or empty by syncing visit no site", async () 
   assert.deepEqual(web.visits, []);
 });
 
-test("same tabs: a page that moves on in a window nobody looks at stays that computer's business", async () => {
+test("mirrored: a page that navigates in a window nobody is looking at isn't shared", async () => {
   await one.openWindow("office");
   await both(one, two, two);
   await two.panel.evaluate(async (url) => {
@@ -118,7 +118,7 @@ test("same tabs: a page that moves on in a window nobody looks at stays that com
 });
 
 for (const restore of [true, false]) {
-  test(`same tabs: windows survive a restart (restored by the browser: ${restore})`, async () => {
+  test(`mirrored: windows survive a restart (restored by the browser: ${restore})`, async () => {
     const windows = await one.windows();
     await two.stop();
     await two.start({ restore });
@@ -126,7 +126,7 @@ for (const restore of [true, false]) {
     await both(two, one, two);
     assert.deepEqual(await two.windows(), windows);
     assert.deepEqual(await one.windows(), windows);
-    // Chrome brings pinned tabs back in any case, some before the extension runs.
+    // Chrome always restores pinned tabs, some of them before the extension runs.
     await until(() => two.panel.evaluate(async () => {
       const pages = (await chrome.runtime.getContexts({ contextTypes: ["TAB"] })).map(({ tabId }) => tabId);
       return (await chrome.tabs.query({ discarded: false }))
@@ -135,7 +135,7 @@ for (const restore of [true, false]) {
   });
 }
 
-test("same tabs: a window closed and brought back is a window again", async () => {
+test("mirrored: a closed window is restored as a window", async () => {
   const windows = await one.windows();
   await one.panel.evaluate(async () => {
     const [tab] = (await chrome.tabs.query({})).filter(({ url }) => decodeURIComponent(url).includes("/page/hotel"));
@@ -147,7 +147,7 @@ test("same tabs: a window closed and brought back is a window again", async () =
   await two.popup();
   await two.panel.click("#showClosed");
   await two.panel.locator(".windowRow .bare").first().click();
-  await until(async () => (await two.tabs()).includes("hotel"), "nothing came back");
+  await until(async () => (await two.tabs()).includes("hotel"), "the window was not restored");
   await both(two, one);
   assert.deepEqual(await two.windows(), windows);
   assert.deepEqual(await one.windows(), windows);

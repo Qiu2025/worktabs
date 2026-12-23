@@ -1,12 +1,12 @@
-// A page nobody sees. It sends and receives files one after the other, as the
-// popup may be closed and the background put to sleep meanwhile. What there is to
-// do, and how it went, is kept by the background; see transfers.js.
+// A hidden page that uploads and downloads files one at a time, because the popup
+// may be closed and the background may be suspended in the meantime. The background
+// keeps the list of jobs and their status; see transfers.js.
 import { SyncError } from "./errors.js";
 import { newKey } from "./crypto.js";
 import { download, upload } from "./drive.js";
 import { dropFile, getFile } from "./outbox.js";
 
-const IDLE_MS = 5 * 60 * 1000; // a big file is still being saved after the last step
+const IDLE_MS = 5 * 60 * 1000; // large files may still be saving after the last step
 
 async function ask(type, values) {
   const { value, error } = await chrome.runtime.sendMessage({ type, ...values });
@@ -26,7 +26,7 @@ function save(blob, name) {
 }
 
 async function run({ id, kind, name, file }) {
-  // Asking may take longer than the next piece; only that it was cancelled counts.
+  // Reports progress, and stops if the job was cancelled.
   const progress = async (done) => {
     if (!(await ask("jobProgress", { id, done }))) throw CANCELLED;
   };

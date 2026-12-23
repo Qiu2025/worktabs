@@ -4,9 +4,9 @@ import { addedBox, addedComputer, requestBoxes, spaced } from "./pairing.js";
 import { ask, draw as put, errorText, isArmed, label, matchVersions, prepare, pressTwice, t } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
-let byPassphrase = false; // chosen instead of waiting to be let in
-let problem = null; // of what was pressed last
-let joins = false; // this computer is being added to others, seen on this page
+let byPassphrase = false; // the user chose to enter the passphrase instead of waiting for approval
+let problem = null; // the error from the last action
+let joins = false; // this computer is being connected to others while this page is open
 
 function setBusy(busy) {
   $("connect").disabled = busy;
@@ -30,7 +30,7 @@ function askTwice(button, text, textSure, act) {
   });
 }
 
-// Returns whether it worked, and shows how things are now.
+// Returns whether it succeeded, and updates the page.
 async function attempt(act) {
   problem = null;
   await act().catch((error) => { problem = error.message; });
@@ -45,18 +45,19 @@ async function draw() {
   const { account, joining, refused, state } =
     await chrome.storage.local.get(["account", "joining", "refused", "state"]);
   const { index, door } = await chrome.storage.sync.get(["index", "door"]);
-  // The others have a key that this computer does not know.
+  // The other computers use a key that this one doesn't have.
   const broken = Boolean(account) && state?.error === "passphrase";
   const connected = Boolean(account) && !broken;
-  // Those with an older version cannot let anyone in.
+  // Computers with an older version can't approve requests.
   const canWait = Boolean(index) && Boolean(await findDoor(door));
   if (!index || connected) byPassphrase = false;
   const secret = Boolean(index) && (byPassphrase || !canWait || Boolean($("passphrase").value));
   const waiting = Boolean(joining) && !connected && !secret;
 
-  // What just happened is told once; after that the page helps to add another.
+  // Show the success message once. After that, the page explains how to add another
+  // computer.
   if (waiting) joins = true;
-  if (!index) joins = false; // it is the first one now
+  if (!index) joins = false; // this is now the first computer
   const requests = connected ? requestBoxes(state, act, render) : [];
   const added = connected && !joins ? addedComputer(state) : null;
   const success = connected && !requests.length && (joins || added?.done);
@@ -73,7 +74,8 @@ async function draw() {
   $("form").hidden = connected || waiting;
   $("secret").hidden = $("startOver").hidden = !secret;
   $("passphrase").required = secret;
-  // One that has been connected before asks again by itself.
+  // A computer that was connected before sends its request again automatically, so
+  // there is nothing to cancel.
   $("cancel").hidden = connected || !(waiting ? !account : byPassphrase);
   if (joining) $("code").textContent = spaced(joining.code);
   $("name").value ||= joining?.name || account?.name || "";

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# The checks CI runs. Once, before the first time: npm ci --prefix tests
-# They cover tracked files, so `git add` new ones first.
+# Runs the same checks as CI. Run `npm ci --prefix tests` once first.
+# Only tracked files are checked, so `git add` new ones first.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 failed=0
 
-# Compared with an empty tree, so every file is checked, not only the diff.
+# Compare with an empty tree to check every file, not just the changes.
 git diff --check "$(git hash-object -t tree /dev/null)" || failed=1
 
 while IFS= read -r -d '' file; do

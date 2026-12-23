@@ -10,31 +10,32 @@ import { isNewer } from "./update.js";
 import { describeTab, faviconUrl, isSyncable } from "./urls.js";
 
 const CLOSED_SHOWN = 50;
-const OLD_MS = 24 * 60 * 60 * 1000; // when to say how old the tabs of a computer are
+const OLD_MS = 24 * 60 * 60 * 1000; // when to show the age of a computer's tabs
 const VIEWS = [["tabs", "tabs"], ["closed", "closed"], ["notes", "notes"], ["find", "search"], ["options", "settings"]];
 const BUTTONS = [["showTabs", "tabs"], ["showClosed", "closed"], ["showNotes", "notes"], ["showSearch", "search"], ["settings", "settings"]];
 const $ = (id) => document.getElementById(id);
 
-// What can be switched off in the settings, for this computer only.
+// Features that can be turned off in the settings, for this computer only.
 const FEATURES = { closed: true, notes: true, files: false };
 
 let account, state, update, joining, features;
 let chosen = null; // the computer whose tabs are listed
-const unfolded = new Set(); // the names of the windows there whose tabs are shown
-let explaining = false; // mirroring was pressed, not yet confirmed
-// Or "closed", "notes", "search" or "settings". The help page may ask for one.
+const unfolded = new Set(); // names of its windows that are expanded
+let explaining = false; // Mirrored was clicked but not confirmed yet
+// Can also be "closed", "notes", "search" or "settings". The help page may request a
+// view.
 let { show: view = "tabs" } = await chrome.storage.session.get("show");
 chrome.storage.session.remove("show");
 let wanted = null; // the mode just chosen, until it is stored
 let wasSame = null;
 let actionError = null;
-let jobs = []; // files being sent or received; see transfers.js
+let jobs = []; // file uploads and downloads; see transfers.js
 
 const fail = (error) => {
   actionError = error;
 };
 
-// Returns whether it worked.
+// Returns whether it succeeded.
 async function act(type, values) {
   actionError = null;
   render();
@@ -66,7 +67,7 @@ function binButton(id, text, remove, quick) {
   return button;
 }
 
-// Goes to the tab if it is open here already.
+// Switches to the tab if the page is already open.
 async function open(url, background) {
   const here = (await chrome.tabs.query({})).find((tab) => describeTab(tab).url === url);
   if (!here) return chrome.tabs.create({ url, active: !background });
@@ -87,7 +88,8 @@ function row({ url, title }, note, onOpen) {
   return element("li", {}, button);
 }
 
-// Even a changed button must not be replaced between press and release.
+// Don't replace a button between press and release, even if it changed, or the click
+// would be lost.
 let pressed = false;
 let late = false;
 addEventListener("pointerdown", () => { pressed = true; }, true);
@@ -102,7 +104,7 @@ for (const type of ["pointerup", "pointercancel", "blur"]) {
 const others = () =>
   Object.entries(state.others).sort(([, a], [, b]) => b.sentAt - a.sentAt);
 
-// How many tabs there will be once every computer's are put together.
+// How many tabs there will be after combining those of all computers.
 function mergedCount() {
   const most = new Map();
   for (const tabs of [state.tabs, ...others().map(([, other]) => other.tabs)]) {
@@ -113,17 +115,17 @@ function mergedCount() {
   return [...most.values()].reduce((sum, n) => sum + n, 0);
 }
 
-// What was closed is still there after leaving the tabs that are shared.
+// Includes tabs that were closed in Mirrored mode, even after leaving it.
 const closedTabs = () => Object.entries({ ...state.closed, ...state.shared })
   .filter(([, entry]) => entry.closed && entry.url)
   .sort(([, a], [, b]) => b.t - a.t || (b.used || 0) - (a.used || 0));
 
-// Those that were open when the browser was last closed, and did not come back.
+// Tabs that were open when the browser was last closed and weren't restored.
 const lostTabs = () => (features.closed && state.lost
   ? Object.entries(state.closed).filter(([, entry]) => entry.t === state.lost) : []);
 
 function choose(id) {
-  // With separate tabs there is always one to look at.
+  // In Separate mode, one computer is always selected.
   chosen = wasSame && view === "tabs" && chosen === id ? null : id;
   view = "tabs";
   explaining = false;
@@ -131,7 +133,8 @@ function choose(id) {
   render();
 }
 
-// Another computer that wants to join this one, or this one waiting for that.
+// Shows computers that want to connect, or the code if this one is waiting for
+// approval.
 function renderAsking(waiting) {
   const added = addedComputer(state);
   const boxes = requestBoxes(state, act, render);
@@ -141,7 +144,7 @@ function renderAsking(waiting) {
 }
 
 function renderMode(same) {
-  // One computer has nothing to mirror.
+  // With only one computer, there is nothing to mirror.
   $("mode").hidden = !same && !others().length;
   $("separate").setAttribute("aria-pressed", !same);
   $("mirrored").setAttribute("aria-pressed", same);
@@ -166,7 +169,7 @@ function renderComputers(same) {
     button.setAttribute("aria-pressed", id === shown);
     return button;
   });
-  // What to do about these is in the settings.
+  // The settings show what to do about these.
   const unreadable = state.unreadable.map(() => element("button", {
     type: "button", className: "computer bad missing", title: t("unknown"), onclick: () => show("settings"),
   }, element("span", { className: "screen" }, icon("alert")),
@@ -179,7 +182,7 @@ function renderComputers(same) {
   $("others").scrollTop = scrollTop;
 }
 
-// A window as one line, with its tabs below once it is unfolded.
+// A window as a single row, with its tabs listed below when expanded.
 function windowRows(key, inside, show, onOpenAll) {
   const open = unfolded.has(key);
   const text = inside[0].title || inside[0].url;
@@ -199,8 +202,8 @@ function windowRows(key, inside, show, onOpenAll) {
   return [heading, ...rows];
 }
 
-// Tabs closed together, with their window, can come back together, and so can
-// all windows that went at once, as in a shutdown. Each day has a heading.
+// Groups closed tabs by day. Tabs that were closed together can be restored
+// together, either one window or, for example after a shutdown, all windows at once.
 function closedRows(closed, reopen) {
   const windows = [...Map.groupBy(closed, ([, { t, win }]) => `${t} ${win}`)].slice(0, CLOSED_SHOWN);
   const ids = (items) => items.map(([id]) => id);
@@ -222,8 +225,8 @@ const allButton = (text, onclick) => element("li", {}, element("button", {
   type: "button", className: "tab all", onclick,
 }, icon("openAll"), element("span", { textContent: text })));
 
-// The tabs of another computer, what was looked at last first. They are easier
-// to find by window, unless there is only one.
+// The tabs of another computer, most recently used first. They are grouped by window
+// if there is more than one.
 function computerRows(id, same, show) {
   const tabs = state.others[id].tabs.toSorted((a, b) => (b.used || 0) - (a.used || 0));
   const windows = [...Map.groupBy(tabs, (tab) => tab.win)];
@@ -282,7 +285,7 @@ function renderLost() {
   $("lost").querySelector("p").textContent = t(one ? "lostOne" : "lostMany", length);
 }
 
-// What was changed shows at once: storing it may have to wait for a sync.
+// Show changes right away, since saving them may have to wait for a sync.
 const unsaved = new Set();
 function currentNotes() {
   const notes = { ...state.notes };
@@ -293,20 +296,20 @@ function currentNotes() {
 async function changeNote(id, values) {
   const change = { id, values, now: Date.now() };
   unsaved.add(change);
-  setTimeout(render); // once the focus has moved
+  setTimeout(render); // after the focus has moved
   try {
     await ask("note", { id, ...values });
     await load();
   } catch (error) {
     fail(error);
-    redraw("noteList"); // shows what is stored, not what was tried
+    redraw("noteList"); // show the stored note, not the failed change
   }
   unsaved.delete(change);
   render();
 }
 
-// Several are often removed in a row, so quick presses count, and the next note
-// is there for the next one at once.
+// Users often delete several notes in a row, so a double-click counts as two clicks,
+// and the next note moves up right away.
 const noteBin = (id) => binButton(id, t("removeNote"), () => {
   changeNote(id, { text: "" });
   render();
@@ -319,8 +322,9 @@ function pageButton({ url }, text, onclick) {
   return button;
 }
 
-// Has the user allow access to Google Drive. That opens a window, which closes
-// this popup; the background goes on, and with `get` it receives that file then.
+// Asks the user for access to Google Drive. This opens a window, which closes the
+// popup, so the background finishes the job. With `get`, it then downloads that
+// file.
 async function useDrive(get) {
   const allowed = await chrome.permissions.request({ permissions: ["identity", "offscreen"] });
   return allowed && act("useDrive", { get });
@@ -405,7 +409,7 @@ function renderNotes() {
   const sending = jobs.filter(({ kind }) => kind === "send");
   draw("transfers", sending.map(({ id }) => id), sending.map(jobRow));
   const notes = listNotes(currentNotes());
-  // Do not pull a line away from under someone who is writing in it.
+  // Don't redraw the list while the user is editing a note.
   if (document.activeElement.matches("#noteList textarea")) return;
   const { scrollTop } = $("noteList");
   draw("noteList", notes.map(([id, { url, file }]) => [id, url, file]), notes.map(noteRow));
@@ -442,7 +446,7 @@ function show(next) {
   render();
 }
 
-// Shows for a moment that it worked.
+// Briefly shows a check mark.
 function confirm(node, before) {
   node.replaceChildren(icon("check"));
   setTimeout(() => node.replaceChildren(icon(before)), 1_500);
@@ -471,7 +475,8 @@ function render() {
   if (same || !others().length) explaining = false;
   const waiting = state.error === "passphrase" && joining?.code;
 
-  // Replacing what has the focus would throw a keyboard user back to the top.
+  // Redrawing the focused element would lose a keyboard user's place, so restore it
+  // afterwards.
   const focused = document.activeElement;
   const place = ["asking", "others", "list", "results", "closed", "noteList", "computerList"].map((id) =>
     [id, [...$(id).querySelectorAll("button, input, textarea")].indexOf(focused)]).find(([, i]) => i >= 0);
@@ -507,7 +512,7 @@ async function load() {
   ({ jobs = [] } = await chrome.storage.session.get("jobs"));
   ({ account, update, joining } = stored);
   features = { ...FEATURES, ...stored.features };
-  // An older version may have left a state without these.
+  // Older versions may have stored a state without these fields.
   state = { unreadable: [], notes: {}, closed: {}, ...stored.state };
   if (state.mode) render();
 }
@@ -520,7 +525,7 @@ async function startSetup() {
 await matchVersions();
 await load();
 if (!account) {
-  // There is nothing to see yet, so go straight to setting up.
+  // There is nothing to show yet, so go straight to setup.
   await startSetup();
 } else {
   prepare();
@@ -547,7 +552,7 @@ if (!account) {
   $("lostNo").onclick = () => act("dismissLost");
   $("features").onchange = ({ target }) => {
     if (target.name === "files" && target.checked) {
-      target.checked = false; // until Google agreed
+      target.checked = false; // until Google grants access
       return useDrive();
     }
     features[target.name] = target.checked;
@@ -573,21 +578,21 @@ if (!account) {
     show("search");
     $("search").select();
   };
-  // Typing anywhere searches.
+  // Typing anywhere starts a search.
   addEventListener("keydown", (event) => {
     if (view === "search" && event.key === "Escape") {
-      event.preventDefault(); // it would close the popup
+      event.preventDefault(); // would close the popup
       show("tabs");
       $("showTabs").focus();
     }
     if (event.key.length !== 1 || event.key === " " || event.ctrlKey || event.metaKey || event.altKey ||
       event.target.matches("input, textarea")) return;
     show("search");
-    $("search").select(); // the letter goes there
+    $("search").select(); // the typed letter goes there
   });
   $("settings").onclick = () => show("settings");
   $("rename").onfocus = () => $("rename").select();
-  $("rename").onblur = () => setTimeout(render); // back to the name if it was left empty
+  $("rename").onblur = () => setTimeout(render); // restores the name if the field was left empty
   $("rename").onkeydown = (event) => {
     if (event.key === "Enter") $("rename").blur();
   };

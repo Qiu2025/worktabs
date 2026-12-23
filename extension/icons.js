@@ -1,4 +1,4 @@
-// Line icons on a 24 by 24 grid.
+// Line icons on a 24 × 24 grid.
 const PATHS = {
   alert: "M12 8v5M12 16.5v.01M10.3 4 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0Z",
   attach: "M20 11.2 12.3 19a5 5 0 0 1-7.1-7.1l8-8a3.3 3.3 0 0 1 4.7 4.7l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3",

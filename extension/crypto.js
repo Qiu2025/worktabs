@@ -1,5 +1,5 @@
-// Tabs are compressed and encrypted here, before they leave the computer. The
-// work factor is fixed in the code: the host must not be able to lower it.
+// Data is compressed and encrypted here before it leaves the computer. The iteration
+// count is hard-coded so that the storage host can't lower it.
 const ITERATIONS = 600_000;
 const PROOF = "worktabs";
 
@@ -33,7 +33,7 @@ export async function deriveKey(passphrase, salt) {
 
 const CURVE = { name: "ECDH", namedCurve: "P-256" };
 
-// Two keys that belong together. `pub` may be known to anyone.
+// Creates a key pair. `pub` can be shared with anyone.
 export async function newPair() {
   const { publicKey, privateKey } = await crypto.subtle.generateKey(CURVE, true, ["deriveBits"]);
   const text = async (format, key) => toBase64(new Uint8Array(await crypto.subtle.exportKey(format, key)));
@@ -42,9 +42,9 @@ export async function newPair() {
 
 export const importPublic = (pub) => crypto.subtle.importKey("raw", fromBase64(pub), CURVE, false, []);
 
-// The key that only the owners of two pairs can make, each from the private half
-// of their own and the public one of the other. `use` keeps keys for different
-// uses apart.
+// Derives a key that only the owners of the two key pairs can compute, each from
+// their own private key and the other's public key. `use` separates keys for
+// different purposes.
 export async function sharedKey(priv, pub, use) {
   const own = await crypto.subtle.importKey("pkcs8", fromBase64(priv), CURVE, false, ["deriveBits"]);
   const secret = await crypto.subtle.deriveBits({ name: "ECDH", public: await importPublic(pub) }, own, 256);
@@ -54,14 +54,15 @@ export async function sharedKey(priv, pub, use) {
     material, 256)));
 }
 
-// Six digits by which a person recognises two public keys. They are slow to
-// make, so that others with the same digits cannot be searched for quickly.
+// Six digits for comparing two public keys by eye. They are slow to compute, which
+// makes it hard to search for other keys with the same digits.
 export async function digits(pub, other) {
   const bytes = fromBase64(await deriveKey(pub, other));
   return String(new DataView(bytes.buffer).getUint32(0) % 1_000_000).padStart(6, "0");
 }
 
-// `name` is the file the text belongs in; it cannot be read under another one.
+// `name` is the file the text belongs to. The text can't be decrypted under another
+// name.
 export async function encrypt(key, name, value) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const plain = await pipe(
@@ -84,9 +85,9 @@ export async function decrypt(key, name, text) {
     await pipe(new Uint8Array(plain), new DecompressionStream("gzip"))));
 }
 
-// Text of a random length, to go in with data. Compressed together with the other
-// tabs, the address a page gives itself makes a file smaller the more it is like
-// theirs. Whoever sees the size must not be able to tell.
+// Random-length padding that is stored with the data. Without it, a page could
+// choose an address similar to the user's other tabs and learn from the compressed
+// size whether it matched.
 export const padding = () => {
   const [length, ...bytes] = crypto.getRandomValues(new Uint8Array(193));
   return toBase64(Uint8Array.from(bytes)).slice(0, length);

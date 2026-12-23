@@ -1,4 +1,4 @@
-// Letting another computer in, and the setup page around it.
+// Approving new computers, and the setup page.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -14,7 +14,7 @@ const joining = (computer) => computer.panel.evaluate(async () => (await chrome.
 const others = async (computer) => Object.values((await computer.state()).others).map(({ name }) => name);
 const seen = (id) => two.panel.waitForSelector(`#${id}:not([hidden])`);
 
-// The page shows that it waits a moment before the request is written.
+// The page shows that it is waiting slightly before the request is written.
 async function requested() {
   await seen("waiting");
   await until(() => two.panel.evaluate(async () => {
@@ -32,7 +32,7 @@ async function shoot(computer, name) {
   }
 }
 
-// On the second computer, up to the code.
+// Requests to join on the second computer and waits for the code.
 async function askIn() {
   await two.exchange();
   await two.openSetup();
@@ -50,7 +50,7 @@ async function bothAlone() {
   assert.deepEqual(cloud.items, {});
 }
 
-// What is there never tells the storage anything, whoever is waiting for what.
+// The stored items never contain readable data at any stage.
 async function assertSecret() {
   const { key, passphrase } = await one.account();
   const text = JSON.stringify(cloud.items);
@@ -58,7 +58,7 @@ async function assertSecret() {
   for (const secret of [key, passphrase, "Desktop", "Laptop"]) assert.ok(!text.includes(secret), secret);
 }
 
-test("the first computer needs nothing but a name", async () => {
+test("the first computer only needs a name", async () => {
   await one.openSetup();
   await one.panel.waitForSelector("#form:not([hidden])");
   assert.equal(await one.panel.inputValue("#name"), "");
@@ -73,21 +73,21 @@ test("the first computer needs nothing but a name", async () => {
   await one.panel.waitForSelector("#connected:not([hidden])");
   assert.equal((await one.account()).name, "Desktop");
   await shoot(one, "connected");
-  // For a while after the browser started nothing is synced, nor answered.
+  // Right after a browser start, nothing is synced or answered.
   await until(async () => (await one.state()).sent, "nothing was sent");
   await one.exchange();
   await assertSecret();
 });
 
-test("as long as there is no other computer, the popup offers to add one", async () => {
+test("the popup offers to add a computer as long as there is only one", async () => {
   await one.popup();
   await one.panel.waitForSelector("#alone:not([hidden])");
   assert.equal(await one.panel.isVisible("#computers"), false);
-  await one.panel.click("#addFirst"); // goes to the page that is still open from the start
+  await one.panel.click("#addFirst"); // switches to the setup page, which is still open
   await until(() => one.panel.evaluate(async () =>
-    (await chrome.tabs.query({ active: true })).some(({ url }) => url.endsWith("/setup.html"))), "no page to add one");
+    (await chrome.tabs.query({ active: true })).some(({ url }) => url.endsWith("/setup.html"))), "the setup page did not open");
   await one.panel.bringToFront();
-  // Nothing but the field: no empty space where notes would be.
+  // Only the input field, without empty space for notes.
   await one.panel.click("#showNotes");
   const { bottom, height } = await one.panel.evaluate(() => ({
     bottom: document.querySelector("#add").getBoundingClientRect().bottom,
@@ -97,7 +97,7 @@ test("as long as there is no other computer, the popup offers to add one", async
   await one.openSetup();
 });
 
-test("another one is let in with one press, and connects by itself", async () => {
+test("another computer is approved with one click and connects by itself", async () => {
   await askIn();
   const { id, code } = await joining(two);
   assert.equal((await two.panel.textContent("#code")).replace(/\s/g, ""), code);
@@ -113,31 +113,31 @@ test("another one is let in with one press, and connects by itself", async () =>
   await shoot(one, "asked");
   await one.panel.click("#asking .primary");
   await one.panel.waitForSelector("#asking .added");
-  await until(async () => await one.badge() === "", "the badge stays");
+  await until(async () => await one.badge() === "", "the badge was not cleared");
   await one.exchange();
   assert.deepEqual((await one.state()).asking, []);
   await assertSecret();
-  await two.exchange(); // nobody asks it to go on
+  await two.exchange(); // without any user action
   await seen("success");
-  await until(async () => (await two.state()).sent, "it did not go on");
+  await until(async () => (await two.state()).sent, "joining did not continue");
   assert.equal((await two.account()).passphrase, (await one.account()).passphrase);
   assert.equal(await joining(two), undefined);
   await two.sync();
   await one.sync();
   assert.deepEqual([await others(one), await others(two)], [["Laptop"], ["Desktop"]]);
   assert.deepEqual(letters(), []);
-  // Both sides are told that it worked.
+  // Both computers show that it worked.
   await one.panel.waitForSelector("#asking .added.done");
   assert.equal(await one.panel.textContent("#asking"), "“Laptop” is connected");
   await shoot(one, "added");
-  await until(async () => !(await one.state()).admitted, "told again and again");
+  await until(async () => !(await one.state()).admitted, "the confirmation was not cleared");
   await shoot(two, "success");
   assert.equal(await two.panel.textContent("#title"), "This computer is connected");
   await two.openSetup();
   await seen("connected");
 });
 
-test("the page that opened first is enough to add another one", async () => {
+test("another computer can be added from the page that opened after installation", async () => {
   await two.ask({ type: "disconnect" });
   await one.sync();
   await one.openSetup();
@@ -160,13 +160,13 @@ test("the page that opened first is enough to add another one", async () => {
   assert.equal(await one.panel.textContent("#title"), "“Laptop” is connected");
   await shoot(one, "finished");
   const closed = one.panel.waitForEvent("close");
-  // The page may be gone before the click has come to its end.
+  // The page may close before the click completes.
   await Promise.all([closed, one.panel.click("#done").catch(() => {})]);
   one.panel = await one.context.newPage();
   await one.popup();
 });
 
-test("one that is turned away says so, and may ask again or stop", async () => {
+test("a declined computer says so, and can ask again or stop", async () => {
   await two.ask({ type: "disconnect" });
   await askIn();
   await one.answer("turnAway");
@@ -191,20 +191,20 @@ test("one that is turned away says so, and may ask again or stop", async () => {
   assert.deepEqual([letters(), (await one.state()).asking], [[], []]);
 });
 
-test("the answer may come after the browser was closed", async () => {
+test("the approval may arrive after the browser was closed", async () => {
   await askIn();
   const { code } = await joining(two);
   await two.stop();
   assert.equal((await one.answer("letIn")).code, code);
   await two.start();
   await two.exchange();
-  await until(async () => (await two.state())?.sent, "it did not go on");
+  await until(async () => (await two.state())?.sent, "joining did not continue");
   await two.sync();
   await one.sync();
   assert.deepEqual(await others(one), ["Laptop"]);
 });
 
-test("the passphrase does instead, when no other computer is at hand", async () => {
+test("the passphrase works when no other computer is available", async () => {
   await two.ask({ type: "disconnect" });
   await askIn();
   await two.panel.click("#usePassphrase");
@@ -224,7 +224,7 @@ test("the passphrase does instead, when no other computer is at hand", async () 
   assert.deepEqual(letters(), []);
 });
 
-test("nothing anyone leaves there does harm, and it does not stay", async () => {
+test("invalid requests do no harm and are cleaned up", async () => {
   await two.ask({ type: "disconnect" });
   await askIn();
   const { id } = await joining(two);
@@ -242,7 +242,7 @@ test("nothing anyone leaves there does harm, and it does not stay", async () => 
   let { asking, error } = await one.state();
   assert.deepEqual([asking.map((ask) => ask.id), error], [[id], null]);
 
-  // More than anyone could want.
+  // Far more requests than anyone would send.
   const pub = await findDoor(door);
   for (let i = 0; i < 7; i++) {
     const asker = { id: crypto.randomUUID(), name: `Computer ${i}`, door: pub, ...await newPair() };
@@ -251,18 +251,19 @@ test("nothing anyone leaves there does harm, and it does not stay", async () => 
   await one.sync();
   assert.equal((await one.state()).asking.length, 5);
 
-  // A day later all of it goes, but who is still waiting asks on.
+  // A day later they are all removed, but a computer that is still waiting asks
+  // again.
   await until(async () => {
     const { letters: known } = await one.state();
     await one.patch("local", "state", { letters: Object.fromEntries(Object.keys(known).map((name) => [name, 1])) });
     await one.sync();
-    return letters().length === 2; // a round that was already running may undo the change
-  }, "it is still there");
+    return letters().length === 2; // a sync that was already running may undo the change
+  }, "old requests were not removed");
   assert.deepEqual(letters(), ["ask-constructor", "let-"]);
   for (const name of letters()) delete cloud.items[name];
   await two.sync();
 
-  // The door is put back, and asked at anew.
+  // The door is recreated, and the request is sent again for the new one.
   cloud.items.door = '{"pub":"AAAA"}';
   await one.sync();
   assert.ok(await openDoor((await one.account()).key, cloud.items.door));
@@ -272,7 +273,7 @@ test("nothing anyone leaves there does harm, and it does not stay", async () => 
   await seen("success");
 });
 
-test("two computers set up apart from each other: one asks by itself, and loses nothing", async () => {
+test("if two computers are set up separately, one asks to join and loses nothing", async () => {
   await bothAlone();
   await two.open("mine");
   cloud.down = true;
@@ -290,7 +291,7 @@ test("two computers set up apart from each other: one asks by itself, and loses 
   await one.answer("turnAway");
   await two.sync();
   await two.sync();
-  await seen("form"); // it does not insist
+  await seen("form"); // it doesn't keep asking
   assert.deepEqual([await two.panel.inputValue("#name"), letters()], ["Laptop", []]);
   await two.panel.click("#connect");
   await requested();
@@ -305,7 +306,7 @@ test("two computers set up apart from each other: one asks by itself, and loses 
   assert.equal(await two.badge(), "");
 });
 
-test("those with an older version are joined with their passphrase, which is not kept", async () => {
+test("computers with an older version can be joined with their passphrase, which isn't stored", async () => {
   await bothAlone();
   const salt = newSalt();
   const chosen = "passwordpassword";
@@ -319,7 +320,7 @@ test("those with an older version are joined with their passphrase, which is not
     [await chrome.storage.local.get(), await chrome.storage.session.get(), await chrome.storage.sync.get()]));
   assert.ok(!(await stored()).includes(chosen));
   assert.equal(cloud.items.index, index);
-  // From then on it can let others in.
+  // It can now approve other computers.
   assert.equal(await one.connect(), "");
   await one.sync();
   assert.deepEqual(await others(one), ["Laptop"]);

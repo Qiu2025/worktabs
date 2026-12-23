@@ -1,5 +1,5 @@
-// Things that happen to tabs, clocks and profiles without the user meaning to
-// change anything elsewhere.
+// Things that happen to tabs, clocks and profiles without the user meaning to change
+// anything on other computers.
 import assert from "node:assert/strict";
 import { cpSync } from "node:fs";
 import { test } from "node:test";
@@ -9,7 +9,7 @@ useTwoComputers(() => connectBoth("same", "alpha", "beta", "form", "work"));
 
 const both = async (...order) => { for (const computer of order) await computer.sync(); };
 
-test("a page that signs the user out by itself is not replaced elsewhere", async () => {
+test("a page that signs the user out by itself isn't replaced elsewhere", async () => {
   await two.onTab("work", "update", { active: true });
   await two.panel.waitForTimeout(500);
   await two.panel.bringToFront();
@@ -23,7 +23,7 @@ test("a page that signs the user out by itself is not replaced elsewhere", async
   assert.deepEqual(await one.tabs(), ["alpha", "beta", "form", "work"]);
 });
 
-test("a page of the browser itself is left alone when its old tab closes", async () => {
+test("a tab that now shows a browser page stays open when it closes elsewhere", async () => {
   const open = () => two.panel.evaluate(async () =>
     (await chrome.tabs.query({})).some((tab) => tab.url.startsWith("chrome://version")));
   await two.onTab("beta", "update", { url: "chrome://version" });
@@ -33,7 +33,7 @@ test("a page of the browser itself is left alone when its old tab closes", async
   assert.ok(await open());
 });
 
-test("an unsaved form stays open, and does not hold up anything", async () => {
+test("an unsaved form stays open and doesn't block syncing", async () => {
   await two.onTab("form", "update", { active: true });
   await two.panel.waitForTimeout(500);
   await two.sync();
@@ -51,7 +51,7 @@ test("an unsaved form stays open, and does not hold up anything", async () => {
   assert.ok(!(await one.tabs()).includes("form"));
 });
 
-test("syncing goes on after the clock was set back", async () => {
+test("syncing continues after the clock was set back", async () => {
   const ahead = Date.now() + 3 * 3_600_000;
   await one.panel.goto(`chrome-extension://${one.id}/waiting.html`);
   const { sent } = await one.state();
@@ -61,7 +61,7 @@ test("syncing goes on after the clock was set back", async () => {
   await until(async () => (await one.state()).sent.digest.includes("later"), "nothing was sent");
 });
 
-test("waiting tabs survive switching the extension off and on", async () => {
+test("waiting tabs survive disabling and enabling the extension", async () => {
   await one.ask({ type: "mode", value: "separate" });
   await both(two, two);
   const waiting = (await two.state()).waiting.length;
@@ -79,7 +79,7 @@ test("waiting tabs survive switching the extension off and on", async () => {
   assert.deepEqual(await two.tabs(), tabs);
 });
 
-test("a copied browser profile becomes a computer of its own", async () => {
+test("a copied browser profile becomes a separate computer", async () => {
   await one.stop();
   const copy = new Computer("Copy");
   cpSync(one.profile, copy.profile, { recursive: true });

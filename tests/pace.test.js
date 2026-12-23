@@ -1,4 +1,4 @@
-// Chrome's budget for changes by extensions, as its source has it, against ours.
+// Compares our pacing with Chrome's budget for extensions, based on its source code.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spacing, spend } from "../extension/pace.js";
@@ -26,18 +26,18 @@ function useAllDay(changes) {
   return { emptied, longest };
 }
 
-test("a day of browsing never uses up Chrome's budget, and tabs opened or closed go at once", () => {
+test("a day of browsing never uses up Chrome's budget, and opened or closed tabs sync at once", () => {
   const { emptied, longest } = useAllDay((second) =>
     (second % 240 === 0 ? "urgent" : second % 7 === 0 && "page"));
   assert.equal(emptied, false);
   assert.ok(longest <= 3_000, `${longest} ms`);
 });
 
-test("even without a pause, Chrome's budget is not used up", () => {
+test("constant changes don't use up Chrome's budget", () => {
   assert.equal(useAllDay(() => "urgent").emptied, false);
 });
 
-test("a clock that was set back does not stop anything", () => {
+test("setting the clock back doesn't stop syncing", () => {
   assert.equal(spacing({ left: 80, at: 9e12 }, true, 0), 3_000);
   assert.deepEqual(spend({ left: 80, at: 9e12 }, 5), { left: 79, at: 5 });
 });

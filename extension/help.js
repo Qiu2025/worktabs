@@ -1,6 +1,7 @@
 import { element, prepare, t } from "./ui.js";
 
-// What an answer names in braces is a link to it, called as it is there.
+// Names in braces in an answer become links to that place, labelled with its name in
+// the interface.
 const VIEWS = {
   separate: "tabs", mirrored: "tabs", closed: "closed", notes: "notes", settings: "settings", filesFeature: "settings",
 };
@@ -11,7 +12,7 @@ async function open(name) {
   await chrome.storage.session.set({ show: VIEWS[name] });
   try {
     await chrome.action.openPopup();
-  } catch { // an older Chrome
+  } catch { // not supported in older Chrome versions
     await chrome.tabs.create({ url: "popup.html" });
   }
 }

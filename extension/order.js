@@ -1,28 +1,28 @@
-// The order of shared tabs: one list of entry ids for all computers, and the
-// latest change wins. It says nothing about windows, so only the order inside
-// each window is compared with the list.
+// The order of shared tabs: a single list of entry ids for all computers, where the
+// latest change wins. The list ignores windows, so only the order within each
+// window is compared with it.
 //
-// A window is a list of { id, pinned } from left to right. Pinned tabs always
-// come first in a browser, so they are ordered among themselves.
+// A window is a list of { id, pinned } from left to right. Browsers always show
+// pinned tabs first, so pinned and unpinned tabs are ordered separately.
 
 const parts = (window) => [
   window.filter((tab) => tab.pinned).map((tab) => tab.id),
   window.filter((tab) => !tab.pinned).map((tab) => tab.id),
 ];
 
-// The list after what the user did here: tabs opened, moved or closed.
+// Updates the list after the user opened, moved or closed tabs here.
 export function arrange(ids, windows, isOpen) {
   const list = ids.filter(isOpen);
   for (const part of windows.flatMap(parts)) {
     const known = new Set(list);
-    // The places these tabs hold stay theirs; the tabs trade them.
+    // Reorder these tabs within the positions they already have in the list.
     const inWindow = new Set(part);
     const here = part.filter((id) => known.has(id));
     let next = 0;
     for (let i = 0; i < list.length; i++) {
       if (inWindow.has(list[i])) list[i] = here[next++];
     }
-    // A new tab goes next to its neighbour.
+    // Insert a new tab next to its neighbour.
     part.forEach((id, i) => {
       if (known.has(id)) return;
       const after = i > 0 ? list.indexOf(part[i - 1]) + 1
@@ -33,8 +33,8 @@ export function arrange(ids, windows, isOpen) {
   return list;
 }
 
-// The ids of the windows in which someone moved a tab between two looks at the same
-// tabs. Those that went to another window or were pinned do not count.
+// Returns the ids of windows in which a tab was moved between two snapshots. Tabs
+// that were pinned, unpinned or moved to another window don't count.
 export function movedWindows(before, after) {
   const place = ({ id, windowId, pinned }) => `${id} ${windowId} ${pinned}`;
   const inBoth = (some, others) => {
@@ -48,15 +48,15 @@ export function movedWindows(before, after) {
   });
 }
 
-// How a window has to look to match the list.
+// The order a window's tabs should have according to the list.
 export function sorted(ids, window) {
   const place = new Map(ids.map((id, i) => [id, i]));
   const at = (id) => place.get(id) ?? Infinity;
   return parts(window).flatMap((part) => part.sort((a, b) => at(a) - at(b) || 0));
 }
 
-// The moves, as [item, new index], that put `wanted` in the places its items
-// hold in `all`, while the other items keep theirs.
+// The moves, as [item, new index], that put `wanted` in order within `all` without
+// changing the positions of the other items.
 export function moves(all, wanted) {
   const some = new Set(wanted);
   const left = [...wanted];

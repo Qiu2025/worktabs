@@ -1,5 +1,5 @@
-// Two browser profiles stand in for two computers. The only differences from the
-// extension that ships are the addresses of GitHub and Google Drive.
+// Uses two browser profiles as two computers. The extension is the same as the
+// released one, except for the addresses of GitHub and Google Drive.
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ import { startServer } from "./web.js";
 
 const work = mkdtempSync(join(tmpdir(), "worktabs-"));
 export const extension = join(work, "extension");
-export const shots = process.env.SCREENSHOTS; // a folder, to look at the interface
+export const shots = process.env.SCREENSHOTS; // a folder for screenshots of the interface
 
 export let web, cloud, one, two;
 
@@ -25,7 +25,7 @@ export class Computer {
     this.context = await chromium.launchPersistentContext(this.profile, {
       channel: "chromium",
       locale: "en-US",
-      // Playwright resizing a tab just as the browser unloads it crashes Chromium.
+      // Chromium crashes if Playwright resizes a tab while the browser unloads it.
       viewport: shots ? undefined : null,
       args: [
         `--disable-extensions-except=${extension}`, `--load-extension=${extension}`,
@@ -35,19 +35,20 @@ export class Computer {
     this.worker = this.context.serviceWorkers()[0] ||
       await this.context.waitForEvent("serviceworker");
     this.id = new URL(this.worker.url()).host;
-    // The setup page opens by itself the first time, in place of a blank tab.
+    // On the first start, the setup page opens in place of a blank tab.
     if (!this.started) {
       await until(() => this.context.pages().some((page) => page.url().endsWith("/setup.html")),
         "the setup page did not open");
     }
     this.started = true;
-    // As for anyone who installs from a ZIP; without it a reload disables it.
+    // Users who install from a ZIP file have developer mode on. Without it,
+    // reloading the extension disables it.
     const settings = await this.context.newPage();
     await settings.goto("chrome://extensions");
     await settings.evaluate(() =>
       chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }));
     await settings.close();
-    // An extension page to work from. It is not synced.
+    // An extension page for running commands. It isn't synced.
     this.panel = await this.context.newPage();
     await this.panel.goto(`chrome-extension://${this.id}/setup.html`);
   }
@@ -60,8 +61,8 @@ export class Computer {
   openSetup() {
     return this.panel.goto(`chrome-extension://${this.id}/setup.html`);
   }
-  // Through the setup page. Those that are connected already let this one in,
-  // unless it is to enter the passphrase. Returns the error shown.
+  // Connects through the setup page. A connected computer approves the request,
+  // unless a passphrase is given. Returns the error shown.
   async connect(passphrase) {
     await this.exchange();
     const page = await this.context.newPage();
@@ -94,7 +95,7 @@ export class Computer {
     await this.exchange();
     return error;
   }
-  // Lets the one computer in that asks for it, or turns it away.
+  // Approves or declines the only pending request.
   async answer(type) {
     await this.sync();
     const { asking } = await this.state();
@@ -102,7 +103,7 @@ export class Computer {
     assert.equal((await this.ask({ type, id: asking[0].id })).error, undefined);
     return asking[0];
   }
-  // Test browsers have no Chrome sync, so what it would carry is carried here.
+  // Test browsers have no Chrome sync, so this copies the data instead.
   async exchange() {
     if (cloud.down) return;
     const local = await this.panel.evaluate(() => chrome.storage.sync.get(null));
@@ -123,7 +124,7 @@ export class Computer {
     await this.exchange();
     assert.equal((await this.ask({ type: "sync" })).error, undefined);
   }
-  // Changes what is stored, such as the times after the clock was set back.
+  // Changes stored data, for example to simulate a clock that was set back.
   patch(area, key, values) {
     return this.panel.evaluate(async ([a, k, v]) => {
       const stored = (await chrome.storage[a].get(k))[k];
@@ -142,13 +143,13 @@ export class Computer {
   badge() {
     return this.panel.evaluate(() => chrome.action.getBadgeText({}));
   }
-  // The names of the pages open here, whether loaded or waiting.
+  // The names of the test pages open here, whether loaded or waiting.
   tabs() {
     return this.panel.evaluate(async () => (await chrome.tabs.query({}))
       .map((tab) => decodeURIComponent(tab.pendingUrl || tab.url).match(/\/page\/([\w-]+)/)?.[1])
       .filter(Boolean).sort());
   }
-  // The same by window.
+  // The same, grouped by window.
   windows() {
     return this.panel.evaluate(async () => (await chrome.windows.getAll({ populate: true }))
       .map(({ tabs }) => tabs.map((tab) =>
@@ -163,7 +164,8 @@ export class Computer {
       }
     }, names.map((name) => `${web.origin}/page/${name}`));
   }
-  // As a person would: the browser, not a script on a page, does it.
+  // Opens the page through the browser rather than from a script on a page, as a
+  // user would.
   open(name) {
     return this.panel.evaluate(async (url) => {
       const tab = await chrome.tabs.create({ url, active: false });
@@ -178,7 +180,7 @@ export class Computer {
         .find((t) => decodeURIComponent(t.pendingUrl || t.url).includes(part));
       if (act === "close") return chrome.tabs.remove(tab.id);
       if (act === "move") return void await chrome.tabs.move(tab.id, v);
-      // Nobody types an address into a tab without looking at it.
+      // Users only enter an address in the active tab.
       for (const step of v.url ? [{ active: true }, v] : [v]) {
         await chrome.tabs.update(tab.id, step);
         do await new Promise((done) => setTimeout(done, 100));
@@ -204,7 +206,7 @@ export async function until(check, message) {
   }
 }
 
-// Starts two computers before the tests of a file and stops them after.
+// Starts two computers before the tests in a file and stops them afterwards.
 export function useTwoComputers(prepare) {
   before(async () => {
     web = await startServer();
@@ -230,7 +232,7 @@ export function useTwoComputers(prepare) {
   });
 }
 
-// Connects both, with the named pages open on the first.
+// Connects both computers, with the named pages open on the first.
 export async function connectBoth(mode, ...names) {
   for (const name of names) await one.open(name);
   assert.equal(await one.connect(), "");

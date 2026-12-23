@@ -1,4 +1,4 @@
-// Using the interface while it is being redrawn, and when something fails.
+// Using the interface while it redraws or when something fails.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -14,7 +14,7 @@ useTwoComputers(async () => {
 const texts = async () => Object.values((await one.state()).notes).map(({ text }) => text).filter(Boolean);
 const look = (name) => shots && one.panel.screenshot({ path: join(shots, `popup-${name}.png`) });
 
-// Presses with the mouse, and lets something change before it is released.
+// Presses the mouse button and changes something before releasing it.
 async function pressDuring(selector, change) {
   const box = await one.panel.locator(selector).boundingBox();
   await one.panel.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -24,7 +24,7 @@ async function pressDuring(selector, change) {
   await one.panel.mouse.up();
 }
 
-test("a press counts even if the popup is redrawn before it ends", async () => {
+test("a click counts even if the popup redraws before it ends", async () => {
   await one.popup();
   await pressDuring("#showNotes", () => one.ask({ type: "note", id: "a", text: "first" }));
   await one.panel.waitForSelector("#noteList .note");
@@ -34,21 +34,21 @@ test("a press counts even if the popup is redrawn before it ends", async () => {
   await until(() => one.panel.locator(".note").count().then((n) => n === 3), "notes are missing");
 });
 
-test("a note is rewritten with the keyboard, which can also leave it", async () => {
+test("a note can be edited and left with the keyboard", async () => {
   const field = one.panel.locator(".note textarea").nth(0);
   await field.focus();
   await one.panel.keyboard.press("End");
   await one.panel.keyboard.type(" oned");
   await one.panel.keyboard.press("Backspace");
   await one.panel.keyboard.press("Tab");
-  await until(async () => (await texts()).includes("third one"), "not rewritten");
+  await until(async () => (await texts()).includes("third one"), "the note was not edited");
   assert.equal(await one.panel.evaluate(() => document.activeElement.closest(".note button")?.title), "Delete");
   await one.panel.keyboard.press("Shift+Tab");
   assert.equal(await field.evaluate((node) => node === document.activeElement), true);
 });
 
-test("a note is removed with a second press, however quick, even during a sync", async () => {
-  // The first press counts right after writing in another note.
+test("a note is deleted on the second click, however quick, even during a sync", async () => {
+  // The first click counts right after editing another note.
   const names = async () => one.panel.locator(".note textarea").evaluateAll((all) => all.map(({ value }) => value));
   await one.panel.locator(".note textarea").nth(0).fill("rewritten");
   const box = await one.panel.locator(".note").nth(0).locator("button").last().boundingBox();
@@ -58,10 +58,10 @@ test("a note is removed with a second press, however quick, even during a sync",
   await one.panel.waitForSelector(".note .armed");
   assert.equal((await names()).length, 3);
   await look("note-armed");
-  // Anything else means no.
+  // Any other action cancels the deletion.
   await one.panel.click("#newNote");
-  await until(async () => !(await one.panel.locator(".note .armed").count()), "it is still armed");
-  // Something else holds what is stored, as a slow sync does.
+  await until(async () => !(await one.panel.locator(".note .armed").count()), "the delete button is still armed");
+  // Something else locks the stored state, like a slow sync would.
   await one.worker.evaluate(() => {
     const { set } = chrome.storage.local;
     chrome.storage.local.set = async (...values) => {
@@ -70,14 +70,14 @@ test("a note is removed with a second press, however quick, even during a sync",
     };
     setTimeout(() => { chrome.storage.local.set = set; }, 1_500);
   });
-  await press(4); // the next one takes the place of the first
-  await until(async () => !(await one.panel.locator(".note .armed").count()), "a press was not counted");
+  await press(4); // the next note moves into its place
+  await until(async () => !(await one.panel.locator(".note .armed").count()), "a click was not counted");
   assert.equal((await names()).length, 1);
-  assert.equal((await texts()).length, 3, "it did not wait for what is stored");
-  await until(async () => (await texts()).length === 1, "not removed for good");
-  // By keyboard, the next one is at hand.
+  assert.equal((await texts()).length, 3, "the popup waited for the stored state");
+  await until(async () => (await texts()).length === 1, "the notes were not deleted");
+  // With the keyboard, the focus moves to the next note.
   for (const id of ["d", "e"]) await one.ask({ type: "note", id, text: id });
-  await until(async () => (await names()).length === 3, "they are not shown");
+  await until(async () => (await names()).length === 3, "the notes are not shown");
   await one.panel.locator(".note").nth(2).locator("button").focus();
   await one.panel.keyboard.press("Enter");
   await one.panel.waitForSelector(".note .armed");
@@ -86,21 +86,21 @@ test("a note is removed with a second press, however quick, even during a sync",
   assert.equal(await one.panel.evaluate(() => document.activeElement.closest(".note button")?.title), "Delete");
 });
 
-test("ticking with the keyboard keeps the place", async () => {
+test("ticking a note with the keyboard keeps the focus", async () => {
   await one.panel.locator(".note input[type=checkbox]").nth(0).focus();
   await one.panel.keyboard.press("Space");
-  await until(async () => Object.values((await one.state()).notes).some(({ done }) => done), "not ticked");
+  await until(async () => Object.values((await one.state()).notes).some(({ done }) => done), "the note was not ticked");
   await one.panel.waitForTimeout(200);
   assert.equal(await one.panel.evaluate(() => document.activeElement.type), "checkbox");
 });
 
-test("a note that is an address opens it, whether added today or by an older version", async () => {
+test("a note that is an address opens it, including notes from older versions", async () => {
   await one.ask({ type: "note", id: "old", text: "Alpha", url: `${web.origin}/page/alpha` });
   await one.popup();
   await one.panel.click("#showNotes");
   await one.panel.fill("#newNote", `${web.origin}/page/linked`);
   await one.panel.keyboard.press("Enter");
-  await until(() => one.panel.locator(".note .page").count().then((n) => n === 2), "no way to open them");
+  await until(() => one.panel.locator(".note .page").count().then((n) => n === 2), "the page buttons are missing");
   await look("page");
   await one.sync();
   await two.sync();
@@ -111,7 +111,7 @@ test("a note that is an address opens it, whether added today or by an older ver
   await two.onTab("linked", "close");
 });
 
-test("a feature that is switched off is gone, until it is switched on again", async () => {
+test("a feature that is turned off is hidden until it is turned on again", async () => {
   await one.popup();
   const seen = () => one.panel.locator("#nav > button:visible").count();
   assert.equal(await seen(), 5);
@@ -126,10 +126,10 @@ test("a feature that is switched off is gone, until it is switched on again", as
   assert.equal(await seen(), 5);
 });
 
-test("a double-click does not remove a computer, and a failed removal can be repeated", async () => {
+test("a double-click doesn't remove a computer, and a failed removal can be retried", async () => {
   await one.popup();
   const { width } = await one.panel.locator("#others").boundingBox();
-  assert.ok(width < 100, "one computer takes the room of two");
+  assert.ok(width < 100, "a single computer takes too much space");
   await one.panel.click("#settings");
   await one.panel.locator("#computerList button").dblclick();
   await one.panel.waitForSelector("#computerList .armed");
@@ -149,7 +149,7 @@ test("a double-click does not remove a computer, and a failed removal can be rep
   assert.equal(Object.keys((await one.state()).others).length, 1);
 });
 
-test("a search finds what is open here, elsewhere or closed, each page once", async () => {
+test("search finds each open page here or elsewhere and each closed page once", async () => {
   const [[id, other]] = Object.entries((await one.state()).others);
   const page = (name) => ({ url: `https://example.com/${name}`, title: name });
   const tabs = [{ url: `${web.origin}/page/alpha`, title: "alpha" }, ...["Alps", "b", "c", "d", "e", "f"].map(page)];
@@ -159,7 +159,7 @@ test("a search finds what is open here, elsewhere or closed, each page once", as
   });
   await one.popup();
   await one.panel.waitForSelector("#list .tab");
-  await one.panel.keyboard.type("alp"); // anywhere
+  await one.panel.keyboard.type("alp"); // anywhere on the page
   await one.panel.waitForSelector("#results .tab");
   const rows = await one.panel.locator("#results .tab").evaluateAll((nodes) => nodes.map((node) =>
     [node.title.split("/").at(-1), node.querySelector("small")?.textContent]));
@@ -172,7 +172,7 @@ test("a search finds what is open here, elsewhere or closed, each page once", as
   assert.equal(await one.panel.isVisible("#find"), false);
 });
 
-test("closed tabs are listed by day, in rows like those of open ones", async () => {
+test("closed tabs are listed by day, in the same rows as open tabs", async () => {
   const at = (days) => new Date().setHours(0, 0, 0, 0) - days * 86_400_000 + (days ? 43_200_000 : 0);
   const entry = (name, days, win) =>
     ({ url: `https://example.com/${name}`, title: name, closed: true, t: at(days), win });
@@ -190,7 +190,7 @@ test("closed tabs are listed by day, in rows like those of open ones", async () 
   await one.panel.click("#showTabs");
 });
 
-test("notes belong to no computer, and pressing one always shows that one", async () => {
+test("clicking a computer always leaves the notes and shows its tabs", async () => {
   const pressed = () => one.panel.locator("#computers [aria-pressed=true]").evaluateAll((nodes) =>
     nodes.map((node) => node.lastChild.textContent));
   const second = one.panel.locator("#others button", { hasText: "Second" });
@@ -205,7 +205,7 @@ test("notes belong to no computer, and pressing one always shows that one", asyn
   assert.equal(await one.panel.isVisible("#notes"), false);
 });
 
-test("everything fits into a popup, however much there is", async () => {
+test("everything fits in the popup, however much there is", async () => {
   const [[id, other]] = Object.entries((await one.state()).others);
   const tabs = Array.from({ length: 30 }, (_, i) => ({ url: `https://example.com/${i}`, title: `Page ${i}` }));
   const others = Object.fromEntries(Array.from({ length: 6 }, (_, i) =>
@@ -230,10 +230,10 @@ test("everything fits into a popup, however much there is", async () => {
   await until(async () => {
     await one.sync();
     return !await one.panel.isVisible("#problem");
-  }, "the old problem is still shown");
+  }, "the old error is still shown");
 });
 
-test("mirroring is explained before it starts, and leaving that changes nothing", async () => {
+test("mirroring is explained before it starts, and cancelling changes nothing", async () => {
   await one.popup();
   const explained = () => one.panel.isVisible("#explain");
   await one.panel.click("#mirrored");
@@ -252,7 +252,7 @@ test("mirroring is explained before it starts, and leaving that changes nothing"
   assert.equal((await one.state()).mode.value, "separate");
 });
 
-test("the switch stays as chosen while that is stored", async () => {
+test("the mode switch keeps the new choice while it is being saved", async () => {
   await one.popup();
   await one.panel.click("#mirrored");
   await one.panel.keyboard.press("Enter"); // on the main button
@@ -269,8 +269,8 @@ test("the switch stays as chosen while that is stored", async () => {
   assert.equal(await one.panel.locator("#others [aria-pressed=true]").count(), 0);
 });
 
-// A popup that finds `values` in the storage too, as another part of the
-// extension would leave them, and notes in `asked` what it asks for.
+// Opens the popup with `values` added to the stored data, as if another part of the
+// extension had written them, and records its requests in `asked`.
 async function popupWith(values) {
   const page = await one.context.newPage();
   await page.addInitScript((extra) => {
@@ -300,7 +300,7 @@ async function popupWith(values) {
   return page;
 }
 
-test("a computer that wants in is shown in every view, and let in or turned away", async () => {
+test("a computer that wants to connect is shown in every view and can be approved or declined", async () => {
   const page = await popupWith({ state: { asking: [
     { id: "x", name: "<b>New</b>", code: "482913" }, { id: "y", name: "Other", code: "000042" },
   ] } });
@@ -318,15 +318,15 @@ test("a computer that wants in is shown in every view, and let in or turned away
   assert.equal((await codes()).length, 2);
   await page.evaluate(() => { globalThis.broken = false; });
   await page.locator("#asking .primary").first().click();
-  await until(async () => (await codes()).join() === "000 042", "still asking");
+  await until(async () => (await codes()).join() === "000 042", "the request is still shown");
   await page.locator("#asking .secondary").click();
-  await until(async () => !(await codes()).length, "still asking");
+  await until(async () => !(await codes()).length, "the request is still shown");
   assert.deepEqual(await page.evaluate(() => globalThis.asked), [
     { type: "letIn", id: "x" }, { type: "letIn", id: "x" }, { type: "turnAway", id: "y" }]);
   await page.close();
 });
 
-test("a computer that waits to be let in shows its code, not a problem", async () => {
+test("a computer waiting for approval shows its code, not an error", async () => {
   const page = await popupWith({ state: { error: "passphrase" }, joining: { name: "Study", code: "031007" } });
   assert.equal(await page.textContent("#asking strong"), "031 007");
   assert.equal(await page.isVisible("#problem"), false);
@@ -334,7 +334,7 @@ test("a computer that waits to be let in shows its code, not a problem", async (
   await page.close();
 });
 
-test("the passphrase is hidden until asked for, can be copied, and may be missing", async () => {
+test("the passphrase is hidden by default, can be copied and may be missing", async () => {
   const without = await popupWith({ account: { passphrase: null } });
   await without.click("#settings");
   assert.equal(await without.isVisible("#passphrase"), false);
@@ -358,7 +358,7 @@ test("the passphrase is hidden until asked for, can be copied, and may be missin
   await page.close();
 });
 
-test("the help has an answer to every question, and works by keyboard", async () => {
+test("the help answers every question and works with the keyboard", async () => {
   await one.popup();
   const [page] = await Promise.all([
     one.context.waitForEvent("page"), one.panel.click("#nav a[href='help.html']")]);
@@ -371,7 +371,7 @@ test("the help has an answer to every question, and works by keyboard", async ()
   await page.keyboard.press("Enter");
   assert.ok(await second.locator("p").isVisible());
   assert.ok(texts.every((text) => !/[{}]/.test(text)));
-  // The names of places in it lead there, in the popup or else in a tab.
+  // Links in the answers open that place in the popup, or in a tab if that fails.
   const go = (name) => page.locator("details p").getByRole("button", { name, exact: true, includeHidden: true }).first()
     .evaluate((link) => { link.closest("details").open = true; link.click(); });
   const popups = () => page.evaluate(async () =>
@@ -379,7 +379,7 @@ test("the help has an answer to every question, and works by keyboard", async ()
   await page.bringToFront();
   await go("Closed");
   await until(popups, "the popup did not open");
-  await until(async () => !(await page.evaluate(() => chrome.storage.session.get("show"))).show, "it was not told where to go");
+  await until(async () => !(await page.evaluate(() => chrome.storage.session.get("show"))).show, "the popup ignored the requested view");
   await page.evaluate(() => { chrome.action.openPopup = () => Promise.reject(new Error("too old")); });
   for (const [name, id] of [["Closed", "closed"], ["Settings", "options"], ["Mirrored", "tabs"]]) {
     const [opened] = await Promise.all([one.context.waitForEvent("page"), go(name)]);
@@ -393,12 +393,12 @@ test("the help has an answer to every question, and works by keyboard", async ()
   await page.close();
 });
 
-test("the computer is renamed with the keyboard, which can also leave the field", async () => {
+test("the computer can be renamed with the keyboard", async () => {
   const page = one.panel;
   await one.popup();
   await page.click("#settings");
   const named = (name) => until(() => page.evaluate(async () =>
-    (await chrome.storage.local.get("account")).account.name).then((now) => now === name), "not renamed");
+    (await chrome.storage.local.get("account")).account.name).then((now) => now === name), "the computer was not renamed");
   await page.click("#rename"); // selects the old name
   await page.keyboard.type("Offices");
   await page.keyboard.press("Backspace");
@@ -409,15 +409,15 @@ test("the computer is renamed with the keyboard, which can also leave the field"
   await page.keyboard.type("Study");
   await page.keyboard.press("Enter");
   await named("Study");
-  // A name cannot be taken away.
+  // The name can't be empty.
   await page.click("#rename");
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Enter");
-  await until(async () => await page.inputValue("#rename") === "Study", "the name is not back");
+  await until(async () => await page.inputValue("#rename") === "Study", "the old name was not restored");
   await named("Study");
 });
 
-test("the settings fit a narrow window, and one that is not connected can still leave", async () => {
+test("the settings fit a narrow window, and an unconnected computer can still disconnect", async () => {
   await one.panel.evaluate(() =>
     chrome.storage.sync.set({ index: JSON.stringify({ salt: "AAAA", proof: "AAAA" }) }));
   await one.ask({ type: "sync" });
@@ -441,7 +441,7 @@ test("the settings fit a narrow window, and one that is not connected can still 
   assert.equal(await one.panel.locator("#disconnect.armed").count(), 1);
   await one.panel.keyboard.press("Escape");
   assert.equal(await one.panel.locator(".armed").count(), 0);
-  // It closes itself when it is done, so another page has to look.
+  // The page closes itself when it is done, so check from another one.
   const popup = one.panel;
   one.panel = await one.context.newPage();
   await one.panel.goto(`chrome-extension://${one.id}/setup.html`);
@@ -449,5 +449,5 @@ test("the settings fit a narrow window, and one that is not connected can still 
   await popup.click("#disconnect");
   await popup.click("#disconnect");
   await until(async () => !await one.panel.evaluate(async () =>
-    (await chrome.storage.local.get("account")).account), "still connected");
+    (await chrome.storage.local.get("account")).account), "the computer is still connected");
 });

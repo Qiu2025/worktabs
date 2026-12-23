@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { generate, isGenerated } from "../extension/passphrase.js";
 
-test("a passphrase made up here is known as one, and no two are the same", () => {
+test("generated passphrases are recognised and unique", () => {
   const made = Array.from({ length: 1_000 }, generate);
   assert.equal(new Set(made).size, 1_000);
   assert.ok(made.every(isGenerated));

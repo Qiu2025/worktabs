@@ -8,7 +8,7 @@ const text = await makeDoor(key);
 const door = await openDoor(key, text);
 const asker = { id: "a", name: "Laptop", door: await findDoor(text), ...await newPair() };
 
-test("only who is connected opens the door, and only who asked reads the answer", async () => {
+test("only connected computers can open the door, and only the requester can read the reply", async () => {
   const ask = await makeAsk(asker);
   assert.deepEqual(await readAsk(door, "a", ask), { pub: asker.pub, name: "Laptop" });
   const answer = await makeLet(door, asker, { key });
@@ -19,20 +19,20 @@ test("only who is connected opens the door, and only who asked reads the answer"
   const stranger = { ...asker, ...await newPair() };
   assert.equal(await readLet(stranger, answer), null);
   assert.equal(await readAsk({ ...stranger, pub: door.pub }, "a", ask), null);
-  // Neither can be passed off as another one's.
+  // Requests and replies can't be reused for another computer.
   assert.equal(await readAsk(door, "b", ask), null);
   assert.equal(await readLet({ ...asker, id: "b" }, answer), null);
   assert.equal(await openDoor(key, JSON.stringify({ ...JSON.parse(text), pub: asker.pub })), null);
 });
 
-test("both sides show the same code, which others do not have", async () => {
+test("both sides show the same code, and other keys give a different one", async () => {
   const code = await codeOf(asker.door, asker.pub);
   assert.match(code, /^\d{6}$/);
   assert.equal(await codeOf(door.pub, asker.pub), code);
   assert.notEqual(await codeOf(door.pub, (await newPair()).pub), code);
 });
 
-test("whatever else is found there is ignored", async () => {
+test("invalid data is ignored", async () => {
   const nameless = await makeAsk({ ...asker, name: " " });
   const odd = await makeAsk({ ...asker, name: { a: 1 } });
   for (const bad of [undefined, null, "", "null", "{}", "[1]", 7, {}, '{"pub":"AAAA"}', '{"pub":7}', nameless, odd]) {

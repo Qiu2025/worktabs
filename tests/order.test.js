@@ -9,28 +9,28 @@ test("a window that already matches changes nothing", () => {
   assert.deepEqual(arrange([..."abcd"], [window("bd"), window("ac")], all), [..."abcd"]);
 });
 
-test("moving a tab moves it in the list, and leaves other windows alone", () => {
+test("moving a tab moves it in the list and doesn't affect other windows", () => {
   assert.deepEqual(arrange([..."axbyc"], [window("cab"), window("xy")], all), [..."cxayb"]);
 });
 
-test("a new tab goes next to its neighbour, wherever it is opened", () => {
+test("a new tab is inserted next to its neighbour, wherever it is opened", () => {
   assert.deepEqual(arrange([..."abc"], [window("axbc")], all), [..."axbc"]);
   assert.deepEqual(arrange([..."abc"], [window("xabc")], all), [..."xabc"]);
   assert.deepEqual(arrange([..."abc"], [window("abc"), window("xy")], all), [..."abcxy"]);
   assert.deepEqual(arrange([], [window("abc")], all), [..."abc"]);
 });
 
-test("closed tabs leave the list", () => {
+test("closed tabs are removed from the list", () => {
   assert.deepEqual(arrange([..."abc"], [window("ac")], (id) => id !== "b"), [..."ac"]);
 });
 
-test("a window is put in the order of the list, pinned tabs first", () => {
+test("a window is sorted by the list, with pinned tabs first", () => {
   assert.deepEqual(sorted([..."abcd"], window("dbca")), [..."abcd"]);
   assert.deepEqual(sorted([..."abcd"], window("dbca", "dc")), [..."cdab"]);
   assert.deepEqual(sorted([..."ab"], window("xba")), [..."abx"]);
 });
 
-test("two computers with different windows settle", () => {
+test("two computers with different windows end up with the same order", () => {
   let ids = [..."abcdef"];
   const one = [window("fab"), window("ced")];
   ids = arrange(ids, one, all);
@@ -39,7 +39,7 @@ test("two computers with different windows settle", () => {
   assert.deepEqual(arrange(ids, one, all), ids);
 });
 
-test("moving leaves tabs that are not shared in their places", () => {
+test("tabs that aren't shared keep their positions", () => {
   for (const [all, wanted, result] of [
     ["aUbc", "cba", "cUba"], ["UabV", "ba", "UbaV"], ["abc", "abc", "abc"], ["aUbVc", "bca", "bUcVa"],
   ]) {
@@ -52,7 +52,7 @@ test("moving leaves tabs that are not shared in their places", () => {
   }
 });
 
-test("only the windows in which a tab changed places count as moved", () => {
+test("only windows in which a tab was moved count", () => {
   const tabs = (...windows) => windows.flatMap((ids, windowId) =>
     [...ids].map((id, index) => ({ id, windowId, index, pinned: false })));
   assert.deepEqual(movedWindows(tabs("abc", "xy"), tabs("abc", "xy")), []);

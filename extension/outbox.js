@@ -1,6 +1,6 @@
-// Files that were chosen but not sent yet: { id, name, blob, at }. They are kept
-// on this computer's disk, so that they are sent even if the popup is closed or
-// the network is down.
+// Files that were chosen but not uploaded yet: { id, name, blob, at }. They are
+// stored on disk so that they are uploaded even if the popup is closed or the
+// computer is offline.
 const settle = (request) => new Promise((resolve, reject) => {
   request.onsuccess = () => resolve(request.result);
   request.onerror = () => reject(request.error);
